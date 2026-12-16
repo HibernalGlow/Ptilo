@@ -2,12 +2,12 @@ part of 'ptilo_telegram_page.dart';
 
 /// Material 3 Expressive "Me & Site Settings" pane for the Telegram site.
 ///
-/// Houses account status, session refresh, sign-out (moved out of the chat
-/// list header), and Telegram-specific preferences alongside a shortcut to
-/// Ptilo's global settings.
+/// Reuses [VenireProfileHeroBanner] (shared with Pixiv's artist workspace),
+/// [PtiloTopBarPageHost], [ConnectedButtonGroup], and [GlyphIcon] so the
+/// personal profile surface matches Pixiv's design language across Venire.
 class _TelegramAccountPane extends StatelessWidget {
   const _TelegramAccountPane({
-    required this.chatCount,
+    required this.chats,
     required this.defaultViewMode,
     required this.defaultFilter,
     required this.listPaneWidth,
@@ -16,10 +16,14 @@ class _TelegramAccountPane extends StatelessWidget {
     required this.onResetListPaneWidth,
     required this.onRefreshChats,
     required this.onLogout,
+    this.settingsStore,
+    this.topBarBubble,
+    this.onSync,
     this.onOpenGlobalSettings,
+    this.desktopMoreMenu,
   });
 
-  final int chatCount;
+  final List<TelegramChatItem> chats;
   final TelegramConversationViewMode defaultViewMode;
   final TelegramChatFilter defaultFilter;
   final double? listPaneWidth;
@@ -28,7 +32,11 @@ class _TelegramAccountPane extends StatelessWidget {
   final VoidCallback onResetListPaneWidth;
   final VoidCallback onRefreshChats;
   final VoidCallback onLogout;
+  final PtiloSettingsStore? settingsStore;
+  final Widget? topBarBubble;
+  final VoidCallback? onSync;
   final VoidCallback? onOpenGlobalSettings;
+  final Widget? desktopMoreMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -37,310 +45,413 @@ class _TelegramAccountPane extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final chromeTopInset = VenireWindowChromeScope.topInsetOf(context);
+
+    final directCount = chats
+        .where(
+          (c) =>
+              c.kind == TelegramChatKind.user ||
+              c.kind == TelegramChatKind.saved,
+        )
+        .length;
+    final groupCount = chats
+        .where(
+          (c) =>
+              c.kind == TelegramChatKind.group ||
+              c.kind == TelegramChatKind.forum,
+        )
+        .length;
+    final channelCount = chats
+        .where((c) => c.kind == TelegramChatKind.channel)
+        .length;
+    final unreadCount = chats.fold<int>(0, (sum, c) => sum + c.unreadCount);
+
+    final titleText = isZh ? '我的与站点设置' : 'Account & Site Settings';
+    final topBar = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: PtiloTopBarPageHost<void>(
+        pageId: PtiloTopBarPageIds.telegram,
+        settingsStore: settingsStore,
+        brandTitle: titleText,
+        showBrandBar: topBarBubble != null &&
+            MediaQuery.sizeOf(context).width < 760,
+        desktopLeading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const GlyphIcon(AppGlyphs.account, fill: 1.0, size: 20),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                titleText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        desktopTrailing: desktopMoreMenu,
+        topBarBubble: topBarBubble,
+        onSync: onSync,
+        onOpenSettings: onOpenGlobalSettings,
+        onRefresh: onRefreshChats,
+        pageActionSpecs: [
+          PtiloHeaderActionSpec(
+            id: 'refresh',
+            label: s.refresh,
+            tooltip: s.refresh,
+            icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
+            onPressed: onRefreshChats,
+          ),
+          if (onOpenGlobalSettings != null)
+            PtiloHeaderActionSpec(
+              id: 'settings',
+              label: isZh ? '设置' : 'Settings',
+              tooltip: isZh ? '设置' : 'Settings',
+              icon: const GlyphIcon(AppGlyphs.settings, size: 18),
+              onPressed: onOpenGlobalSettings,
+            ),
+        ],
+      ),
+    );
 
     return ColoredBox(
       color: scheme.surfaceContainer,
       child: SafeArea(
+        top: chromeTopInset <= 0,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    isZh ? '我的与站点设置' : 'Account & Site Settings',
-                    style: textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.4,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    isZh
-                        ? '管理 Telegram 账号会话与当前站点偏好'
-                        : 'Manage your Telegram session and site preferences',
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            topBar,
             Expanded(
               child: VenireContentSheet(
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
+                    constraints: const BoxConstraints(maxWidth: 820),
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 32),
                       children: [
-                        _SectionHeader(
-                          title: isZh ? 'Telegram 账号' : 'Telegram Account',
-                        ),
-                        const SizedBox(height: 8),
-                        Material(
-                          color: scheme.surfaceContainerLow,
-                          shape: VenireShapeTokens.all(VenireShapeTokens.large),
-                          clipBehavior: Clip.antiAlias,
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
-                              children: [
-                                VenireExpressiveAvatar(
-                                  label: s.title,
-                                  kind: VenireAvatarKind.person,
-                                  size: 48,
-                                  seed: 101,
-                                  online: true,
-                                  icon: Icons.telegram,
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        s.title,
-                                        style: textTheme.titleMedium?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        isZh
-                                            ? '已连接 · 已加载 $chatCount 个会话'
-                                            : 'Connected · $chatCount chats loaded',
-                                        style: textTheme.bodySmall?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
+                        VenireProfileHeroBanner(
+                          name: s.title,
+                          subtitle: isZh
+                              ? '已连接 · Telegram 账号与站点偏好'
+                              : 'Connected · Telegram session & preferences',
+                          bio: isZh
+                              ? '管理当前 Telegram 会话、默认浏览模式、默认会话筛选与分栏宽度。'
+                              : 'Manage your Telegram session, default reading mode, chat filters, and split-pane layout.',
+                          avatar: VenireExpressiveAvatar(
+                            label: s.title,
+                            kind: VenireAvatarKind.person,
+                            size: 56,
+                            seed: 101,
+                            online: true,
+                            icon: Icons.telegram,
+                          ),
+                          badge: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              isZh ? '在线' : 'ONLINE',
+                              style: textTheme.labelSmall?.copyWith(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: scheme.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
+                          actions: [
+                            ConnectedButtonGroup(
+                              size: ConnectedButtonSize.s,
+                              style: ConnectedButtonStyle.tonal,
+                              items: [
+                                ConnectedButtonItem(
+                                  key: const ValueKey(
+                                    'telegram-account-refresh',
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                FilledButton.tonalIcon(
-                                  onPressed: onRefreshChats,
-                                  icon: const Icon(
-                                    Icons.refresh_rounded,
-                                    size: 18,
+                                  icon: const GlyphIcon(
+                                    AppGlyphs.refresh,
+                                    size: 16,
                                   ),
                                   label: Text(s.refresh),
+                                  tooltip: s.refresh,
+                                  onPressed: onRefreshChats,
                                 ),
-                                const SizedBox(width: 8),
-                                FilledButton.tonalIcon(
+                                ConnectedButtonItem(
                                   key: const ValueKey('telegram-logout-button'),
-                                  onPressed: onLogout,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: scheme.errorContainer,
-                                    foregroundColor: scheme.onErrorContainer,
-                                  ),
-                                  icon: const Icon(
-                                    Icons.logout_rounded,
-                                    size: 18,
+                                  icon: const GlyphIcon(
+                                    AppGlyphs.power,
+                                    size: 16,
                                   ),
                                   label: Text(s.logout),
+                                  tooltip: s.logout,
+                                  onPressed: onLogout,
                                 ),
                               ],
                             ),
-                          ),
+                          ],
+                          metrics: [
+                            VenireProfileMetric(
+                              label: isZh
+                                  ? '会话 ${chats.length}'
+                                  : '${chats.length} chats',
+                              highlighted: true,
+                            ),
+                            if (directCount > 0)
+                              VenireProfileMetric(
+                                label: '${ui.directChats} $directCount',
+                              ),
+                            if (groupCount > 0)
+                              VenireProfileMetric(
+                                label: '${ui.groupChats} $groupCount',
+                              ),
+                            if (channelCount > 0)
+                              VenireProfileMetric(
+                                label: '${ui.channels} $channelCount',
+                              ),
+                            if (unreadCount > 0)
+                              VenireProfileMetric(
+                                label: isZh
+                                    ? '未读 $unreadCount'
+                                    : '$unreadCount unread',
+                                highlighted: true,
+                              ),
+                          ],
                         ),
-                        const SizedBox(height: 24),
-                        _SectionHeader(
-                          title: isZh ? 'Telegram 站点设置' : 'Telegram Site Settings',
-                        ),
-                        const SizedBox(height: 8),
-                        Material(
-                          color: scheme.surfaceContainerLow,
-                          shape: VenireShapeTokens.all(VenireShapeTokens.large),
-                          clipBehavior: Clip.antiAlias,
+                        const SizedBox(height: 16),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  14,
-                                  16,
-                                  14,
+                              _SectionHeader(
+                                title: isZh
+                                    ? 'Telegram 站点设置'
+                                    : 'Telegram Site Settings',
+                              ),
+                              const SizedBox(height: 8),
+                              Material(
+                                color: scheme.surfaceContainerLow,
+                                shape: VenireShapeTokens.all(
+                                  VenireShapeTokens.large,
                                 ),
+                                clipBehavior: Clip.antiAlias,
                                 child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
-                                    Text(
-                                      isZh ? '默认浏览模式' : 'Default reading mode',
-                                      style: textTheme.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.w600,
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        14,
+                                        16,
+                                        14,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            isZh
+                                                ? '默认浏览模式'
+                                                : 'Default reading mode',
+                                            style: textTheme.titleSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            isZh
+                                                ? '打开对话或频道时优先使用的视图模式'
+                                                : 'Preferred view mode when opening a chat or channel',
+                                            style: textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          ConnectedButtonGroup.singleSelect<
+                                            TelegramConversationViewMode
+                                          >(
+                                            size: ConnectedButtonSize.s,
+                                            selected: defaultViewMode,
+                                            onChanged: onChangeDefaultViewMode,
+                                            options: [
+                                              ConnectedButtonOption(
+                                                value:
+                                                    TelegramConversationViewMode
+                                                        .chat,
+                                                icon: const GlyphIcon(
+                                                  AppGlyphs.comment,
+                                                  size: 16,
+                                                ),
+                                                label: Text(ui.chatMode),
+                                              ),
+                                              ConnectedButtonOption(
+                                                value:
+                                                    TelegramConversationViewMode
+                                                        .waterfall,
+                                                icon: const GlyphIcon(
+                                                  AppGlyphs.dashboard,
+                                                  size: 16,
+                                                ),
+                                                label: Text(ui.waterfallMode),
+                                              ),
+                                              ConnectedButtonOption(
+                                                value:
+                                                    TelegramConversationViewMode
+                                                        .feed,
+                                                icon: const GlyphIcon(
+                                                  AppGlyphs.viewAgenda,
+                                                  size: 16,
+                                                ),
+                                                label: Text(ui.feedMode),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      isZh
-                                          ? '打开对话或频道时优先使用的视图模式'
-                                          : 'Preferred view mode when opening a chat or channel',
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: scheme.onSurfaceVariant,
+                                    Divider(
+                                      height: 1,
+                                      color: scheme.outlineVariant.withValues(
+                                        alpha: 0.4,
                                       ),
                                     ),
-                                    const SizedBox(height: 10),
-                                    SegmentedButton<TelegramConversationViewMode>(
-                                      segments: [
-                                        ButtonSegment(
-                                          value:
-                                              TelegramConversationViewMode.chat,
-                                          icon: const Icon(
-                                            Icons.chat_bubble_outline_rounded,
-                                            size: 16,
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        14,
+                                        16,
+                                        14,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            isZh
+                                                ? '默认会话筛选'
+                                                : 'Default chat filter',
+                                            style: textTheme.titleSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                           ),
-                                          label: Text(ui.chatMode),
-                                        ),
-                                        ButtonSegment(
-                                          value: TelegramConversationViewMode
-                                              .waterfall,
-                                          icon: const Icon(
-                                            Icons.dashboard_rounded,
-                                            size: 16,
+                                          const SizedBox(height: 10),
+                                          ConnectedButtonGroup.singleSelect<
+                                            TelegramChatFilter
+                                          >(
+                                            size: ConnectedButtonSize.s,
+                                            selected: defaultFilter,
+                                            onChanged: onChangeDefaultFilter,
+                                            options: [
+                                              ConnectedButtonOption(
+                                                value: TelegramChatFilter.all,
+                                                label: Text(ui.allChats),
+                                              ),
+                                              ConnectedButtonOption(
+                                                value:
+                                                    TelegramChatFilter.direct,
+                                                label: Text(ui.directChats),
+                                              ),
+                                              ConnectedButtonOption(
+                                                value:
+                                                    TelegramChatFilter.groups,
+                                                label: Text(ui.groupChats),
+                                              ),
+                                              ConnectedButtonOption(
+                                                value:
+                                                    TelegramChatFilter.channels,
+                                                label: Text(ui.channels),
+                                              ),
+                                            ],
                                           ),
-                                          label: Text(ui.waterfallMode),
-                                        ),
-                                        ButtonSegment(
-                                          value:
-                                              TelegramConversationViewMode.feed,
-                                          icon: const Icon(
-                                            Icons.view_agenda_rounded,
-                                            size: 16,
-                                          ),
-                                          label: Text(ui.feedMode),
-                                        ),
-                                      ],
-                                      selected: {defaultViewMode},
-                                      onSelectionChanged: (set) {
-                                        if (set.isNotEmpty) {
-                                          onChangeDefaultViewMode(set.first);
-                                        }
-                                      },
+                                        ],
+                                      ),
                                     ),
+                                    Divider(
+                                      height: 1,
+                                      color: scheme.outlineVariant.withValues(
+                                        alpha: 0.4,
+                                      ),
+                                    ),
+                                    ListTile(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 4,
+                                          ),
+                                      leading: const GlyphIcon(
+                                        AppGlyphs.split,
+                                        size: 20,
+                                      ),
+                                      title: Text(
+                                        isZh
+                                            ? '宽屏会话列表宽度'
+                                            : 'Split-pane chat list width',
+                                      ),
+                                      subtitle: Text(
+                                        listPaneWidth == null
+                                            ? (isZh
+                                                  ? '自适应默认宽度（可在分栏中线直接拖拽调整）'
+                                                  : 'Adaptive default (drag the center handle to resize)')
+                                            : '${listPaneWidth!.round()} dp',
+                                      ),
+                                      trailing: TextButton(
+                                        onPressed: listPaneWidth == null
+                                            ? null
+                                            : onResetListPaneWidth,
+                                        child: Text(isZh ? '重置' : 'Reset'),
+                                      ),
+                                    ),
+                                    if (onOpenGlobalSettings != null) ...[
+                                      Divider(
+                                        height: 1,
+                                        color: scheme.outlineVariant.withValues(
+                                          alpha: 0.4,
+                                        ),
+                                      ),
+                                      ListTile(
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                              vertical: 4,
+                                            ),
+                                        leading: const GlyphIcon(
+                                          AppGlyphs.settings,
+                                          size: 20,
+                                        ),
+                                        title: Text(
+                                          isZh
+                                              ? '打开 Ptilo 全局设置'
+                                              : 'Open Ptilo global settings',
+                                        ),
+                                        subtitle: Text(
+                                          isZh
+                                              ? '外观主题、代理网络、侧边栏与存储配置'
+                                              : 'Theme, network proxy, sidebar, and storage',
+                                        ),
+                                        trailing: const GlyphIcon(
+                                          AppGlyphs.chevronForward,
+                                          size: 18,
+                                        ),
+                                        onTap: onOpenGlobalSettings,
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
-                              Divider(
-                                height: 1,
-                                color: scheme.outlineVariant.withValues(
-                                  alpha: 0.4,
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  14,
-                                  16,
-                                  14,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      isZh ? '默认会话筛选' : 'Default chat filter',
-                                      style: textTheme.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    SegmentedButton<TelegramChatFilter>(
-                                      segments: [
-                                        ButtonSegment(
-                                          value: TelegramChatFilter.all,
-                                          label: Text(ui.allChats),
-                                        ),
-                                        ButtonSegment(
-                                          value: TelegramChatFilter.direct,
-                                          label: Text(ui.directChats),
-                                        ),
-                                        ButtonSegment(
-                                          value: TelegramChatFilter.groups,
-                                          label: Text(ui.groupChats),
-                                        ),
-                                        ButtonSegment(
-                                          value: TelegramChatFilter.channels,
-                                          label: Text(ui.channels),
-                                        ),
-                                      ],
-                                      selected: {defaultFilter},
-                                      onSelectionChanged: (set) {
-                                        if (set.isNotEmpty) {
-                                          onChangeDefaultFilter(set.first);
-                                        }
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Divider(
-                                height: 1,
-                                color: scheme.outlineVariant.withValues(
-                                  alpha: 0.4,
-                                ),
-                              ),
-                              ListTile(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 4,
-                                ),
-                                leading: const Icon(
-                                  Icons.view_sidebar_outlined,
-                                ),
-                                title: Text(
-                                  isZh
-                                      ? '宽屏会话列表宽度'
-                                      : 'Split-pane chat list width',
-                                ),
-                                subtitle: Text(
-                                  listPaneWidth == null
-                                      ? (isZh
-                                            ? '自适应默认宽度（可在分栏中线直接拖拽调整）'
-                                            : 'Adaptive default (drag the center handle to resize)')
-                                      : '${listPaneWidth!.round()} dp',
-                                ),
-                                trailing: TextButton(
-                                  onPressed: listPaneWidth == null
-                                      ? null
-                                      : onResetListPaneWidth,
-                                  child: Text(isZh ? '重置' : 'Reset'),
-                                ),
-                              ),
-                              if (onOpenGlobalSettings != null) ...[
-                                Divider(
-                                  height: 1,
-                                  color: scheme.outlineVariant.withValues(
-                                    alpha: 0.4,
-                                  ),
-                                ),
-                                ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 4,
-                                  ),
-                                  leading: const Icon(Icons.settings_outlined),
-                                  title: Text(
-                                    isZh
-                                        ? '打开 Ptilo 全局设置'
-                                        : 'Open Ptilo global settings',
-                                  ),
-                                  subtitle: Text(
-                                    isZh
-                                        ? '外观主题、代理网络、侧边栏与存储配置'
-                                        : 'Theme, network proxy, sidebar, and storage',
-                                  ),
-                                  trailing: const Icon(
-                                    Icons.chevron_right_rounded,
-                                  ),
-                                  onTap: onOpenGlobalSettings,
-                                ),
-                              ],
                             ],
                           ),
                         ),
@@ -352,6 +463,498 @@ class _TelegramAccountPane extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Shared Telegram user / group / channel profile workspace page.
+///
+/// Reuses [VenireProfileHeroBanner] (the exact same Venire component powering
+/// Pixiv's artist workspace) + [PtiloTopBarPageHost] + [ConnectedButtonGroup],
+/// and can be hosted either inside a Ptilo workspace bubble (`telegram_profile`)
+/// or inline from a chat header.
+class PtiloTelegramProfilePage extends StatefulWidget {
+  const PtiloTelegramProfilePage({
+    super.key,
+    required this.client,
+    required this.chatId,
+    required this.title,
+    this.username,
+    this.subtitle,
+    this.kind = TelegramChatKind.user,
+    this.verified = false,
+    this.online = false,
+    this.memberCount,
+    this.onlineCount,
+    this.workspaceController,
+    this.onHandoffWorks,
+    this.settingsStore,
+    this.onBack,
+    this.onMinimizeBubble,
+    this.onCloseBubble,
+    this.onToggleFloating,
+    this.isFloatingWindow = false,
+  });
+
+  final PtiloCoreClient client;
+  final int chatId;
+  final String title;
+  final String? username;
+  final String? subtitle;
+  final TelegramChatKind kind;
+  final bool verified;
+  final bool online;
+  final int? memberCount;
+  final int? onlineCount;
+  final PtiloWorkspaceController? workspaceController;
+  final ValueChanged<PtiloReaderWorks>? onHandoffWorks;
+  final PtiloSettingsStore? settingsStore;
+  final VoidCallback? onBack;
+  final VoidCallback? onMinimizeBubble;
+  final VoidCallback? onCloseBubble;
+  final VoidCallback? onToggleFloating;
+  final bool isFloatingWindow;
+
+  @override
+  State<PtiloTelegramProfilePage> createState() =>
+      _PtiloTelegramProfilePageState();
+}
+
+enum _TelegramProfileTab { media, messages }
+
+class _PtiloTelegramProfilePageState extends State<PtiloTelegramProfilePage> {
+  Uint8List? _avatarBytes;
+  List<TelegramMessageItem> _items = const [];
+  bool _loading = true;
+  _TelegramProfileTab _tab = _TelegramProfileTab.media;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final photoFuture = widget.kind == TelegramChatKind.saved
+          ? Future<Uint8List?>.value(null)
+          : widget.client
+                .telegramChatPhoto(widget.chatId)
+                .catchError((_) => null);
+      final historyFuture = widget.client
+          .telegramHistory(widget.chatId)
+          .catchError((_) => <String, Object?>{'items': const []});
+      final results = await Future.wait<Object?>([photoFuture, historyFuture]);
+      if (!mounted) return;
+      final avatar = results[0] as Uint8List?;
+      final history = results[1] as Map<String, Object?>;
+      final rawItems = (history['items'] as List? ?? const []).cast<_Data>();
+      setState(() {
+        _avatarBytes = avatar;
+        _items = rawItems.map(_toTelegramMessage).toList();
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = _ptiloTelegramStrings(context);
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final mediaItems = _items.where((m) => m.isMediaWork).toList();
+
+    final kindLabel = switch (widget.kind) {
+      TelegramChatKind.saved => ui.savedMessages,
+      TelegramChatKind.user => ui.userKind,
+      TelegramChatKind.group => ui.groupKind,
+      TelegramChatKind.channel => ui.channelKind,
+      TelegramChatKind.forum => ui.forumKind,
+    };
+    final subtitleParts = <String>[
+      if (widget.username != null && widget.username!.trim().isNotEmpty)
+        '@${widget.username!.trim()}',
+      'ID ${widget.chatId}',
+      kindLabel,
+    ];
+
+    final tabs = <PtiloHeaderTabOption<_TelegramProfileTab>>[
+      PtiloHeaderTabOption<_TelegramProfileTab>(
+        value: _TelegramProfileTab.media,
+        label: isZh
+            ? '媒体 (${mediaItems.length})'
+            : 'Media (${mediaItems.length})',
+        iconBuilder: (selected) => GlyphIcon(
+          AppGlyphs.photos,
+          fill: selected ? 1.0 : 0.0,
+          size: 16,
+        ),
+      ),
+      PtiloHeaderTabOption<_TelegramProfileTab>(
+        value: _TelegramProfileTab.messages,
+        label: isZh
+            ? '最近消息 (${_items.length})'
+            : 'Recent (${_items.length})',
+        iconBuilder: (selected) => GlyphIcon(
+          AppGlyphs.comment,
+          fill: selected ? 1.0 : 0.0,
+          size: 16,
+        ),
+      ),
+    ];
+
+    final pageActions = <PtiloHeaderActionSpec>[
+      if (widget.onHandoffWorks != null && mediaItems.isNotEmpty)
+        PtiloHeaderActionSpec(
+          id: 'handoff_media',
+          key: const ValueKey('telegram_profile_handoff_media'),
+          label: isZh ? '将媒体移交给 Rossi' : 'Open media in Rossi',
+          tooltip: isZh ? '将媒体移交给 Rossi' : 'Open media in Rossi',
+          icon: const GlyphIcon(AppGlyphs.book, size: 18),
+          onPressed: () => widget.onHandoffWorks!(
+            PtiloReaderWorks(
+              title: widget.title,
+              items: mediaItems.map(
+                (message) => _telegramWorkToArtwork(context, message.raw),
+              ),
+              cursor: 'telegram:${widget.chatId}',
+            ),
+          ),
+        ),
+      if (widget.workspaceController != null)
+        PtiloHeaderActionSpec(
+          id: 'search',
+          label: ui.findInChat,
+          tooltip: ui.findInChat,
+          icon: const GlyphIcon(AppGlyphs.search, size: 18),
+          onPressed: () {
+            widget.workspaceController!.openTelegramSearchBubble(
+              widget.username?.isNotEmpty == true
+                  ? '@${widget.username}'
+                  : widget.title,
+              channelId: widget.chatId,
+              channelTitle: widget.title,
+            );
+          },
+        ),
+      PtiloHeaderActionSpec(
+        id: 'refresh',
+        label: ui.refresh,
+        tooltip: ui.refresh,
+        icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
+        onPressed: _load,
+      ),
+      if (widget.onMinimizeBubble != null)
+        PtiloHeaderActionSpec(
+          id: 'minimize',
+          label: isZh ? '最小化气泡' : 'Minimize',
+          tooltip: isZh ? '最小化气泡' : 'Minimize',
+          icon: const GlyphIcon(AppGlyphs.windowMinimize, size: 18),
+          onPressed: widget.onMinimizeBubble,
+        ),
+      if (widget.onCloseBubble != null)
+        PtiloHeaderActionSpec(
+          id: 'close',
+          label: isZh ? '关闭气泡' : 'Close',
+          tooltip: isZh ? '关闭气泡' : 'Close',
+          icon: const GlyphIcon(AppGlyphs.close, size: 18),
+          onPressed: widget.onCloseBubble,
+        ),
+    ];
+
+    return ColoredBox(
+      color: scheme.surfaceContainer,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: PtiloTopBarPageHost<_TelegramProfileTab>(
+              pageId: PtiloTopBarPageIds.artist,
+              settingsStore: widget.settingsStore,
+              brandTitle: widget.title,
+              showBackButton: widget.onBack != null,
+              onBack: widget.onBack,
+              desktopLeading: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const GlyphIcon(AppGlyphs.account, fill: 1.0, size: 18),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              tabs: tabs,
+              selectedTab: _tab,
+              onTabChanged: (next) => setState(() => _tab = next),
+              pageActionSpecs: pageActions,
+            ),
+          ),
+          Expanded(
+            child: VenireContentSheet(
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: VenireProfileHeroBanner(
+                      name: widget.title,
+                      subtitle: subtitleParts.join(' · '),
+                      bio: widget.subtitle,
+                      avatar: VenireExpressiveAvatar(
+                        label: widget.title,
+                        kind: widget.kind.toAvatarKind(),
+                        size: 56,
+                        seed: widget.chatId,
+                        online: widget.online,
+                        image: _avatarBytes == null
+                            ? null
+                            : Image.memory(_avatarBytes!, fit: BoxFit.cover),
+                        icon: widget.kind == TelegramChatKind.saved
+                            ? Icons.bookmark_rounded
+                            : null,
+                      ),
+                      badge: widget.verified
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.primaryContainer,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 3,
+                                children: [
+                                  GlyphIcon(
+                                    AppGlyphs.checkCircle,
+                                    fill: 1.0,
+                                    size: 11,
+                                    color: scheme.onPrimaryContainer,
+                                  ),
+                                  Text(
+                                    isZh ? '已认证' : 'VERIFIED',
+                                    style: textTheme.labelSmall?.copyWith(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: scheme.onPrimaryContainer,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : null,
+                      actions: [
+                        ConnectedButtonGroup(
+                          size: ConnectedButtonSize.s,
+                          style: ConnectedButtonStyle.tonal,
+                          items: [
+                            if (widget.username != null &&
+                                widget.username!.trim().isNotEmpty)
+                              ConnectedButtonItem(
+                                icon: const GlyphIcon(
+                                  AppGlyphs.copy,
+                                  size: 16,
+                                ),
+                                label: Text('@${widget.username!.trim()}'),
+                                tooltip: isZh ? '复制用户名' : 'Copy handle',
+                                onPressed: () {
+                                  Clipboard.setData(
+                                    ClipboardData(
+                                      text: '@${widget.username!.trim()}',
+                                    ),
+                                  );
+                                  CalmToast.show(
+                                    context,
+                                    title: isZh
+                                        ? '已复制 @${widget.username!.trim()}'
+                                        : 'Copied @${widget.username!.trim()}',
+                                    tone: CalmTone.success,
+                                    duration: const Duration(seconds: 2),
+                                  );
+                                },
+                              ),
+                            ConnectedButtonItem(
+                              icon: const GlyphIcon(
+                                AppGlyphs.refresh,
+                                size: 16,
+                              ),
+                              tooltip: ui.refresh,
+                              onPressed: _load,
+                            ),
+                          ],
+                        ),
+                      ],
+                      metrics: [
+                        VenireProfileMetric(label: kindLabel, highlighted: true),
+                        if (widget.memberCount != null &&
+                            widget.memberCount! > 0)
+                          VenireProfileMetric(
+                            label: isZh
+                                ? '成员 ${widget.memberCount}'
+                                : '${widget.memberCount} members',
+                          ),
+                        if (widget.onlineCount != null &&
+                            widget.onlineCount! > 0)
+                          VenireProfileMetric(
+                            label: isZh
+                                ? '在线 ${widget.onlineCount}'
+                                : '${widget.onlineCount} online',
+                          ),
+                        VenireProfileMetric(
+                          label: isZh
+                              ? '媒体 ${mediaItems.length}'
+                              : '${mediaItems.length} media',
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_loading)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_tab == _TelegramProfileTab.media)
+                    mediaItems.isEmpty
+                        ? SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(
+                              child: Text(
+                                ui.noMediaWorks,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          )
+                        : SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                            sliver: PtiloSliverMasonryGrid<TelegramMessageItem>(
+                              items: mediaItems,
+                              columnCount:
+                                  MediaQuery.sizeOf(context).width >= 900
+                                  ? 4
+                                  : (MediaQuery.sizeOf(context).width >= 600
+                                        ? 3
+                                        : 2),
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                              itemBuilder: (context, item, _) {
+                                final raw = item.raw;
+                                final image = raw['image'];
+                                final video = raw['video'];
+                                Widget? media;
+                                if (video is _Data) {
+                                  media = _VideoPreview(
+                                    key: ObjectKey(raw),
+                                    client: widget.client,
+                                    item: raw,
+                                    video: video,
+                                    open: () {},
+                                    expired: () {},
+                                  );
+                                } else if (image is _Data) {
+                                  media = _MessageImage(
+                                    key: ObjectKey(raw),
+                                    client: widget.client,
+                                    chatId: widget.chatId,
+                                    messageId: item.id,
+                                    image: image,
+                                    expired: () {},
+                                    open: () {},
+                                  );
+                                }
+                                return Material(
+                                  color: scheme.surfaceContainerHigh,
+                                  shape: VenireShapeTokens.all(
+                                    VenireShapeTokens.large,
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      ?media,
+                                      if (item.text.trim().isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.all(10),
+                                          child: Text(
+                                            item.text.trim(),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: textTheme.labelMedium,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          )
+                  else
+                    _items.isEmpty
+                        ? SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(
+                              child: Text(
+                                ui.noMessages,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          )
+                        : SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                            sliver: SliverList.separated(
+                              itemCount: _items.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 6),
+                              itemBuilder: (context, index) {
+                                final msg = _items[index];
+                                return Material(
+                                  color: scheme.surfaceContainerLow,
+                                  shape: VenireShapeTokens.all(
+                                    VenireShapeTokens.medium,
+                                  ),
+                                  child: ListTile(
+                                    title: Text(
+                                      msg.text.trim().isNotEmpty
+                                          ? msg.text.trim()
+                                          : ui.media,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      msg.senderName?.isNotEmpty == true
+                                          ? msg.senderName!
+                                          : widget.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -4,12 +4,17 @@ class _Thread extends StatefulWidget {
   const _Thread({
     super.key,
     required this.chat,
+    this.availableChats = const <TelegramChatItem>[],
     required this.client,
     required this.wide,
     required this.expired,
     required this.onSending,
     required this.onOpenWork,
     this.onOpenLink,
+    this.onOpenProfile,
+    this.onSaveSearchAsBubble,
+    this.onHandoffWorks,
+    this.initialSearchQuery,
     this.initialViewMode = TelegramConversationViewMode.chat,
     required this.drafts,
     this.settingsStore,
@@ -22,6 +27,7 @@ class _Thread extends StatefulWidget {
   });
 
   final TelegramChatItem chat;
+  final List<TelegramChatItem> availableChats;
   final PtiloCoreClient client;
   final PtiloSettingsStore? settingsStore;
   final Widget? topBarBubble;
@@ -35,6 +41,10 @@ class _Thread extends StatefulWidget {
   final ValueChanged<bool> onSending;
   final void Function(_Data item, ValueChanged<String> searchTag) onOpenWork;
   final ValueChanged<String>? onOpenLink;
+  final VoidCallback? onOpenProfile;
+  final TelegramSaveSearchAsBubble? onSaveSearchAsBubble;
+  final ValueChanged<PtiloReaderWorks>? onHandoffWorks;
+  final String? initialSearchQuery;
   final TelegramConversationViewMode initialViewMode;
   final Map<int, String> drafts;
 
@@ -62,6 +72,11 @@ class _ThreadState extends State<_Thread> {
   @override
   void initState() {
     super.initState();
+    final initialQuery = widget.initialSearchQuery?.trim() ?? '';
+    if (initialQuery.isNotEmpty) {
+      _searching = true;
+      _search.text = initialQuery;
+    }
     _load();
   }
 
@@ -101,6 +116,13 @@ class _ThreadState extends State<_Thread> {
         }
       }
       _next = next == _next ? null : next;
+      if (!older && _query.isEmpty && widget.chat.unreadCount > 0) {
+        unawaited(
+          widget.client
+              .telegramMarkChatRead(id)
+              .catchError((_) => <String, Object?>{}),
+        );
+      }
     } catch (e) {
       if (!mounted || request != _request) return;
       _error = _code(e);
@@ -110,7 +132,7 @@ class _ThreadState extends State<_Thread> {
     }
   }
 
-  Future<void> _send() async {
+  Future<void> _send({int? replyToId}) async {
     final text = _draft.text;
     if (_sending || _busy || _searching || text.trim().isEmpty) return;
     final id = widget.chat.id;
@@ -120,7 +142,11 @@ class _ThreadState extends State<_Thread> {
       _sendError = null;
     });
     try {
-      final message = await widget.client.telegramSendText(id, text);
+      final message = await widget.client.telegramSendText(
+        id,
+        text,
+        replyToId: replyToId,
+      );
       if (!mounted) return;
       if (message['chatId'] != id ||
           message['id'] is! int ||
@@ -150,6 +176,94 @@ class _ThreadState extends State<_Thread> {
         widget.onSending(false);
         setState(() => _sending = false);
       }
+    }
+  }
+
+  Future<void> _editMessage(TelegramMessageItem item, String newText) async {
+    try {
+      await widget.client.telegramEditMessage(
+        widget.chat.id,
+        item.id,
+        newText,
+      );
+      if (!mounted) return;
+      final idx = _items.indexWhere((m) => m.id == item.id);
+      if (idx >= 0) {
+        final cur = _items[idx];
+        setState(() {
+          _items[idx] = TelegramMessageItem(
+            id: cur.id,
+            chatId: cur.chatId,
+            sentAtMs: cur.sentAtMs,
+            senderId: cur.senderId,
+            senderName: cur.senderName,
+            senderRole: cur.senderRole,
+            outgoing: cur.outgoing,
+            text: newText,
+            replyToId: cur.replyToId,
+            replyToSenderName: cur.replyToSenderName,
+            replyToPreview: cur.replyToPreview,
+            forwardedFromName: cur.forwardedFromName,
+            views: cur.views,
+            image: cur.image,
+            video: cur.video,
+            document: cur.document,
+            linkPreview: cur.linkPreview,
+            reactions: cur.reactions,
+            edited: true,
+            read: cur.read,
+            pinned: cur.pinned,
+            mentionsMe: cur.mentionsMe,
+            tags: cur.tags,
+            raw: {...cur.raw, 'text': newText, 'edited': true},
+          );
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _sendError = _code(e));
+    }
+  }
+
+  Future<void> _deleteMessage(TelegramMessageItem item) async {
+    try {
+      await widget.client.telegramDeleteMessage(widget.chat.id, item.id);
+      if (!mounted) return;
+      setState(() => _items.removeWhere((m) => m.id == item.id));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _sendError = _code(e));
+    }
+  }
+
+  void _reactMessage(TelegramMessageItem item, String emoji) {
+    final alreadyChosen = item.reactions.any(
+      (r) => r.emoji == emoji && r.chosen,
+    );
+    unawaited(
+      widget.client
+          .telegramReactMessage(
+            widget.chat.id,
+            item.id,
+            emoji: alreadyChosen ? null : emoji,
+          )
+          .catchError((_) => <String, Object?>{}),
+    );
+  }
+
+  Future<void> _forwardMessage(
+    TelegramMessageItem item,
+    TelegramChatItem targetChat,
+  ) async {
+    try {
+      await widget.client.telegramForwardMessage(
+        widget.chat.id,
+        targetChat.id,
+        item.id,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _sendError = _code(e));
     }
   }
 
@@ -211,7 +325,7 @@ class _ThreadState extends State<_Thread> {
             TelegramChatKind.forum => uiStrings.forumKind,
           };
 
-    final chatIdentity = Row(
+    final chatIdentityRow = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         VenireExpressiveAvatar(
@@ -254,16 +368,26 @@ class _ThreadState extends State<_Thread> {
         ),
       ],
     );
+    final chatIdentity = widget.onOpenProfile == null
+        ? chatIdentityRow
+        : InkWell(
+            key: const ValueKey('telegram-thread-open-profile'),
+            borderRadius: BorderRadius.circular(14),
+            onTap: widget.onOpenProfile,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: chatIdentityRow,
+            ),
+          );
 
     final tabs = <PtiloHeaderTabOption<TelegramConversationViewMode>>[
       PtiloHeaderTabOption<TelegramConversationViewMode>(
         key: const ValueKey('telegram_mode_chat'),
         value: TelegramConversationViewMode.chat,
         label: uiStrings.chatMode,
-        iconBuilder: (selected) => PtiloGlyphIcon.fromIconData(
-          Icons.chat_bubble_rounded,
-          filled: selected,
-          animated: true,
+        iconBuilder: (selected) => GlyphIcon(
+          AppGlyphs.comment,
+          fill: selected ? 1.0 : 0.0,
           size: 16,
         ),
       ),
@@ -271,10 +395,9 @@ class _ThreadState extends State<_Thread> {
         key: const ValueKey('telegram_mode_waterfall'),
         value: TelegramConversationViewMode.waterfall,
         label: uiStrings.waterfallMode,
-        iconBuilder: (selected) => PtiloGlyphIcon.fromIconData(
-          Icons.dashboard_rounded,
-          filled: selected,
-          animated: true,
+        iconBuilder: (selected) => GlyphIcon(
+          AppGlyphs.dashboard,
+          fill: selected ? 1.0 : 0.0,
           size: 16,
         ),
       ),
@@ -282,16 +405,42 @@ class _ThreadState extends State<_Thread> {
         key: const ValueKey('telegram_mode_feed'),
         value: TelegramConversationViewMode.feed,
         label: uiStrings.feedMode,
-        iconBuilder: (selected) => PtiloGlyphIcon.fromIconData(
-          Icons.view_agenda_rounded,
-          filled: selected,
-          animated: true,
+        iconBuilder: (selected) => GlyphIcon(
+          AppGlyphs.viewAgenda,
+          fill: selected ? 1.0 : 0.0,
           size: 16,
         ),
       ),
     ];
 
     final pageActions = <PtiloHeaderActionSpec>[
+      if (_searching &&
+          widget.onHandoffWorks != null &&
+          _items.any((item) => item.isMediaWork))
+        PtiloHeaderActionSpec(
+          id: 'handoff_search_results',
+          key: const ValueKey('telegram_channel_search_handoff'),
+          label: '将搜索结果移交给 Rossi',
+          tooltip: '将搜索结果移交给 Rossi',
+          icon: const GlyphIcon(AppGlyphs.book, size: 18),
+          onPressed: () => widget.onHandoffWorks!(
+            PtiloReaderWorks(
+              title: _query,
+              items: _items
+                  .where((item) => item.isMediaWork)
+                  .map((item) => _telegramWorkToArtwork(context, item.raw)),
+            ),
+          ),
+        ),
+      if (widget.onOpenProfile != null)
+        PtiloHeaderActionSpec(
+          id: 'profile',
+          key: const ValueKey('telegram-thread-profile-btn'),
+          label: uiStrings.details,
+          tooltip: uiStrings.details,
+          icon: const GlyphIcon(AppGlyphs.account, size: 18),
+          onPressed: widget.onOpenProfile,
+        ),
       PtiloHeaderActionSpec(
         id: 'search',
         key: const ValueKey('telegram-thread-search'),
@@ -301,8 +450,8 @@ class _ThreadState extends State<_Thread> {
             : uiStrings.findInChat,
         selected: _searching,
         enabled: !_sending,
-        icon: Icon(
-          _searching ? Icons.close_rounded : Icons.search_rounded,
+        icon: GlyphIcon(
+          _searching ? AppGlyphs.close : AppGlyphs.search,
           size: 18,
         ),
         onPressed: _sending ? null : _toggleSearch,
@@ -314,7 +463,7 @@ class _ThreadState extends State<_Thread> {
           key: const ValueKey('telegram-layout-density'),
           label: uiStrings.layoutDensity,
           tooltip: uiStrings.layoutDensity,
-          icon: const Icon(Icons.tune_rounded, size: 18),
+          icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
           onPressed: () => widget.onOpenLayoutPopover!(),
         ),
       PtiloHeaderActionSpec(
@@ -323,7 +472,7 @@ class _ThreadState extends State<_Thread> {
         label: uiStrings.refresh,
         tooltip: uiStrings.refresh,
         enabled: !_sending,
-        icon: PtiloVectorIcon(PtiloVectorIconData.refresh, size: 18),
+        icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
         onPressed: _sending ? null : _load,
       ),
     ];
@@ -683,6 +832,12 @@ class _ThreadState extends State<_Thread> {
       onRefresh: _load,
       onLoadOlder: () => _load(older: true),
       onSend: _send,
+      onSendReply: (replyToId) => _send(replyToId: replyToId),
+      onEditMessage: _editMessage,
+      onDeleteMessage: _deleteMessage,
+      onForwardMessage: _forwardMessage,
+      onToggleReaction: _reactMessage,
+      availableChats: widget.availableChats,
       onDraftChanged: (text) => widget.drafts[widget.chat.id] = text,
       onOpenWork: (item, _) {
         widget.onOpenWork(item.raw, (tag) {
@@ -693,6 +848,8 @@ class _ThreadState extends State<_Thread> {
         });
       },
       onOpenLink: widget.onOpenLink,
+      onOpenProfile: widget.onOpenProfile,
+      onSaveSearchAsBubble: widget.onSaveSearchAsBubble,
       mediaBuilder: _buildMedia,
       strings: uiStrings,
     );

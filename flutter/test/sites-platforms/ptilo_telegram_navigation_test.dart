@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_view.dart';
 import 'package:ptilo_flutter/features/telegram/ptilo_telegram_page.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
@@ -197,6 +198,15 @@ void main() {
   ) async {
     final rpc = await open(tester, 1280, restore: true, signedIn: true);
     expect(find.text('Tulip'), findsOneWidget);
+    final initialSidebar = tester.widget<VenireSidebar>(
+      find.byType(VenireSidebar),
+    );
+    expect(
+      initialSidebar.togglePlacement,
+      VenireSidebarTogglePlacement.bottom,
+    );
+    expect(initialSidebar.showToggleLabelWhenExpanded, isTrue);
+    expect(initialSidebar.onCustomize, isNotNull);
     await tester.tap(key('venire_sidebar_item_messages'));
     await settle(tester);
     expect(
@@ -204,6 +214,13 @@ void main() {
       1,
     );
     expect(find.text('Tulip'), findsNothing);
+    await tester.tap(key('venire_sidebar_item_settings'));
+    await settle(tester);
+    expect(
+      tester.widget<VenireSidebar>(find.byType(VenireSidebar)).selectedIndex,
+      3,
+    );
+    expect(find.byType(PtiloSettingsView), findsOneWidget);
     await tester.tap(key('venire_sidebar_item_chats'));
     await settle(tester);
     expect(find.text('Tulip'), findsOneWidget);

@@ -13,6 +13,7 @@ async fn telegram_offline_requests_never_create_sessions_or_return_fake_data() {
     for (operation, params) in [
         ("chats.list", json!({})),
         ("messages.video", json!({"chatId":1,"messageId":3})),
+        ("messages.download", json!({"chatId":1,"messageId":3})),
         ("chats.search", json!({"query":"private fixture"})),
         ("chats.photo", json!({"chatId":-17})),
         (
@@ -59,6 +60,9 @@ async fn telegram_validates_before_connecting_and_fails_closed_in_memory() {
         ("chats.list", json!({"limit":0})),
         ("messages.video", json!({"chatId":1,"messageId":0})),
         ("messages.video.close", json!({"id":""})),
+        ("messages.download", json!({"chatId":1,"messageId":0})),
+        ("messages.download", json!({"chatId":0,"messageId":3})),
+        ("messages.download", json!({"chatId":1,"messageId":3,"rootDir":123})),
         ("chats.list", json!({"limit":101})),
         ("messages.history", json!({"chatId":0})),
         (
@@ -96,7 +100,43 @@ fn telegram_preserves_input_and_typed_identifiers() {
     let params = json!({"text":"  sample\n","password":" secret ","chatId":-1000000000007_i64});
     assert!(matches!(
         Request::parse("messages.send", &params),
-        Ok(Request::Send(-1000000000007, "  sample\n"))
+        Ok(Request::Send(-1000000000007, "  sample\n", None))
+    ));
+    assert!(matches!(
+        Request::parse("messages.send", &json!({"chatId":1,"text":"hi","replyToId":42})),
+        Ok(Request::Send(1, "hi", Some(42)))
+    ));
+    assert!(matches!(
+        Request::parse("messages.edit", &json!({"chatId":1,"messageId":42,"text":"edited"})),
+        Ok(Request::Edit(1, 42, "edited"))
+    ));
+    assert!(matches!(
+        Request::parse("messages.delete", &json!({"chatId":1,"messageId":42})),
+        Ok(Request::Delete(1, 42))
+    ));
+    assert!(matches!(
+        Request::parse("messages.react", &json!({"chatId":1,"messageId":42,"emoji":"👍"})),
+        Ok(Request::React(1, 42, Some("👍")))
+    ));
+    assert!(matches!(
+        Request::parse("messages.react", &json!({"chatId":1,"messageId":42})),
+        Ok(Request::React(1, 42, None))
+    ));
+    assert!(matches!(
+        Request::parse("messages.forward", &json!({"fromChatId":1,"toChatId":-17,"messageId":42})),
+        Ok(Request::Forward(1, -17, 42))
+    ));
+    assert!(matches!(
+        Request::parse("chats.mark_read", &json!({"chatId":-17})),
+        Ok(Request::MarkRead(-17))
+    ));
+    assert!(matches!(
+        Request::parse("chats.pin", &json!({"chatId":-17,"pinned":true})),
+        Ok(Request::PinChat(-17, true))
+    ));
+    assert!(matches!(
+        Request::parse("chats.mute", &json!({"chatId":-17,"muted":false})),
+        Ok(Request::MuteChat(-17, false))
     ));
     assert!(matches!(
         Request::parse("auth.submit_password", &params),
@@ -116,6 +156,7 @@ fn telegram_preserves_input_and_typed_identifiers() {
         title: "title".into(),
         username: None,
         has_photo: true,
+        ..Default::default()
     };
     assert_eq!(
         json!(chat),
@@ -132,9 +173,7 @@ fn telegram_history_only_advertises_another_page_with_lookahead() {
         sent_at_ms: 100,
         text: "sample".into(),
         reply_to_id: Some(4),
-        attribution: Default::default(),
-        video: None,
-        image: None,
+        ..Default::default()
     };
     let page = history_page(vec![fixture(9), fixture(8), fixture(7)], 2);
     assert_eq!(page["nextBeforeMessageId"], 8);
@@ -249,6 +288,7 @@ fn telegram_image_requires_valid_ids_and_explicit_size() {
             height: 600,
             spoiler: false,
         }),
+        ..Default::default()
     };
     let page = history_page(vec![item], 1);
     assert_eq!(
@@ -286,6 +326,7 @@ fn telegram_video_work_keeps_attribution_and_scopes_duplicate_numbers() {
                 duration_ms: 12000,
                 spoiler: false,
             }),
+            ..Default::default()
         })
     };
     let item = make(-12);

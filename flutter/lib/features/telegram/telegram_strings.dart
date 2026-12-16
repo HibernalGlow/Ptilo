@@ -5,6 +5,10 @@ import 'i18n/strings.g.dart' as strings;
 final _zh = strings.AppLocale.zhCn.buildSync();
 final _en = strings.AppLocale.enUs.buildSync();
 
+strings.Translations$ptilo$zh_CN telegramStringsForLanguage(
+  String languageCode,
+) => (languageCode == 'zh' ? _zh : _en).ptilo;
+
 strings.Translations$ptilo$zh_CN telegramStrings(BuildContext context) =>
     context.t.ptilo;
 

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use tgcli_embedded::{EmbeddedTelegramClient as Client, MessageSummary, TelegramError};
 use tokio::sync::{Mutex, Semaphore, watch};
 
+mod download;
 #[cfg(test)]
 mod tests;
 mod video;
@@ -15,6 +16,7 @@ pub(crate) struct TelegramService {
     session_path: Option<PathBuf>,
     client: Mutex<Option<Client>>,
     images: Semaphore,
+    downloads: Semaphore,
     playback: Mutex<Option<video::Playback>>,
     logout: watch::Sender<()>,
 }
@@ -28,13 +30,33 @@ enum Request<'a> {
     Logout,
     List(usize),
     Chats(&'a str, usize),
+    ResolveUsername(&'a str),
     ChatPhoto(i64),
+    MarkRead(i64),
+    PinChat(i64, bool),
+    MuteChat(i64, bool),
     Search(&'a str, Option<i64>, usize),
-    History(i64, Option<i32>, usize),
+    History(i64, Option<i32>, Option<i32>, usize),
     Image(i64, i32, bool),
     Play(i64, i32),
     Close(&'a str),
-    Send(i64, &'a str),
+    Download(i64, i32, Option<&'a str>, Option<&'a str>),
+    Send(i64, &'a str, Option<i32>),
+    Edit(i64, i32, &'a str),
+    Delete(i64, i32),
+    React(i64, i32, Option<&'a str>),
+    Forward(i64, i64, i32),
+}
+
+fn validate_chat_id(id: i64) -> Result<i64, &'static str> {
+    // The peer kind is encoded in the signed dialog ID, including monoforums.
+    match id {
+        1..=0xff_ffff_ffff
+        | -999_999_999_999..=-1
+        | -1_997_852_516_352..=-1_000_000_000_001
+        | -4_000_000_000_000..=-2_002_147_483_649 => Ok(id),
+        _ => Err("INVALID_ARGUMENT"),
+    }
 }
 
 impl<'a> Request<'a> {
@@ -56,20 +78,29 @@ impl<'a> Request<'a> {
                 .map(|n| n as usize)
                 .ok_or(INVALID),
         };
-        let chat = || {
-            let id = object
-                .get("chatId")
-                .and_then(Value::as_i64)
-                .ok_or(INVALID)?;
-            // The peer kind is encoded in the signed dialog ID, including monoforums.
-            match id {
-                1..=0xff_ffff_ffff
-                | -999_999_999_999..=-1
-                | -1_997_852_516_352..=-1_000_000_000_001
-                | -4_000_000_000_000..=-2_002_147_483_649 => Ok(id),
-                _ => Err(INVALID),
-            }
+        let chat_field = |key: &str| {
+            let id = object.get(key).and_then(Value::as_i64).ok_or(INVALID)?;
+            validate_chat_id(id)
         };
+        let chat = || chat_field("chatId");
+        let message_id = |key: &str| {
+            object
+                .get(key)
+                .and_then(Value::as_i64)
+                .and_then(|n| i32::try_from(n).ok())
+                .filter(|n| *n > 0)
+                .ok_or(INVALID)
+        };
+        let opt_message_id = |key: &str| match object.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => v
+                .as_i64()
+                .and_then(|n| i32::try_from(n).ok())
+                .filter(|n| *n > 0)
+                .map(Some)
+                .ok_or(INVALID),
+        };
+        let bool_field = |key: &str| object.get(key).and_then(Value::as_bool).ok_or(INVALID);
         Ok(match operation {
             "auth.status" => Self::Status,
             "auth.request_code" => {
@@ -86,39 +117,60 @@ impl<'a> Request<'a> {
             "auth.logout" => Self::Logout,
             "chats.list" => Self::List(limit(100)?),
             "chats.search" => Self::Chats(string("query")?.trim(), limit(50)?),
+            "chats.resolve" => Self::ResolveUsername(string("username")?.trim()),
             "chats.photo" => Self::ChatPhoto(chat()?),
+            "chats.mark_read" => Self::MarkRead(chat()?),
+            "chats.pin" => Self::PinChat(chat()?, bool_field("pinned")?),
+            "chats.mute" => Self::MuteChat(chat()?, bool_field("muted")?),
             "messages.search" => Self::Search(
                 string("query")?.trim(),
                 object.contains_key("chatId").then(chat).transpose()?,
                 limit(50)?,
             ),
             "messages.video.close" => Self::Close(string("id")?),
+            "messages.download" => {
+                let opt_str = |key: &str| match object.get(key) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(v) => v.as_str().map(Some).ok_or(INVALID),
+                };
+                Self::Download(
+                    chat()?,
+                    message_id("messageId")?,
+                    opt_str("title")?,
+                    opt_str("rootDir")?,
+                )
+            }
             "messages.image" | "messages.video" => {
-                let id = object
-                    .get("messageId")
-                    .and_then(Value::as_i64)
-                    .and_then(|n| i32::try_from(n).ok())
-                    .filter(|n| *n > 0)
-                    .ok_or(INVALID)?;
+                let id = message_id("messageId")?;
                 if operation == "messages.video" {
                     return Ok(Self::Play(chat()?, id));
                 }
-                let full = object.get("full").and_then(Value::as_bool).ok_or(INVALID)?;
+                let full = bool_field("full")?;
                 Self::Image(chat()?, id, full)
             }
             "messages.history" => {
-                let before = object
-                    .get("beforeMessageId")
-                    .map(|v| {
-                        v.as_i64()
-                            .and_then(|n| i32::try_from(n).ok())
-                            .filter(|n| *n > 0)
-                            .ok_or(INVALID)
-                    })
-                    .transpose()?;
-                Self::History(chat()?, before, limit(50)?)
+                let before = opt_message_id("beforeMessageId")?;
+                let around = opt_message_id("aroundMessageId")?;
+                Self::History(chat()?, before, around, limit(50)?)
             }
-            "messages.send" => Self::Send(chat()?, string("text")?),
+            "messages.send" => Self::Send(chat()?, string("text")?, opt_message_id("replyToId")?),
+            "messages.edit" => Self::Edit(chat()?, message_id("messageId")?, string("text")?),
+            "messages.delete" => Self::Delete(chat()?, message_id("messageId")?),
+            "messages.react" => {
+                let emoji = match object.get("emoji") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => {
+                        let s = v.as_str().ok_or(INVALID)?.trim();
+                        if s.is_empty() { None } else { Some(s) }
+                    }
+                };
+                Self::React(chat()?, message_id("messageId")?, emoji)
+            }
+            "messages.forward" => Self::Forward(
+                chat_field("fromChatId")?,
+                chat_field("toChatId")?,
+                message_id("messageId")?,
+            ),
             _ => return Err("NOT_FOUND"),
         })
     }
@@ -134,16 +186,29 @@ impl TelegramService {
             session_path,
             client: Mutex::new(None),
             images: Semaphore::new(3),
+            downloads: Semaphore::new(2),
             playback: Mutex::new(None),
             logout: watch::channel(()).0,
         }
     }
 
     pub(crate) async fn dispatch(&self, operation: &str, params: &Value) -> Value {
+        self.dispatch_with_local(operation, params, None).await
+    }
+
+    pub(crate) async fn dispatch_with_local(
+        &self,
+        operation: &str,
+        params: &Value,
+        local: Option<&crate::local_store::LocalEngine>,
+    ) -> Value {
         let request = match Request::parse(operation, params) {
             Ok(request) => request,
             Err(code) => return failure(code, false),
         };
+        if let Request::Download(chat, id, title, root_dir) = request {
+            return download::execute(self, local, chat, id, title, root_dir).await;
+        }
         if let Request::Close(id) = request {
             let mut slot = self.playback.lock().await;
             if slot.as_ref().is_some_and(|v| v.id == id) {
@@ -238,7 +303,10 @@ impl TelegramService {
                 }
             };
         }
-        let sending = matches!(request, Request::Send(..));
+        let sending = matches!(
+            request,
+            Request::Send(..) | Request::Edit(..) | Request::Forward(..)
+        );
         // Don't enqueue a send indefinitely behind another network request.
         let Ok(mut guard) = tokio::time::timeout(Duration::from_secs(15), self.client.lock()).await
         else {
@@ -301,15 +369,52 @@ impl TelegramService {
             }
             List(limit) => Ok(json!({"items":client.list_dialogs(limit).await?})),
             Chats(query, limit) => Ok(json!({"items":client.search_chats(query,limit).await?})),
+            ResolveUsername(username) => Ok(json!(client.resolve_username(username).await?)),
+            MarkRead(chat) => {
+                client.mark_read(chat).await?;
+                Ok(json!({"ok":true}))
+            }
+            PinChat(chat, pinned) => {
+                client.pin_chat(chat, pinned).await?;
+                Ok(json!({"pinned":pinned}))
+            }
+            MuteChat(chat, muted) => {
+                client.mute_chat(chat, muted).await?;
+                Ok(json!({"muted":muted}))
+            }
             Search(query, chat, limit) => Ok(
                 json!({"items":client.search_messages(query,chat,limit).await?.into_iter().map(work::project).collect::<Vec<_>>()}),
             ),
-            History(chat, before, limit) => Ok(history_page(
-                client.history(chat, before, limit + 1).await?,
-                limit,
+            History(chat, before, around, limit) => {
+                let items = if let Some(around_id) = around {
+                    client.history_around(chat, around_id, limit + 1).await?
+                } else {
+                    client.history(chat, before, limit + 1).await?
+                };
+                Ok(history_page(items, limit))
+            }
+            Send(chat, text, reply_to_id) => Ok(work::project(
+                client.send_text(chat, text, reply_to_id).await?,
             )),
-            Send(chat, text) => Ok(work::project(client.send_text(chat, text).await?)),
-            Play(..) | Close(..) | Image(..) | ChatPhoto(..) | Logout => unreachable!(),
+            Edit(chat, id, text) => {
+                client.edit_message(chat, id, text).await?;
+                Ok(json!({"edited":true}))
+            }
+            Delete(chat, id) => {
+                client.delete_message(chat, id).await?;
+                Ok(json!({"deleted":true}))
+            }
+            React(chat, id, emoji) => {
+                client.react_message(chat, id, emoji).await?;
+                Ok(json!({"reacted":true}))
+            }
+            Forward(from, to, id) => {
+                client.forward_message(from, to, id).await?;
+                Ok(json!({"forwarded":true}))
+            }
+            Play(..) | Close(..) | Download(..) | Image(..) | ChatPhoto(..) | Logout => {
+                unreachable!()
+            }
         }
     }
 }
