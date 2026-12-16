@@ -14,6 +14,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 const _artist = 'artist:42';
+const _artistNextCursor = 'https://app-api.pixiv.net/v1/user/illusts?offset=30';
 const _bio =
     'Line one\nLine two\nLine three\nLine four\nLine five\n'
     'Line six\nLine seven\nLine eight';
@@ -66,6 +67,43 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets(
+    'opening the current artist from its work detail shows the profile and keeps Back destination',
+    (tester) async {
+      final c = _controller(_ArtistTransport());
+      await _mount(tester, c, size: const Size(1280, 800));
+
+      final sourceWorkspaceId = c.bubbles.selectedWorkspaceId!;
+      final artwork = c.artistIllustsCache[_artist]!.first;
+      c.openBubbleDetail(sourceWorkspaceId, artwork);
+      await tester.pumpAndSettle();
+      expect(c.bubbles.activeWorkspace?.localDetailStack, [artwork.id]);
+
+      c.openArtistBubble(_artist, 'River Artist');
+      await tester.pumpAndSettle();
+
+      final profileWorkspace = c.bubbles.activeWorkspace!;
+      expect(profileWorkspace.workspaceId, isNot(sourceWorkspaceId));
+      expect(profileWorkspace.artistId, _artist);
+      expect(profileWorkspace.localDetailStack, isEmpty);
+      expect(
+        c.bubbles.workspaces
+            .singleWhere(
+              (workspace) => workspace.workspaceId == sourceWorkspaceId,
+            )
+            .localDetailStack,
+        [artwork.id],
+      );
+      expect(_key('ptilo_artist_hero_$_artist'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      c.bubbles.navigateBackInWorkspace();
+      await tester.pumpAndSettle();
+      expect(c.bubbles.selectedWorkspaceId, sourceWorkspaceId);
+      expect(c.bubbles.activeWorkspace?.localDetailStack, [artwork.id]);
+    },
+  );
+
   for (final size in [
     const Size(360, 800),
     const Size(400, 890),
@@ -115,27 +153,34 @@ void main() {
     );
   }
 
-  testWidgets('novel selection download opens the merge studio for checked works', (tester) async {
-    final transport = _ArtistTransport(novelsOnly: true);
-    final c = _controller(transport);
-    await _mount(tester, c, size: const Size(737, 510));
-    await _tapTab(tester, 'novels');
-    await tester.tap(_key('ptilo_artist_select_mode_btn'));
-    await tester.pumpAndSettle();
-    final novel = _key('ptilo_artist_select_novel:201');
-    await tester.ensureVisible(novel);
-    await tester.tap(novel);
-    await tester.pumpAndSettle();
-    final download = _key('artist_batch_download_btn');
-    await tester.ensureVisible(download);
-    await tester.tap(download);
-    await tester.pumpAndSettle();
-    expect(_key('ptilo_novel_merge_studio_sheet'), findsOneWidget);
-    expect(transport.paramsFor('download.novel'), isEmpty);
-    expect(transport.paramsFor('download.novels'), isEmpty);
-    expect((transport.paramsFor('novel.merge.sort').single['items'] as List).single['id'], '201');
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'novel selection download opens the merge studio for checked works',
+    (tester) async {
+      final transport = _ArtistTransport(novelsOnly: true);
+      final c = _controller(transport);
+      await _mount(tester, c, size: const Size(737, 510));
+      await _tapTab(tester, 'novels');
+      await tester.tap(_key('ptilo_artist_select_mode_btn'));
+      await tester.pumpAndSettle();
+      final novel = _key('ptilo_artist_select_novel:201');
+      await tester.ensureVisible(novel);
+      await tester.tap(novel);
+      await tester.pumpAndSettle();
+      final download = _key('artist_batch_download_btn');
+      await tester.ensureVisible(download);
+      await tester.tap(download);
+      await tester.pumpAndSettle();
+      expect(_key('ptilo_novel_merge_studio_sheet'), findsOneWidget);
+      expect(transport.paramsFor('download.novel'), isEmpty);
+      expect(transport.paramsFor('download.novels'), isEmpty);
+      expect(
+        (transport.paramsFor('novel.merge.sort').single['items'] as List)
+            .single['id'],
+        '201',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'all selects mixed works and routes batch actions by media type',
@@ -456,6 +501,38 @@ void main() {
   );
 
   testWidgets(
+    'artist illustration page keeps its cursor and loads more works from the visible button',
+    (tester) async {
+      final transport = _ArtistTransport(hasMoreWorks: true);
+      final c = _controller(transport);
+      await _mount(tester, c, size: const Size(1280, 1400));
+
+      expect(c.artistIllustsNextCursorCache[_artist], _artistNextCursor);
+      expect(_key('ptilo_artist_work_101'), findsOneWidget);
+      final loadMore = _key('ptilo_artist_load_more_illustrations');
+      expect(loadMore, findsOneWidget);
+      await tester.tap(loadMore);
+      await tester.pumpAndSettle();
+
+      expect(transport.paramsFor('user.illustrations').single, {
+        'userId': 42,
+        'limit': 30,
+        'cursor': _artistNextCursor,
+        'offset': 30,
+      });
+      expect(_key('ptilo_artist_work_101'), findsOneWidget);
+      expect(_key('ptilo_artist_work_104'), findsOneWidget);
+      expect(c.artistIllustsCache[_artist]!.map((work) => work.id), [
+        '101',
+        '104',
+      ]);
+      expect(c.artistIllustsNextCursorCache[_artist], isNull);
+      expect(loadMore, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'selection cannot open detail; layout and scoped search are wired',
     (tester) async {
       final transport = _ArtistTransport();
@@ -608,13 +685,18 @@ void main() {
 }
 
 class _ArtistTransport implements PtiloCoreTransport {
-  _ArtistTransport({this.zeroWorks = false, this.novelsOnly = false});
+  _ArtistTransport({
+    this.zeroWorks = false,
+    this.novelsOnly = false,
+    this.hasMoreWorks = false,
+  });
 
   int expectedDownloads = 0;
   Completer<void>? downloadsDone;
 
   final bool zeroWorks;
   final bool novelsOnly;
+  final bool hasMoreWorks;
   List<String> filteredIds = [];
   final calls = <(String, Map<String, Object?>)>[];
   Completer<PtiloBridgeResponse>? delayedNovels;
@@ -677,7 +759,7 @@ class _ArtistTransport implements PtiloCoreTransport {
           'name': 'River Artist',
           'account': 'river',
           'comment': _bio,
-          'totalIllusts': zeroWorks || novelsOnly ? 0 : 1,
+          'totalIllusts': zeroWorks || novelsOnly ? 0 : (hasMoreWorks ? 2 : 1),
           'totalManga': zeroWorks || novelsOnly ? 0 : 1,
           'totalNovels': zeroWorks ? 0 : 2,
           'totalFollowUsers': 7,
@@ -688,7 +770,12 @@ class _ArtistTransport implements PtiloCoreTransport {
           'items': zeroWorks || novelsOnly
               ? <Map<String, Object?>>[]
               : [_work(101, 'Drawing')],
+          if (hasMoreWorks) 'nextCursor': _artistNextCursor,
         },
+      },
+      'user.illustrations' => {
+        'items': [_work(104, 'Next page drawing')],
+        'nextCursor': null,
       },
       'user.manga' => {
         'items': zeroWorks || novelsOnly

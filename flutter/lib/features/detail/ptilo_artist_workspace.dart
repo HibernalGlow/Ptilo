@@ -77,11 +77,15 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
   bool _pendingAutoBookmarksLoad = false;
   final _selected = <String>{};
 
+  PtiloXClient? _xClient;
+
   PtiloWorkspaceController get _controller => widget.controller;
   String get _id => widget.workspace.workspaceId;
   String get _artistId => widget.artistId;
+  bool get _isXArtist => _artistId.startsWith('x:');
   PtiloUserDetail? get _profile => _controller.artistProfileCache[_artistId];
   String? get _externalSource {
+    if (_isXArtist) return 'x';
     if (_artistId.startsWith('booru:')) return _artistId.split(':')[1];
     return widget.illustrations
         .where((work) => work.sourceId != 'pixiv')
@@ -145,6 +149,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
   @override
   void initState() {
     super.initState();
+    if (_isXArtist) return;
     final autoSwitch = _shouldAutoSwitchToBookmarks;
     if (autoSwitch) {
       _autoRedirectedToBookmarks = true;
@@ -357,8 +362,90 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     return _wrapHostedCreatorPage(context, page);
   }
 
+  Widget _buildXUserPage(BuildContext context) {
+    final xClient = _xClient ??= PtiloXClient(_controller.client);
+    final raw = _artistId.substring(2).trim();
+    final isNumeric = RegExp(r'^\d+$').hasMatch(raw);
+    PtiloArtworkItem? knownWork;
+    for (final w in widget.illustrations) {
+      if (w.artistId == _artistId) {
+        knownWork = w;
+        break;
+      }
+    }
+    if (knownWork == null) {
+      for (final w in _controller.knownArtworksPool) {
+        if (w.artistId == _artistId) {
+          knownWork = w;
+          break;
+        }
+      }
+    }
+    final knownHandle = (knownWork?.authorHandle ?? '').trim();
+    final knownAvatar = (knownWork?.authorAvatarUrl ?? '').trim();
+    final displayName = widget.workspace.displayTitle.trim();
+    final resolvedUserId = isNumeric ? raw : null;
+    final resolvedHandle = isNumeric
+        ? (knownHandle.isNotEmpty ? knownHandle : null)
+        : (raw.isNotEmpty ? raw : null);
+    final initialUser = <String, Object?>{
+      'id': ?resolvedUserId,
+      'handle': ?resolvedHandle,
+      if (displayName.isNotEmpty) 'name': displayName,
+      if (knownAvatar.isNotEmpty) 'profileImageUrl': knownAvatar,
+    };
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: XUserProfileView(
+            key: ValueKey('x_artist_bubble_$_artistId'),
+            client: xClient,
+            coreClient: _controller.client,
+            userId: resolvedUserId,
+            handle: resolvedHandle,
+            initialUser: initialUser.isEmpty ? null : initialUser,
+            bottomPadding: 96,
+            onBack: _controller.bubbles.popOneLevel,
+            onOpenPost: (post) {
+              final postId = post['id']?.toString() ?? '';
+              if (postId.isEmpty) return;
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => XPostDetailView(
+                    client: xClient,
+                    coreClient: _controller.client,
+                    postId: postId,
+                    initialPost: post,
+                    onOpenUser: (uid, handle) {
+                      final nextId = uid.isNotEmpty
+                          ? 'x:$uid'
+                          : (handle != null && handle.isNotEmpty
+                                ? 'x:$handle'
+                                : '');
+                      if (nextId.isNotEmpty) {
+                        _controller.openArtistBubble(nextId, handle ?? uid);
+                      }
+                    },
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 18,
+          child: Center(child: _dock(context, loading: false, hosted: true)),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_isXArtist) return _buildXUserPage(context);
     final hosted = _hostCreatorPage(context);
     if (hosted != null) {
       // 保留气泡的最小化 / 关闭 / 悬浮 / 返回一层，否则整页被换掉后这些入口会丢。
@@ -386,6 +473,13 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     final mixed =
         mix.handles.length > 1 &&
         (isAll || tab == _ArtistWorkspaceTab.illustrations);
+    final pixivIllustrationsActive =
+        external == null && (isAll || tab == _ArtistWorkspaceTab.illustrations);
+    final artistNextCursor = c.artistIllustsNextCursorCache[_artistId];
+    final artistHasMoreIllustrations =
+        pixivIllustrationsActive &&
+        artistNextCursor != null &&
+        artistNextCursor.isNotEmpty;
     final fallbackWorks = switch (tab) {
       _ArtistWorkspaceTab.all => {
         for (final art in [...widget.illustrations, ...manga]) art.id: art,
@@ -483,12 +577,14 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
             ),
             tabs: const SizedBox.shrink(),
             content: PtiloRecommendationPaging(
-              enabled:
-                  mixed &&
-                  c.artistMix(_artistId).focused == null &&
-                  c.artistMix(_artistId).cursor != null &&
-                  !c.artistMix(_artistId).loading,
-              onMore: () => c.loadArtistMix(_artistId, more: true),
+              enabled: useMix
+                  ? c.artistMix(_artistId).focused == null &&
+                        c.artistMix(_artistId).cursor != null &&
+                        !c.artistMix(_artistId).loading
+                  : artistHasMoreIllustrations && !basicLoading,
+              onMore: useMix
+                  ? () => c.loadArtistMix(_artistId, more: true)
+                  : () => c.loadMoreArtistIllustrations(_artistId),
               child: CustomScrollView(
                 key: PageStorageKey('ptilo_artist_${_id}_${tab.name}'),
                 restorationId: 'artist_${tab.name}_scroll',
@@ -630,6 +726,28 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                     SliverPadding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       sliver: _workGrid(works),
+                    ),
+                  if (!useMix && artistHasMoreIllustrations)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 16, 12, 96),
+                      sliver: SliverToBoxAdapter(
+                        child: Center(
+                          child: basicLoading
+                              ? const SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: LoadingIndicatorM3E(),
+                                )
+                              : FilledButton.tonal(
+                                  key: const ValueKey(
+                                    'ptilo_artist_load_more_illustrations',
+                                  ),
+                                  onPressed: () =>
+                                      c.loadMoreArtistIllustrations(_artistId),
+                                  child: Text(t.ptilo.load_more_illustrations),
+                                ),
+                        ),
+                      ),
                     ),
                   if (mixed)
                     SliverPadding(

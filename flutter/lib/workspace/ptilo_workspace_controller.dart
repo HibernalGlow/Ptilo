@@ -287,6 +287,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   bool loadingMoreRelated = false;
   final artistProfileCache = PtiloLruMap<String, PtiloUserDetail>(maxEntries: 60);
   final artistIllustsCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 32);
+  final artistIllustsNextCursorCache = PtiloLruMap<String, String?>(maxEntries: 32);
   final artistMangaCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 32);
   final artistBookmarksCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 24);
   final artistNovelsCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 24);
@@ -910,6 +911,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
     relatedNextCursorCache.trimTo(16, isProtected: liveWorkIds.contains);
     artistProfileCache.trimTo(12, isProtected: liveArtistIds.contains);
     artistIllustsCache.trimTo(8, isProtected: liveArtistIds.contains);
+    artistIllustsNextCursorCache.trimTo(8, isProtected: liveArtistIds.contains);
     artistMangaCache.trimTo(8, isProtected: liveArtistIds.contains);
     artistBookmarksCache.trimTo(6, isProtected: liveArtistIds.contains);
     artistNovelsCache.trimTo(6, isProtected: liveArtistIds.contains);

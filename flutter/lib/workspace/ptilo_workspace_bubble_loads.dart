@@ -111,6 +111,10 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     _bubbleDetails.removeWhere((key, _) => !detailKeys.contains(key));
     // 关闭或休眠气泡后，顺带把超出常规容量的离屏画师缓存收缩回保护集合内。
     artistIllustsCache.trimTo(20, isProtected: liveArtistIds.contains);
+    artistIllustsNextCursorCache.trimTo(
+      20,
+      isProtected: liveArtistIds.contains,
+    );
     artistMangaCache.trimTo(20, isProtected: liveArtistIds.contains);
     artistBookmarksCache.trimTo(16, isProtected: liveArtistIds.contains);
     artistNovelsCache.trimTo(16, isProtected: liveArtistIds.contains);
@@ -318,6 +322,9 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
                 .map(PtiloIllustSummary.fromJson)
                 .toList(growable: false);
             artistIllustsCache[artistId] = _mapSummaries(summaries);
+            artistIllustsNextCursorCache[artistId] = _nonEmptyCursor(
+              illustsMap['nextCursor'],
+            );
           }
         }
         final rawArtistTags = bundle['artistTags'];
@@ -361,10 +368,55 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
             limit: 30,
             forceRefresh: forceRefresh,
           ),
-          (illusts) =>
-              artistIllustsCache[artistId] = _mapSummaries(illusts.items),
+          (illusts) {
+            artistIllustsCache[artistId] = _mapSummaries(illusts.items);
+            artistIllustsNextCursorCache[artistId] = _nonEmptyCursor(
+              illusts.nextCursor,
+            );
+          },
         ),
       ]);
+    } finally {
+      _finishBubbleLoad(artistId, request.token);
+      if (!_disposed) {
+        _reportBubbleUsage(artistId);
+        _notifyWorkspaceListeners();
+      }
+    }
+  }
+
+  String? _nonEmptyCursor(Object? raw) {
+    final cursor = raw?.toString().trim();
+    return cursor == null || cursor.isEmpty ? null : cursor;
+  }
+
+  Future<void> loadMoreArtistIllustrations(String artistId) async {
+    if (!isLiveBackend || isArtistLoading(artistId)) return;
+    final raw = artistId.replaceFirst(RegExp(r'^artist:'), '');
+    final uid = int.tryParse(raw);
+    final cursor = artistIllustsNextCursorCache[artistId];
+    if (uid == null || uid <= 0 || cursor == null || cursor.isEmpty) return;
+
+    final request = _beginBubbleLoad(artistId);
+    _notifyWorkspaceListeners();
+    try {
+      final page = await _safeCall(
+        () => client.getUserIllustrations(uid, limit: 30, cursor: cursor),
+      );
+      if (page == null || !_isCurrentBubbleLoad(artistId, request)) return;
+
+      final existing = artistIllustsCache[artistId] ?? const [];
+      final ids = existing.map((item) => item.id).toSet();
+      final nextItems = _mapSummaries(page.items);
+      artistIllustsCache[artistId] = [
+        ...existing,
+        for (final item in nextItems)
+          if (ids.add(item.id)) item,
+      ];
+      final nextCursor = _nonEmptyCursor(page.nextCursor);
+      artistIllustsNextCursorCache[artistId] = nextCursor == cursor
+          ? null
+          : nextCursor;
     } finally {
       _finishBubbleLoad(artistId, request.token);
       if (!_disposed) {
