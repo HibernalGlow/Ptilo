@@ -318,7 +318,7 @@ async fn get_booru_json_with_auth(
     url: &str,
     creds: &ExternalSiteCredentials,
 ) -> Option<Value> {
-    let client = build_http_client(&creds.proxy_url, 12).ok()?;
+    let client = build_http_client(creds, 12).ok()?;
     let ua = if creds.user_agent.trim().is_empty() {
         ENGINE_UA
     } else {

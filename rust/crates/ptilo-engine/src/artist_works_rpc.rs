@@ -144,6 +144,23 @@ async fn fetch_handle(
 }
 
 pub async fn rpc_works(params: &Value) -> Result<Value, PtiloError> {
+    rpc_works_with_credentials(params, |source_id| {
+        let mut credentials = ExternalSiteCredentials::from_params(params);
+        credentials.network_policy = Some(ptilo_network::SourceNetworkPolicy::default_for_source(
+            source_id,
+        ));
+        credentials
+    })
+    .await
+}
+
+pub async fn rpc_works_with_credentials<F>(
+    params: &Value,
+    mut resolve_credentials: F,
+) -> Result<Value, PtiloError>
+where
+    F: FnMut(&str) -> ExternalSiteCredentials,
+{
     let handles = parse_handles(params)?;
     let sort = WorksSort::parse(
         params
@@ -157,12 +174,14 @@ pub async fn rpc_works(params: &Value) -> Result<Value, PtiloError> {
         .unwrap_or(30)
         .clamp(1, 100) as u32;
     let mut cursor = CompositeCursor::decode(params.get("cursor").and_then(Value::as_str))?;
-    let creds = ExternalSiteCredentials::from_params(params);
+    let creds = handles
+        .iter()
+        .map(|handle| resolve_credentials(&handle.engine))
+        .collect::<Vec<_>>();
     let keys: Vec<String> = handles.iter().map(SourceHandle::key).collect();
 
-    let jobs = handles.iter().map(|h| {
+    let jobs = handles.iter().zip(creds).map(|(h, creds)| {
         let cur = cursor.get(&h.key());
-        let creds = creds.clone();
         async move {
             if h.engine == "pixiv"
                 || !crate::artist_identity::extract::is_in_app_engine(&h.engine)

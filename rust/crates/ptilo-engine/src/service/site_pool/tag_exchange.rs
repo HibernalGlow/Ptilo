@@ -1,6 +1,6 @@
 use super::{PtiloError, Value, invalid, json};
 use crate::discovery_and_tags::{BOORU_TO_PIXIV_JA, ZH_TO_BOORU};
-use crate::external_sites::build_http_client;
+use crate::external_sites::{ExternalSiteCredentials, build_http_client};
 use std::collections::BTreeSet;
 
 fn local(tag: &str, to_pixiv: bool) -> BTreeSet<String> {
@@ -58,19 +58,21 @@ fn failed(_: reqwest::Error) -> PtiloError {
 
 #[allow(dead_code)]
 pub(super) async fn candidates(args: &Value) -> Result<Value, PtiloError> {
-    candidates_with_dict_opt(None, args).await
+    candidates_with_dict_opt(None, args, &ExternalSiteCredentials::default()).await
 }
 
 pub(super) async fn candidates_with_dict(
     dict: &ptilo_dictionary::DictionaryStore,
     args: &Value,
+    credentials: &ExternalSiteCredentials,
 ) -> Result<Value, PtiloError> {
-    candidates_with_dict_opt(Some(dict), args).await
+    candidates_with_dict_opt(Some(dict), args, credentials).await
 }
 
 async fn candidates_with_dict_opt(
     dict: Option<&ptilo_dictionary::DictionaryStore>,
     args: &Value,
+    credentials: &ExternalSiteCredentials,
 ) -> Result<Value, PtiloError> {
     let tags = args["tags"]
         .as_array()
@@ -100,7 +102,7 @@ async fn candidates_with_dict_opt(
             } else {
                 "search[other_names_include_any_lower_array][]"
             };
-            let pages: Value = build_http_client("", 12)?
+            let pages: Value = build_http_client(credentials, 12)?
                 .get("https://danbooru.donmai.us/wiki_pages.json")
                 .query(&[
                     (key, tag),
@@ -137,7 +139,10 @@ async fn candidates_with_dict_opt(
 }
 
 // A Danbooru saved search is a query, never a post favorite.
-pub(super) async fn save(args: &Value) -> Result<Value, PtiloError> {
+pub(super) async fn save(
+    args: &Value,
+    credentials: &ExternalSiteCredentials,
+) -> Result<Value, PtiloError> {
     let tag = args["tag"].as_str().unwrap_or_default();
     let login = args["login"].as_str().unwrap_or_default();
     let key = args["apiKey"].as_str().unwrap_or_default();
@@ -153,7 +158,7 @@ pub(super) async fn save(args: &Value) -> Result<Value, PtiloError> {
             "expected one tag and a configured Danbooru account",
         ));
     }
-    let client = build_http_client("", 15)?;
+    let client = build_http_client(credentials, 15)?;
     let base = "https://danbooru.donmai.us";
     let matched: Value = client
         .get(format!("{base}/tags.json"))

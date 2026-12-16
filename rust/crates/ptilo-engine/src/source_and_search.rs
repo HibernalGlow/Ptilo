@@ -315,7 +315,9 @@ pub fn try_dispatch_source_and_search(
             let provider = provider_id(params);
             let history = load_terms(conn, &provider, false)?;
             let pinned = load_terms(conn, &provider, true)?;
-            json!({ "ok": true, "data": { "providerId": provider, "history": history, "pinned": pinned } })
+            let history_entries = load_term_entries(conn, &provider, false)?;
+            let pinned_entries = load_term_entries(conn, &provider, true)?;
+            json!({ "ok": true, "data": { "providerId": provider, "history": history, "pinned": pinned, "historyEntries": history_entries, "pinnedEntries": pinned_entries } })
         }
         "search.history.record" => {
             let provider = provider_id(params);
@@ -338,7 +340,8 @@ pub fn try_dispatch_source_and_search(
                 trim_provider_terms(conn, &provider, false, max_items)?;
             }
             let history = load_terms(conn, &provider, false)?;
-            json!({ "ok": true, "data": { "providerId": provider, "history": history } })
+            let history_entries = load_term_entries(conn, &provider, false)?;
+            json!({ "ok": true, "data": { "providerId": provider, "history": history, "historyEntries": history_entries } })
         }
         "search.history.remove" => {
             let provider = provider_id(params);
@@ -349,7 +352,8 @@ pub fn try_dispatch_source_and_search(
             )
             .map_err(sql_err)?;
             let history = load_terms(conn, &provider, false)?;
-            json!({ "ok": true, "data": { "providerId": provider, "history": history } })
+            let history_entries = load_term_entries(conn, &provider, false)?;
+            json!({ "ok": true, "data": { "providerId": provider, "history": history, "historyEntries": history_entries } })
         }
         "search.history.clear" => {
             if let Some(pid) = params
@@ -411,7 +415,8 @@ pub fn try_dispatch_source_and_search(
                 }
             }
             let pinned = load_terms(conn, &provider, true)?;
-            json!({ "ok": true, "data": { "providerId": provider, "pinned": pinned, "isPinned": is_pinned } })
+            let pinned_entries = load_term_entries(conn, &provider, true)?;
+            json!({ "ok": true, "data": { "providerId": provider, "pinned": pinned, "pinnedEntries": pinned_entries, "isPinned": is_pinned } })
         }
 
         // ── Provider Search Entry & History Visibility (d8bc2dcf5) ──
@@ -701,6 +706,30 @@ fn load_terms(conn: &Connection, provider: &str, pinned: bool) -> Result<Vec<Str
     let mut out = Vec::new();
     for r in rows {
         out.push(r.map_err(sql_err)?);
+    }
+    Ok(out)
+}
+
+fn load_term_entries(
+    conn: &Connection,
+    provider: &str,
+    pinned: bool,
+) -> Result<Vec<Value>, PtiloError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT term, updatedAt FROM ptilo_search_history_by_provider \
+             WHERE providerId = ?1 AND isPinned = ?2 ORDER BY updatedAt DESC;",
+        )
+        .map_err(sql_err)?;
+    let rows = stmt
+        .query_map(params![provider, i32::from(pinned)], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        })
+        .map_err(sql_err)?;
+    let mut out = Vec::new();
+    for r in rows {
+        let (term, updated_at) = r.map_err(sql_err)?;
+        out.push(json!({ "term": term, "updatedAt": updated_at }));
     }
     Ok(out)
 }

@@ -62,7 +62,8 @@ fn resizes_and_encodes_as_jpeg() {
 #[tokio::test]
 #[ignore = "uploads only a synthetic gradient to the public service"]
 async fn public_iqdb_smoke() {
-    let client = crate::external_sites::build_http_client("", 35).unwrap();
+    let credentials = crate::external_sites::ExternalSiteCredentials::default();
+    let client = crate::external_sites::build_http_client(&credentials, 35).unwrap();
     let hits = query(&client, sample()).await.unwrap();
     eprintln!("IQDB results: {}", hits.len());
     for hit in hits {

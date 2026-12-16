@@ -4,9 +4,7 @@ use serde_json::{Value, json};
 use venire_translation_core::{Provider, Request as TranslationRequest, Translator};
 
 use crate::dictionary_rpc::map_dict_error;
-use crate::external_sites::{
-    ExternalPostItem, ExternalSiteCredentials, ExternalSiteEngine, build_http_client,
-};
+use crate::external_sites::{ExternalPostItem, ExternalSiteCredentials, ExternalSiteEngine};
 use crate::service::VendorPixivService;
 
 fn opt_str<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
@@ -243,9 +241,9 @@ async fn lookup_pixiv_web_tag_info(
     base_url: &str,
     tag: &str,
     locale: &str,
-    proxy_url: &str,
+    credentials: &crate::external_sites::ExternalSiteCredentials,
 ) -> bool {
-    let Ok(client) = build_http_client(proxy_url, 15) else {
+    let Ok(client) = crate::external_sites::build_http_client(credentials, 15) else {
         return false;
     };
     let encoded: String = url::form_urlencoded::byte_serialize(tag.as_bytes()).collect();
@@ -324,8 +322,7 @@ pub(crate) async fn translate_batch_with_enrichment(
         .unwrap_or(false);
 
     let (ns, _) = ptilo_dictionary::normalize_site_scope(site, svc);
-    let net_cfg = service.local.load_effective_network_config();
-    let proxy = net_cfg.explicit_proxy_url().unwrap_or_default();
+    let pixiv_credentials = service.external_site_credentials(params, "pixiv");
 
     let mut online_used = false;
     let mut llm_used = false;
@@ -353,7 +350,7 @@ pub(crate) async fn translate_batch_with_enrichment(
                 &web_base,
                 tag,
                 locale,
-                &proxy,
+                &pixiv_credentials,
             )
             .await;
         }

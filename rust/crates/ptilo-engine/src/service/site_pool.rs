@@ -33,12 +33,14 @@ impl VendorPixivService {
             return collect(&self.local, params).map(envelope);
         }
         if method == "booru.tag_candidates" {
-            return tag_exchange::candidates_with_dict(&self.local.dictionary, params)
+            let credentials = self.external_site_credentials(params, "danbooru");
+            return tag_exchange::candidates_with_dict(&self.local.dictionary, params, &credentials)
                 .await
                 .map(envelope);
         }
         if method == "booru.save_tag_search" {
-            return tag_exchange::save(params).await.map(envelope);
+            let credentials = self.external_site_credentials(params, "danbooru");
+            return tag_exchange::save(params, &credentials).await.map(envelope);
         }
         self.dispatch_media_and_tools(method, params).await
     }

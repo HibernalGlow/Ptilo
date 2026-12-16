@@ -2,6 +2,7 @@ mod artist_identity;
 mod bookmark_actions;
 mod bookmark_mirror_sync;
 mod download_paths;
+mod external_cache;
 mod helpers;
 mod initialization;
 mod iqdb;
@@ -990,7 +991,12 @@ impl VendorPixivService {
                 self.dispatch_novel_actions(method, params).await
             }
             "artist.resolve" => self.resolve_artist_identity(params).await,
-            "artist.works" => Ok(envelope(crate::artist_works_rpc::rpc_works(params).await?)),
+            "artist.works" => Ok(envelope(
+                crate::artist_works_rpc::rpc_works_with_credentials(params, |source_id| {
+                    self.external_site_credentials(params, source_id)
+                })
+                .await?,
+            )),
             "source.capabilities" => Ok(envelope(
                 crate::external_sites::source_capabilities::rpc_source_capabilities(params)?,
             )),

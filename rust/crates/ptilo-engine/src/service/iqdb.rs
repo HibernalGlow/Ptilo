@@ -22,12 +22,12 @@ impl VendorPixivService {
                 message: "IQDB requires an image URL".into(),
             });
         }
-        let cfg = self.local.load_effective_network_config();
         let cache_dir = params
             .get("cacheDir")
             .and_then(Value::as_str)
             .map(std::path::PathBuf::from)
             .unwrap_or_else(MediaPipeline::default_cache_dir);
+        let cfg = self.local.load_effective_network_config();
         let (path, size, _) = self
             .media
             .fetch_to_cache(&self.transport, url, &cache_dir, &cfg, false)
@@ -38,10 +38,8 @@ impl VendorPixivService {
         let jpeg = tokio::task::spawn_blocking(move || thumbnail(&path))
             .await
             .map_err(|_| failure("image worker stopped"))??;
-        let client = crate::external_sites::build_http_client(
-            &cfg.active_proxy_url().unwrap_or_default(),
-            35,
-        )?;
+        let credentials = self.external_site_credentials(params, "iqdb");
+        let client = crate::external_sites::build_http_client(&credentials, 35)?;
         let result = query(&client, jpeg).await?;
         Ok(envelope(
             serde_json::to_value(result).map_err(|_| failure("invalid results"))?,

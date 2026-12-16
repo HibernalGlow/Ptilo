@@ -1,8 +1,9 @@
 use ptilo_contracts::PtiloError;
-use ptilo_network::{BooruEngineKind, plan_booru_query};
+use ptilo_network::{BooruEngineKind, SourceNetworkPolicy, plan_booru_query};
 use ptilo_storage::LocalCollectedArtworkRow;
-use reqwest::Client;
 use serde_json::{Value, json};
+
+use crate::external_sites::{ExternalSiteCredentials, build_http_client};
 
 #[derive(Debug, Clone)]
 pub struct BooruPostItem {
@@ -42,6 +43,35 @@ pub async fn search_booru_posts(
     page: u32,
     limit: u32,
 ) -> Result<(Vec<BooruPostItem>, Value), PtiloError> {
+    let credentials = ExternalSiteCredentials {
+        network_policy: Some(SourceNetworkPolicy::default_for_source(source_id)),
+        ..Default::default()
+    };
+    search_booru_posts_with_credentials(
+        engine,
+        source_id,
+        base_url,
+        raw_tags,
+        page,
+        limit,
+        &credentials,
+    )
+    .await
+}
+
+/// Executes a Booru search using the caller's effective site credentials and
+/// network profile. Runtime RPC paths should use this when persisted settings
+/// are available.
+#[allow(clippy::too_many_arguments)]
+pub async fn search_booru_posts_with_credentials(
+    engine: BooruEngineKind,
+    source_id: &str,
+    base_url: &str,
+    raw_tags: &[String],
+    page: u32,
+    limit: u32,
+    credentials: &ExternalSiteCredentials,
+) -> Result<(Vec<BooruPostItem>, Value), PtiloError> {
     let base = base_url.trim().trim_end_matches('/');
     if base.is_empty() {
         return Err(PtiloError::InvalidArgument {
@@ -68,7 +98,8 @@ pub async fn search_booru_posts(
         }
     };
 
-    let resp = Client::new()
+    let client = build_http_client(credentials, 20)?;
+    let resp = client
         .get(&url)
         .header("User-Agent", "Venire-Ptilo-Rust/1.0")
         .send()
@@ -282,5 +313,55 @@ pub fn post_to_storage_row(p: &BooruPostItem, now_ms: i64) -> LocalCollectedArtw
         collected_at: now_ms,
         updated_at: now_ms,
         payload_json: post_to_summary_json(p).to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::external_sites::ExternalSiteCredentials;
+    use ptilo_network::{DirectTransportMode, SourceNetworkPolicy};
+
+    #[tokio::test]
+    async fn public_search_path_uses_the_supplied_site_policy() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_addr = proxy.local_addr().unwrap();
+        let worker = tokio::spawn(async move {
+            let (mut socket, _) = proxy.accept().await.unwrap();
+            let mut request = [0; 2048];
+            let read = socket.read(&mut request).await.unwrap();
+            let request = String::from_utf8_lossy(&request[..read]).to_ascii_lowercase();
+            assert!(request.starts_with("get http://upstream.example.test/posts.json?"));
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 10\r\nConnection: close\r\n\r\n[{\"id\":1}]")
+                .await
+                .unwrap();
+        });
+
+        let credentials = ExternalSiteCredentials {
+            network_policy: Some(SourceNetworkPolicy {
+                source_id: "danbooru".into(),
+                mode: DirectTransportMode::CustomProxy,
+                proxy_url: Some(format!("http://{proxy_addr}")),
+                ..SourceNetworkPolicy::default_booru("danbooru")
+            }),
+            ..Default::default()
+        };
+        let (posts, _) = search_booru_posts_with_credentials(
+            BooruEngineKind::Danbooru,
+            "danbooru",
+            "http://upstream.example.test",
+            &["cat".into()],
+            1,
+            10,
+            &credentials,
+        )
+        .await
+        .unwrap();
+        assert_eq!(posts.len(), 1);
+        assert_eq!(posts[0].native_id, "1");
+        worker.await.unwrap();
     }
 }

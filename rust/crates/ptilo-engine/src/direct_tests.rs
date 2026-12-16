@@ -434,6 +434,92 @@ async fn settings_mutation_bumps_network_version_for_hot_reload() {
 }
 
 #[tokio::test]
+async fn saved_site_policy_is_loaded_for_only_its_external_site() {
+    let db_path = std::env::temp_dir().join(format!(
+        "ptilo_site_network_policy_test_{}.db",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&db_path);
+    let svc = VendorPixivService::with_db_path(&db_path).expect("isolated test db");
+    let policy_json = json!({
+        " Danbooru ": {
+            "sourceId": "ignored",
+            "mode": "rust_rhttp_direct",
+            "enableDoh": false,
+            "proxyUrl": null,
+            "hostOverrides": {
+                "cdn.example.test": ["192.0.2.15"]
+            }
+        },
+        "gelbooru": {
+            "sourceId": "gelbooru",
+            "mode": "custom_proxy",
+            "proxyUrl": "http://127.0.0.1:9090"
+        }
+    })
+    .to_string();
+    svc.dispatch_json(
+        "settings.set",
+        &json!({ "key": "network.sitePolicies", "value": policy_json }),
+    )
+    .await
+    .expect("save site network profiles");
+
+    let danbooru =
+        svc.external_site_credentials(&json!({ "proxyUrl": "http://127.0.0.1:1" }), "DANBOORU");
+    let policy = danbooru
+        .network_policy
+        .as_ref()
+        .expect("site policy loaded");
+    assert_eq!(policy.source_id, "danbooru");
+    assert_eq!(
+        policy.host_overrides.get("cdn.example.test"),
+        Some(&vec!["192.0.2.15".to_string()])
+    );
+    assert!(danbooru.proxy_url.is_empty());
+
+    let gelbooru = svc.external_site_credentials(&json!({}), "gelbooru");
+    assert_eq!(
+        gelbooru
+            .network_policy
+            .as_ref()
+            .and_then(|policy| policy.proxy_url.as_deref()),
+        Some("http://127.0.0.1:9090")
+    );
+    let yandere = svc.external_site_credentials(&json!({}), "yandere");
+    let yandere_policy = yandere
+        .network_policy
+        .as_ref()
+        .expect("every registered external site resolves an effective policy");
+    assert_eq!(yandere_policy.source_id, "yandere");
+    assert_eq!(
+        yandere_policy.mode,
+        ptilo_network::DirectTransportMode::SystemProxy
+    );
+
+    for capability in crate::external_sites::source_capabilities::source_capability_registry() {
+        if capability.source_id == "pixiv" {
+            // Pixiv keeps its existing target-specific ECH and direct transport.
+            continue;
+        }
+        let credentials = svc.external_site_credentials(&json!({}), &capability.source_id);
+        let policy = credentials
+            .network_policy
+            .as_ref()
+            .unwrap_or_else(|| panic!("{} has no effective site policy", capability.source_id));
+        assert_eq!(
+            policy.source_id,
+            ptilo_network::normalize_source_id(&capability.source_id),
+            "policy must stay scoped to {}",
+            capability.source_id
+        );
+    }
+
+    drop(svc);
+    let _ = std::fs::remove_file(&db_path);
+}
+
+#[tokio::test]
 #[ignore = "Live direct-connect test against Pixiv over PTILO_DIRECT_BIND_INTERFACE (e.g. en0). Run with PTILO_DIRECT_LIVE_TEST=1"]
 async fn live_direct_connect_en0_e2e() {
     if std::env::var("PTILO_DIRECT_LIVE_TEST").ok().as_deref() != Some("1") {
