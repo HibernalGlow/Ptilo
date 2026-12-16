@@ -21,8 +21,10 @@ import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 const String kPtiloUgoiraSchemePrefix = 'ptilo-ugoira://';
 
 /// 直接将作品移交 Rossi 阅读器打开的回调签名。
-typedef PtiloRossiHandoffCallback =
-    Future<void> Function(PtiloArtworkItem art, {int page});
+typedef PtiloRossiHandoffCallback = Future<void> Function(
+  PtiloArtworkItem art, {
+  int page,
+});
 
 /// 向 Ptilo 子树广播「直接移交 Rossi 阅读器」入口，使所有作品卡片与下载卡片的右键/长按菜单
 /// 无需先进入详情页即可一键打开 Rossi 阅读器。
@@ -116,6 +118,7 @@ ReaderSessionDelegate buildPtiloReaderSessionDelegate(
   PtiloWorkspaceController controller,
   PtiloArtworkItem art, {
   ValueChanged<String>? onOpenTag,
+  Future<void> Function()? onReaderClosed,
 }) {
   // 外部来源的数字 nativeId 不得匹配同号 Pixiv 保留 / 稍后再看条目。
   final pixivIds =
@@ -154,6 +157,7 @@ ReaderSessionDelegate buildPtiloReaderSessionDelegate(
         controller.openArtistBubble(art.artistId, art.artistName),
     onOpenTag: onOpenTag,
     onOpenInBubble: () => controller.pinArtworkToBubble(art),
+    onReaderClosed: onReaderClosed,
   );
 }
 
@@ -235,87 +239,95 @@ OpenMediaRequest? buildPtiloMediaRequest({
     initialPage: page.clamp(0, pageUrls.length - 1),
     pageUrls: pageUrls,
     headers: effectiveHeaders,
-    imageFileResolver: imageFileResolver ?? (url) async {
-            // 视频页不预下载：已下载过的直接播本地，否则交回 null 让阅读器
-            // 用 URL 在线流式播放；整段下载会让大视频点开后长时间黑屏。
-            if (videos.contains(url)) {
-              return client?.findDownloadedExternalVideo(
-                source: art.sourceId,
-                workId: art.id,
-                mediaUrl: url,
-              );
-            }
-            // 详情页已落盘的原图优先，无论 Kotlin 守护进程是否在线。
-            final native = client != null && client.isLiveKotlinDaemon &&
-                PtiloAsyncImage.shouldUseKotlinImageCache(url, headers: customHeaders);
-            final key = native ? url : PtiloImageCacheCoordinator.externalKey(url, effectiveHeaders);
-            final diskHit = await PtiloImageCacheCoordinator.instance.existingPath(key);
-            if (diskHit != null) return diskHit;
-            if (client == null || !client.isLiveKotlinDaemon) {
-              if (url.startsWith(kPtiloUgoiraSchemePrefix)) return null;
-              final lower = url.trim().toLowerCase();
-              if (!lower.startsWith('http://') &&
-                  !lower.startsWith('https://')) {
-                return null;
-              }
-              return PtiloImageCacheCoordinator.instance.resolveWithHeaders(
+    imageFileResolver:
+        imageFileResolver ??
+        (url) async {
+          // 视频页不预下载：已下载过的直接播本地，否则交回 null 让阅读器
+          // 用 URL 在线流式播放；整段下载会让大视频点开后长时间黑屏。
+          if (videos.contains(url)) {
+            return client?.findDownloadedExternalVideo(
+              source: art.sourceId,
+              workId: art.id,
+              mediaUrl: url,
+            );
+          }
+          // 详情页已落盘的原图优先，无论 Kotlin 守护进程是否在线。
+          final native =
+              client != null &&
+              client.isLiveKotlinDaemon &&
+              PtiloAsyncImage.shouldUseKotlinImageCache(
                 url,
-                effectiveHeaders,
+                headers: customHeaders,
               );
-            }
-            if (!isUgoira &&
-                (sourceCapabilities?.isPixivBacked(art.sourceId) ??
-                    art.sourceId == 'pixiv') &&
-                art.numericId > 0) {
-              final index = pageUrls.indexOf(url);
-              if (index >= 0) {
-                final paths = await (downloadedPages ??= loadDownloadedPages(
-                  client,
-                ));
-                if ((index < paths.length ? paths[index] : null)
-                    case final String path) {
-                  final file = File(path);
-                  if (await file.exists() && await file.length() > 0)
-                    return path;
-                }
-              }
-            }
-            if (url.startsWith(kPtiloUgoiraSchemePrefix)) {
-              final id = int.tryParse(
-                url.substring(kPtiloUgoiraSchemePrefix.length),
-              );
-              if (id != null && id > 0) {
-                final gifPath = await PtiloUgoiraGifCoordinator.instance
-                    .resolveToLocalGifPath(client, id);
-                if (gifPath != null) return gifPath;
-              }
-              if (fallbackCoverUrl.isNotEmpty &&
-                  PtiloAsyncImage.shouldUseKotlinImageCache(
-                    fallbackCoverUrl,
-                    headers: customHeaders,
-                  )) {
-                return PtiloImageCacheCoordinator.instance.resolveToLocalPath(
-                  client,
-                  fallbackCoverUrl,
-                );
-              }
+          final key = native
+              ? url
+              : PtiloImageCacheCoordinator.externalKey(url, effectiveHeaders);
+          final diskHit = await PtiloImageCacheCoordinator.instance
+              .existingPath(key);
+          if (diskHit != null) return diskHit;
+          if (client == null || !client.isLiveKotlinDaemon) {
+            if (url.startsWith(kPtiloUgoiraSchemePrefix)) return null;
+            final lower = url.trim().toLowerCase();
+            if (!lower.startsWith('http://') && !lower.startsWith('https://')) {
               return null;
             }
-            if (!PtiloAsyncImage.shouldUseKotlinImageCache(
+            return PtiloImageCacheCoordinator.instance.resolveWithHeaders(
               url,
-              headers: customHeaders,
-            )) {
-              // 外部来源：与详情页共用同一次带 headers 的落盘下载。
-              return PtiloImageCacheCoordinator.instance.resolveWithHeaders(
-                url,
-                effectiveHeaders,
+              effectiveHeaders,
+            );
+          }
+          if (!isUgoira &&
+              (sourceCapabilities?.isPixivBacked(art.sourceId) ??
+                  art.sourceId == 'pixiv') &&
+              art.numericId > 0) {
+            final index = pageUrls.indexOf(url);
+            if (index >= 0) {
+              final paths = await (downloadedPages ??= loadDownloadedPages(
+                client,
+              ));
+              if ((index < paths.length ? paths[index] : null)
+                  case final String path) {
+                final file = File(path);
+                if (await file.exists() && await file.length() > 0) return path;
+              }
+            }
+          }
+          if (url.startsWith(kPtiloUgoiraSchemePrefix)) {
+            final id = int.tryParse(
+              url.substring(kPtiloUgoiraSchemePrefix.length),
+            );
+            if (id != null && id > 0) {
+              final gifPath = await PtiloUgoiraGifCoordinator.instance
+                  .resolveToLocalGifPath(client, id);
+              if (gifPath != null) return gifPath;
+            }
+            if (fallbackCoverUrl.isNotEmpty &&
+                PtiloAsyncImage.shouldUseKotlinImageCache(
+                  fallbackCoverUrl,
+                  headers: customHeaders,
+                )) {
+              return PtiloImageCacheCoordinator.instance.resolveToLocalPath(
+                client,
+                fallbackCoverUrl,
               );
             }
-            return PtiloImageCacheCoordinator.instance.resolveToLocalPath(
-              client,
+            return null;
+          }
+          if (!PtiloAsyncImage.shouldUseKotlinImageCache(
+            url,
+            headers: customHeaders,
+          )) {
+            // 外部来源：与详情页共用同一次带 headers 的落盘下载。
+            return PtiloImageCacheCoordinator.instance.resolveWithHeaders(
               url,
+              effectiveHeaders,
             );
-          },
+          }
+          return PtiloImageCacheCoordinator.instance.resolveToLocalPath(
+            client,
+            url,
+          );
+        },
     artistName: art.artistName,
     coverUrl: art.cardThumbnailUrl,
     tags: art.tags,
@@ -339,18 +351,21 @@ Future<CapabilityResult?> handoffIllustToRossi({
   Iterable<String> videoUrls = const [],
   List<String> pageUrlsOverride = const [],
   ExternalImageFileResolver? imageFileResolver,
+  OpenMediaRequest? requestOverride,
 }) async {
-  final request = buildPtiloMediaRequest(
-    art: art,
-    detail: detail,
-    client: client,
-    page: page,
-    sessionDelegate: sessionDelegate,
-    collection: collection,
-    videoUrls: videoUrls,
-    pageUrlsOverride: pageUrlsOverride,
-    imageFileResolver: imageFileResolver,
-  );
+  final request =
+      requestOverride ??
+      buildPtiloMediaRequest(
+        art: art,
+        detail: detail,
+        client: client,
+        page: page,
+        sessionDelegate: sessionDelegate,
+        collection: collection,
+        videoUrls: videoUrls,
+        pageUrlsOverride: pageUrlsOverride,
+        imageFileResolver: imageFileResolver,
+      );
   if (request == null) {
     if (context.mounted) {
       VenireToast.show(

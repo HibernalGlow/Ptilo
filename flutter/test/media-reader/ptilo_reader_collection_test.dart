@@ -62,4 +62,38 @@ void main() {
       expect(cursors, ['duplicate', 'new', 'end']);
     },
   );
+
+  test(
+    'source resolver can attach its custom media request to the collection',
+    () async {
+      final work = PtiloWorkspaceController.catalog.firstWhere(
+        (work) => work.mediaType != PtiloMediaLens.novel,
+      );
+      MediaReaderCollection? resolvedCollection;
+      final works = PtiloReaderWorks(
+        title: 'Telegram media',
+        items: [work],
+        resolveMedia: (item, {required collection}) async {
+          resolvedCollection = collection;
+          return OpenMediaRequest(
+            sourceId: item.sourceId,
+            uri: 'telegram://${item.id}',
+            collection: collection,
+          );
+        },
+      );
+      final collection = works.toReaderCollection(
+        loadFailedLabel: 'Cannot load media',
+        resolve: (item) async => OpenMediaRequest(
+          sourceId: item.sourceId,
+          uri: 'fallback://${item.id}',
+        ),
+      );
+
+      final request = await collection.chapters.single.resolve();
+      expect(resolvedCollection, same(collection));
+      expect(request.collection, same(collection));
+      expect(request.uri, 'telegram://${work.id}');
+    },
+  );
 }

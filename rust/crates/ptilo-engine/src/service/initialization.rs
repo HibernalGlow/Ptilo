@@ -63,12 +63,15 @@ impl VendorPixivService {
         client_config: ClientConfig,
     ) -> Self {
         let transport = Arc::new(PixivDirectTransport::new());
-        let telegram = TelegramService::new(if cfg!(target_os = "android") {
-            // Enabled only from the host-provided private fallback in initialize_service_at.
-            Path::new(":memory:")
-        } else {
-            local.database_path()
-        });
+        let telegram = TelegramService::new_with_cache(
+            if cfg!(target_os = "android") {
+                // Enabled only from the host-provided private fallback in initialize_service_at.
+                Path::new(":memory:")
+            } else {
+                local.database_path()
+            },
+            Arc::clone(&local.social_cache),
+        );
         Self {
             web: PixivWebReads::new(&config, &client_config, Arc::clone(&transport)),
             session: PixivSession::new(config, client_config, Arc::clone(&transport)),

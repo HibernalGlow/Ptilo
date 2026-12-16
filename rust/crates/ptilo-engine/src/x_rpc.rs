@@ -40,7 +40,13 @@ pub async fn dispatch_for_local<T: XTransport>(
     if method.starts_with("x.session.local.") {
         return match local {
             Some(local) => {
-                crate::x_session_storage::dispatch(local.database_path(), method, &params)
+                let resp = crate::x_session_storage::dispatch(local.database_path(), method, &params);
+                if method == "x.session.local.delete" && resp["ok"] == true {
+                    let _ = local
+                        .social_cache
+                        .wipe_site(crate::social_cache::SITE_X, None);
+                }
+                resp
             }
             None => error_payload(XTransportError::SyncFailed),
         };
@@ -125,7 +131,80 @@ pub async fn dispatch_for_local<T: XTransport>(
             .await
             .unwrap_or_else(|| error_payload(XTransportError::SyncFailed));
     }
-    service.dispatch(method, &params).await
+    let result = service.dispatch(method, &params).await;
+    if let Some(local) = local {
+        if method == "x.session.revoke" && result["ok"] == true {
+            let _ = local
+                .social_cache
+                .wipe_site(crate::social_cache::SITE_X, None);
+        } else if result["ok"] == true {
+            write_through_x_cache(local, method, &params, &result["data"]);
+        }
+    }
+    result
+}
+
+fn write_through_x_cache(local: &crate::LocalEngine, method: &str, params: &Value, data: &Value) {
+    let cache = &local.social_cache;
+    match method {
+        "x.homeTimeline" => {
+            if let Some(items) = data.get("items").and_then(Value::as_array) {
+                let cursor = data.get("nextCursor").and_then(Value::as_str);
+                let _ = cache.x_record_timeline_page(None, "for_you", items, cursor);
+            }
+        }
+        "x.followingTimeline" => {
+            if let Some(items) = data.get("items").and_then(Value::as_array) {
+                let cursor = data.get("nextCursor").and_then(Value::as_str);
+                let _ = cache.x_record_timeline_page(None, "following", items, cursor);
+            }
+        }
+        "x.bookmarkTimeline" => {
+            if let Some(items) = data.get("items").and_then(Value::as_array) {
+                let cursor = data.get("nextCursor").and_then(Value::as_str);
+                let _ = cache.x_record_timeline_page(None, "bookmarks", items, cursor);
+            }
+        }
+        "x.userTimeline" => {
+            if let Some(items) = data.get("items").and_then(Value::as_array) {
+                let uid = params.get("userId").and_then(Value::as_str).unwrap_or("unknown");
+                let tab = params.get("tab").and_then(Value::as_str).unwrap_or("posts");
+                let feed_key = format!("user:{uid}:{tab}");
+                let cursor = data.get("nextCursor").and_then(Value::as_str);
+                let _ = cache.x_record_timeline_page(None, &feed_key, items, cursor);
+            }
+        }
+        "x.searchPosts" => {
+            if let Some(items) = data.get("items").and_then(Value::as_array) {
+                let _ = cache.x_upsert_posts(None, items);
+            }
+        }
+        "x.postDetail" => {
+            if let Some(post) = data.get("post") {
+                let _ = cache.x_upsert_posts(None, std::slice::from_ref(post));
+            } else {
+                let _ = cache.x_upsert_posts(None, std::slice::from_ref(data));
+            }
+            if let Some(replies) = data.get("replies").and_then(Value::as_array) {
+                let _ = cache.x_upsert_posts(None, replies);
+            }
+        }
+        "x.userById" | "x.userByHandle" => {
+            if let Some(user) = data.get("user") {
+                let _ = cache.x_upsert_user(None, user);
+            } else {
+                let _ = cache.x_upsert_user(None, data);
+            }
+        }
+        "x.dmMessages" => {
+            if let Some(room_id) = params.get("roomId").and_then(Value::as_str)
+                && let Some(items) = data.get("items").and_then(Value::as_array)
+            {
+                let _ = cache.x_upsert_dm_messages(None, room_id, items);
+            }
+        }
+        _ => {}
+    }
 }
 
 async fn configured_x_key(

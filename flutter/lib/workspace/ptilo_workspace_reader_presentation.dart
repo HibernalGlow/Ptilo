@@ -52,9 +52,18 @@ extension _PtiloWorkspaceReaderPresentation on _PtiloInteractiveWorkspaceState {
       );
       final detail = await resolveDetail(first);
       if (!isCurrent()) return;
-      await _openRossiWork(first, detail: detail, collection: collection);
+      final requestOverride = works.resolveMedia == null
+          ? null
+          : await works.resolveMedia!(first, collection: collection);
+      if (!isCurrent()) return;
+      await _openRossiWork(
+        first,
+        detail: detail,
+        collection: collection,
+        requestOverride: requestOverride,
+      );
     } catch (_) {
-      if (isCurrent()) {
+      if (mounted && _controller.activeAccountId == account) {
         VenireToast.show(
           context,
           labels.reader_handoff_failed,

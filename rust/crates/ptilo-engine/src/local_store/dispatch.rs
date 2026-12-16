@@ -26,6 +26,11 @@ impl LocalEngine {
         if let Some(ops_res) = crate::agent_ops::try_dispatch_local(self, method, params)? {
             return Ok(Some(ops_res));
         }
+        if let Some(sc_res) =
+            crate::social_cache::rpc::try_dispatch(&self.social_cache, method, params)?
+        {
+            return Ok(Some(sc_res));
+        }
         if method == "tags.map_query" {
             let q = params.get("query").and_then(Value::as_str).unwrap_or("");
             let sid = params
@@ -169,6 +174,7 @@ impl LocalEngine {
                 methods.extend_from_slice(crate::workspace_bubbles_state::BUBBLE_STATE_METHODS);
                 methods.extend_from_slice(crate::workspace_registry::WORKSPACE_REGISTRY_METHODS);
                 methods.extend_from_slice(crate::p2_domains::P2_SUPPORTED_METHODS);
+                methods.extend_from_slice(crate::social_cache::rpc::SOCIAL_CACHE_METHODS);
                 json!({
                     "protocolVersion": "1.1",
                     "backendEngine": "venire-single-rust",

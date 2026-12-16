@@ -340,6 +340,7 @@ pub struct LocalEngine {
     conn: Mutex<Connection>,
     pub(crate) dictionary: Arc<ptilo_dictionary::DictionaryStore>,
     pub(crate) agent_ops: Arc<crate::agent_ops::AgentOpsStore>,
+    pub(crate) social_cache: Arc<crate::social_cache::SocialCacheStore>,
     network_settings_version: AtomicU64,
     sync_clock: crate::cloud_and_oauth::crdt_merge::SyncClock,
 }
@@ -482,6 +483,10 @@ impl LocalEngine {
             Some(a) => a,
             None => Arc::new(crate::agent_ops::AgentOpsStore::new_in_memory()?),
         };
+        let social_cache = Arc::new(
+            crate::social_cache::SocialCacheStore::open_for_ptilo_db(db_path)
+                .or_else(|_| crate::social_cache::SocialCacheStore::open_in_memory())?,
+        );
         let hlc_watermark = local_extended::load_sync_hlc_watermark(&conn).unwrap_or(0);
         Ok(Self {
             mirror_run: Default::default(),
@@ -490,6 +495,7 @@ impl LocalEngine {
             conn: Mutex::new(conn),
             dictionary,
             agent_ops,
+            social_cache,
             network_settings_version: AtomicU64::new(1),
             sync_clock: crate::cloud_and_oauth::crdt_merge::SyncClock::new(hlc_watermark),
         })
