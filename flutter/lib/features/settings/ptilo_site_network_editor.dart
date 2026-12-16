@@ -93,8 +93,32 @@ class _PtiloSiteNetworkEditorState extends State<PtiloSiteNetworkEditor> {
           ..sort(
             (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()),
           );
+
+    final requestedId = widget.initialSourceId?.trim().toLowerCase();
+    if (requestedId != null &&
+        requestedId.isNotEmpty &&
+        !choices.any((site) => site.id == requestedId)) {
+      final canonicalId = ptiloCanonicalSiteKey(requestedId);
+      final registeredChoice = choices
+          .where((site) => site.id == canonicalId)
+          .firstOrNull;
+      if (registeredChoice != null &&
+          ptiloResolveRustEngineForSource(requestedId) != null) {
+        choices.add(
+          _SiteChoice(
+            id: requestedId,
+            label: registeredChoice.label,
+            registryId: registeredChoice.registryId,
+          ),
+        );
+      }
+    }
     return choices;
   }
+
+  String _registryIdFor(String sourceId) =>
+      _sites.where((site) => site.id == sourceId).firstOrNull?.registryId ??
+      sourceId;
 
   String? get _activeSourceId {
     final sites = _sites;
@@ -305,11 +329,16 @@ class _PtiloSiteNetworkEditorState extends State<PtiloSiteNetworkEditor> {
     try {
       if (!await _saveDraft()) return;
 
-      final source = widget.controller.sourceRegistry.byId(sourceId);
+      final registryId = _registryIdFor(sourceId);
+      final source = widget.controller.sourceRegistry.byId(registryId);
       final credentials = widget.controller.sourceRegistry.credentialsFor(
         sourceId,
       );
-      final customBaseUrl = credentials.customBaseUrl.trim();
+      final registeredCredentials = widget.controller.sourceRegistry
+          .credentialsFor(registryId);
+      final customBaseUrl = credentials.customBaseUrl.trim().isNotEmpty
+          ? credentials.customBaseUrl.trim()
+          : registeredCredentials.customBaseUrl.trim();
       final descriptorBaseUrl = source?.descriptor.baseUrl.trim() ?? '';
       final baseUrl = customBaseUrl.isNotEmpty
           ? customBaseUrl
@@ -786,8 +815,10 @@ class _PtiloSiteNetworkEditorState extends State<PtiloSiteNetworkEditor> {
 }
 
 final class _SiteChoice {
-  const _SiteChoice({required this.id, required this.label});
+  const _SiteChoice({required this.id, required this.label, String? registryId})
+    : registryId = registryId ?? id;
 
   final String id;
   final String label;
+  final String registryId;
 }

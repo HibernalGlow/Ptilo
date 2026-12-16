@@ -82,8 +82,6 @@ class PtiloSettingsStore extends ChangeNotifier {
   bool get runningDiagnostics => _runningDiagnostics;
 
   void addSettingsPersistListener(Object owner, VoidCallback listener) {
-    // Shared settings should schedule one global sync even when several
-    // workspaces consume the same store. The newest live owner is the leader.
     _settingsPersistListeners[owner] = listener;
   }
 
@@ -93,8 +91,10 @@ class PtiloSettingsStore extends ChangeNotifier {
 
   void _notifySettingsPersisted() {
     onSettingsPersisted?.call();
-    if (_settingsPersistListeners.isNotEmpty) {
-      _settingsPersistListeners.values.last.call();
+    for (final listener in List<VoidCallback>.of(
+      _settingsPersistListeners.values,
+    )) {
+      listener();
     }
   }
 
