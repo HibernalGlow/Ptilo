@@ -8,6 +8,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_tabs_l10n.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_tag_meaning_sheet.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
 import 'package:ptilo_flutter/features/library/ptilo_bookmark_organize_sheet.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_translation_scope.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_engine_resolver.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -173,8 +174,14 @@ Future<void> openPtiloDetailTagMeaningSheet(
     rawTag: rawTag,
     settingsStore: settingsStore,
   );
-  if (mutated == true && cache != null) {
-    cache.syncForArtwork(client: client, artwork: artwork, force: true);
+  if (mutated == true) {
+    cache?.syncForArtwork(client: client, artwork: artwork, force: true);
+    PtiloSearchDictionaryCache.invalidateTagForClient(
+      client,
+      siteNamespace: scope.siteNamespace,
+      service: scope.service,
+      rawTag: rawTag,
+    );
   }
 }
 

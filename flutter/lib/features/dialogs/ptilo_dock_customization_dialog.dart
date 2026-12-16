@@ -22,11 +22,7 @@ abstract final class PtiloSidebarActionIds {
   static const String quickHub = 'action_quick_hub';
   static const String customizeNavigation = 'action_customize_navigation';
 
-  static const List<String> all = [
-    toggleUiMode,
-    quickHub,
-    customizeNavigation,
-  ];
+  static const List<String> all = [toggleUiMode, quickHub, customizeNavigation];
 }
 
 /// 桌面侧栏底部快捷区的出厂默认动作列表。
@@ -67,9 +63,8 @@ String ptiloTabDisplayLabel(
   if (tab == PtiloTab.recommend && archetype != PtiloSiteArchetype.pixiv) {
     return context != null
         ? siteStrings(context).home
-        : siteStringsForLanguage(
-            LocaleSettings.currentLocale.languageCode,
-          ).home;
+        : siteStringsForLanguage(LocaleSettings.currentLocale.languageCode)
+              .home;
   }
   return archetype.tabLabel(tab);
 }
@@ -122,11 +117,7 @@ List<VenireNavigationEntrySpec> buildPtiloNavigationEntrySpecs({
   for (final tab in allowedPtiloTabsForWorkspace(workspace))
     VenireNavigationEntrySpec(
       id: tab.name,
-      label: ptiloTabDisplayLabel(
-        tab,
-        workspace: workspace,
-        context: context,
-      ),
+      label: ptiloTabDisplayLabel(tab, workspace: workspace, context: context),
       glyph: tab.glyph,
       defaultLayers: tab.defaultLayers,
       energyFamily: tab.energyFamily,
@@ -374,9 +365,8 @@ List<String> _resolvePtiloMobileMainEntryIds(
       (siteLayout.containsKey('mobileDockTabOrder') ||
           siteLayout.containsKey('mobileDockHiddenTabs'))) {
     final order = _decodeDynamicStringList(siteLayout['mobileDockTabOrder']);
-    final hidden = _decodeDynamicStringList(
-      siteLayout['mobileDockHiddenTabs'],
-    ).toSet();
+    final hidden = _decodeDynamicStringList(siteLayout['mobileDockHiddenTabs'])
+        .toSet();
     return resolveVenireMainEntryIds(
       stored: [
         for (final id in order)
@@ -427,14 +417,10 @@ List<PtiloTab> resolvePtiloMobileVisibleTabs(
   );
   final allowedTabs = allowedPtiloTabsForWorkspace(workspace);
   final byName = {for (final tab in allowedTabs) tab.name: tab};
-  final tabs = [
-    for (final id in ids) ?byName[id],
-  ];
+  final tabs = [for (final id in ids) ?byName[id]];
   if (tabs.isNotEmpty) return tabs.take(5).toList(growable: false);
   final defaultIds = _defaultMobileTabIdsForWorkspace(workspace);
-  final fallback = [
-    for (final id in defaultIds) ?byName[id],
-  ];
+  final fallback = [for (final id in defaultIds) ?byName[id]];
   return fallback.isNotEmpty ? fallback : allowedTabs.take(4).toList();
 }
 
@@ -483,9 +469,13 @@ Future<void> showPtiloDockCustomizationDialog(
   );
   final allowedTabs = allowedPtiloTabsForWorkspace(effectiveWorkspace);
   final layers = resolvePtiloNavigationLayers(
-    settingsStore, workspace: effectiveWorkspace,
+    settingsStore,
+    workspace: effectiveWorkspace,
   );
-  final layeredIcons = settingsStore.boolValue('navigation.layeredIcons', false);
+  final layeredIcons = settingsStore.boolValue(
+    'navigation.layeredIcons',
+    false,
+  );
   final desktopDraft = dedupeVenireNavigationDraft(
     main: resolvePtiloDesktopMainEntryIds(
       settingsStore,
@@ -520,7 +510,9 @@ Future<void> showPtiloDockCustomizationDialog(
       ? '${effectiveWorkspace!.name} · ${t.ptilo.nav_customize_title}'
       : t.ptilo.nav_customize_title;
 
-  final strings = siteStringsForLanguage(LocaleSettings.currentLocale.languageCode);
+  final strings = siteStringsForLanguage(
+    LocaleSettings.currentLocale.languageCode,
+  );
   final labels = VenireNavigationCustomizationLabels(
     title: dialogTitle,
     hint: t.ptilo.nav_customize_hint,
@@ -553,6 +545,9 @@ Future<void> showPtiloDockCustomizationDialog(
     'appearance.sidebarMaterial',
     false,
   );
+  var sidebarMaterialOpacityPercent = settingsStore
+      .intValue('appearance.sidebarMaterialOpacity', 50)
+      .clamp(0, 100);
 
   return showVenireNavigationCustomizationDialog(
     context,
@@ -568,14 +563,69 @@ Future<void> showPtiloDockCustomizationDialog(
         defaultTargetPlatform == TargetPlatform.macOS ||
             defaultTargetPlatform == TargetPlatform.windows
         ? StatefulBuilder(
-            builder: (context, setState) => VenireSwitchListTile(
-              key: const ValueKey('appearance/sidebarMaterial'),
-              title: Text(t.ptilo.sidebar_material),
-              value: sidebarMaterialEnabled,
-              onChanged: (enabled) {
-                setState(() => sidebarMaterialEnabled = enabled);
-                settingsStore.setValue('appearance.sidebarMaterial', enabled);
-              },
+            builder: (context, setState) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                VenireSwitchListTile(
+                  key: const ValueKey('appearance/sidebarMaterial'),
+                  title: Text(t.ptilo.sidebar_material),
+                  value: sidebarMaterialEnabled,
+                  onChanged: (enabled) {
+                    setState(() => sidebarMaterialEnabled = enabled);
+                    settingsStore.setValue(
+                      'appearance.sidebarMaterial',
+                      enabled,
+                    );
+                  },
+                ),
+                if (sidebarMaterialEnabled)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: 16,
+                      end: 16,
+                      bottom: 8,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(t.ptilo.sidebar_material_opacity),
+                            ),
+                            Text(
+                              t.ptilo.sidebar_material_percent(
+                                ph1: sidebarMaterialOpacityPercent,
+                              ),
+                            ),
+                          ],
+                        ),
+                        VenireSlider(
+                          key: const ValueKey(
+                            'appearance/sidebarMaterialOpacity',
+                          ),
+                          value: sidebarMaterialOpacityPercent.toDouble(),
+                          min: 0,
+                          max: 100,
+                          divisions: 20,
+                          label: t.ptilo.sidebar_material_percent(
+                            ph1: sidebarMaterialOpacityPercent,
+                          ),
+                          onChanged: (value) {
+                            final next = value.round().clamp(0, 100);
+                            setState(
+                              () => sidebarMaterialOpacityPercent = next,
+                            );
+                            settingsStore.setValue(
+                              'appearance.sidebarMaterialOpacity',
+                              next,
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
           )
         : null,
@@ -618,10 +668,10 @@ Future<void> showPtiloDockCustomizationDialog(
         addSiteLayout(nextDesktop, mobile: false);
         if (nextMobile != null) addSiteLayout(nextMobile, mobile: true);
         allLayouts[effectiveWorkspace.id] = sitePatch;
-        return settingsStore.setValues(
-          {...patch, kPtiloSiteDockLayoutsKey: jsonEncode(allLayouts)},
-          optimistic: false,
-        );
+        return settingsStore.setValues({
+          ...patch,
+          kPtiloSiteDockLayoutsKey: jsonEncode(allLayouts),
+        }, optimistic: false);
       }
 
       if (nextDesktop.layers.isNotEmpty || layers.isNotEmpty) {

@@ -2,11 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:module_fushi/module_fushi.dart';
-import 'package:module_prisma/module_prisma.dart';
 import 'package:module_rossi/module_rossi.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_sync_actions_helper.dart';
 import 'package:ptilo_flutter/main.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
+import 'package:ptilo_flutter/workspace/ptilo_rust_external_sources.dart';
 import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
@@ -16,8 +16,9 @@ void main() {
   testWidgets(
     '独立版 Ptilo 仅暴露 Ptilo 顶级入口，同时完整挂载 Rossi/Fushi/Prisma 与 Venire 组件',
     (tester) async {
-      PrismaSourceRegistrar.registerAll();
+      registerPtiloRustSources(ContentSourceRegistry.instance);
       expect(ContentSourceRegistry.instance.all, isNotEmpty);
+      expect(ContentSourceRegistry.instance.byId('pawchive'), isNotNull);
 
       final ptiloModule = PtiloModule(transport: LoopbackPtiloTransport());
       final rossiModule = RossiModule(

@@ -2,7 +2,9 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
 
 import 'dart:async';
+
 import 'ptilo_bookmark_similarity.dart';
+
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
@@ -27,12 +29,14 @@ import 'package:venire_shared_download/venire_shared_download.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/features/gesture/ptilo_gesture_commands.dart';
+import 'package:ptilo_flutter/features/search/ptilo_booru_search_input.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_filter_policy.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_sources_mixin.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_presentation_settings.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommend_history_controller.dart';
 import 'package:ptilo_flutter/core/ptilo_lru_cache.dart';
+import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
@@ -132,7 +136,10 @@ final class PtiloWorkspaceController extends ChangeNotifier
   StreamSubscription<VenireStateSnapshot>? _stateStoreSub;
   List<VenireShadowDiff> lastStateShadowDiffs = const [];
   bool _disposed = false;
-  late final similarity = PtiloBookmarkSimilarity(client, () => _disposed ? null : activeAccountId);
+  late final similarity = PtiloBookmarkSimilarity(
+    client,
+    () => _disposed ? null : activeAccountId,
+  );
   int _quickReviewLoadGeneration = 0;
   int? _quickReviewLoadedAccountId;
   int _bubbleLoadGeneration = 0;
@@ -183,15 +190,17 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   @override
   final ContentSourceRegistry sourceRegistry;
-  late final WorkspaceBubbleController bubbles = _owner?.bubbles ?? WorkspaceBubbleController(
-    retentionConfig: const WorkspaceRetentionConfig(
-      maxLiveWorkspaces: 4,
-      maxRetainedCacheBytes: 48 * 1024 * 1024,
-      highMemoryUsageRatio: 0.72,
-      highMemoryTargetLiveCount: 2,
-    ),
-    memorySnapshotProvider: _readWorkspaceMemorySnapshot,
-  );
+  late final WorkspaceBubbleController bubbles =
+      _owner?.bubbles ??
+      WorkspaceBubbleController(
+        retentionConfig: const WorkspaceRetentionConfig(
+          maxLiveWorkspaces: 4,
+          maxRetainedCacheBytes: 48 * 1024 * 1024,
+          highMemoryUsageRatio: 0.72,
+          highMemoryTargetLiveCount: 2,
+        ),
+        memorySnapshotProvider: _readWorkspaceMemorySnapshot,
+      );
   final QuickReviewController quickReview = QuickReviewController(
     useStackMode: true,
   );
@@ -269,44 +278,27 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   // ── 详情页与气泡工作区实时数据（有界 LRU，防止长时间看图/开气泡后 Heap 无限膨胀）──
   @override
-  final PtiloLruMap<String, PtiloIllustDetail> detailCache = PtiloLruMap(
-    maxEntries: 100,
-  );
+  final PtiloLruMap<String, PtiloIllustDetail> detailCache = PtiloLruMap(maxEntries: 100);
   @override
-  final PtiloLruMap<String, List<PtiloIllustComment>> commentsCache =
-      PtiloLruMap(maxEntries: 80);
+  final PtiloLruMap<String, List<PtiloIllustComment>> commentsCache = PtiloLruMap(maxEntries: 80);
   @override
-  final PtiloLruMap<String, List<PtiloArtworkItem>> relatedCache = PtiloLruMap(
-    maxEntries: 80,
-  );
-  final PtiloLruMap<String, String?> relatedNextCursorCache = PtiloLruMap(
-    maxEntries: 80,
-  );
+  final PtiloLruMap<String, List<PtiloArtworkItem>> relatedCache = PtiloLruMap(maxEntries: 80);
+  final relatedNextCursorCache = PtiloLruMap<String, String?>(maxEntries: 80);
   bool loadingMoreRelated = false;
-  final PtiloLruMap<String, PtiloUserDetail> artistProfileCache = PtiloLruMap(
-    maxEntries: 60,
-  );
-  final PtiloLruMap<String, List<PtiloArtworkItem>> artistIllustsCache =
-      PtiloLruMap(maxEntries: 32);
-  final PtiloLruMap<String, List<PtiloArtworkItem>> artistMangaCache =
-      PtiloLruMap(maxEntries: 32);
-  final PtiloLruMap<String, List<PtiloArtworkItem>> artistBookmarksCache =
-      PtiloLruMap(maxEntries: 24);
-  final PtiloLruMap<String, List<PtiloArtworkItem>> artistNovelsCache =
-      PtiloLruMap(maxEntries: 24);
+  final artistProfileCache = PtiloLruMap<String, PtiloUserDetail>(maxEntries: 60);
+  final artistIllustsCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 32);
+  final artistMangaCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 32);
+  final artistBookmarksCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 24);
+  final artistNovelsCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 24);
   final externalArtistCaches = PtiloExternalArtistCaches();
-  final PtiloLruMap<
-    String,
-    List<({String name, String? translatedName, int count})>
-  >
-  artistTagsCache = PtiloLruMap(maxEntries: 40);
-  final PtiloLruMap<String, List<PtiloUserSearchSummary>> artistRelatedCache =
-      PtiloLruMap(maxEntries: 40);
+  final artistTagsCache =
+      PtiloLruMap<String, List<({String name, String? translatedName, int count})>>(
+        maxEntries: 40,
+      );
+  final artistRelatedCache = PtiloLruMap<String, List<PtiloUserSearchSummary>>(maxEntries: 40);
   final Map<String, String?> artistActiveTagFilter = {};
   final Set<String> loadingArtistRelatedIds = {};
-  final PtiloLruMap<String, PtiloNovelRead> novelReadCache = PtiloLruMap(
-    maxEntries: 24,
-  );
+  final novelReadCache = PtiloLruMap<String, PtiloNovelRead>(maxEntries: 24);
 
   final Map<String, VenireTimelineConfig> timelineConfigsByDestination = {};
 
@@ -387,6 +379,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
       PtiloSearchProviderOverride.autoFollowWorkspace;
   final List<String> pinnedKeywords = [];
   final List<String> searchHistory = [];
+  final Map<String, int> pinnedKeywordTimestamps = {};
+  final Map<String, int> searchHistoryTimestamps = {};
   final List<PtiloSearchPreset> searchPresets = [];
   String? activeSearchPresetId;
 
@@ -745,7 +739,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
         limit: 12,
         cursor: cursor,
       );
-      final existing = relatedCache[art.detailCacheKey] ?? const <PtiloArtworkItem>[];
+      final existing =
+          relatedCache[art.detailCacheKey] ?? const <PtiloArtworkItem>[];
       final seen = {for (final a in existing) a.id};
       final merged = [
         ...existing,

@@ -77,6 +77,7 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_utility_views.dart'
     show PtiloDownloadsView, PtiloStatsView;
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:ptilo_flutter/workspace/ptilo_qjs_site_bridge.dart';
 import 'package:ptilo_flutter/workspace/ptilo_novel_body_loader.dart';
 import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/shell/ptilo_direct_site_catalog.dart';
@@ -387,6 +388,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     );
     _settingsStore =
         widget.settingsStore ?? PtiloSettingsStore(client: _controller.client);
+    PtiloQjsSiteBridge.attachNetworkSettingsStore(_settingsStore);
     _mobileRecommendNav = PtiloFeedNavigationCoordinator(
       workspaceController: _controller,
       streamKey: 'recommend:all',
@@ -490,6 +492,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
 
   @override
   void dispose() {
+    PtiloQjsSiteBridge.detachNetworkSettingsStore(_settingsStore);
     WidgetsBinding.instance.removeObserver(this);
     _controller.beforeCloudSyncFlush = null;
     _controller.onCloudSyncApplied = null;

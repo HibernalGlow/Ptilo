@@ -84,12 +84,13 @@ enum PtiloTranslationDisplayStyle {
   final String label;
 }
 
-/// 1:1 对齐原版 `SearchPreset`：保存关键词、筛选条件与更新计数。
+/// 1:1 对齐原版 `SearchPreset`：保存关键词、筛选条件、归属站点与更新时间。
 final class PtiloSearchPreset {
   const PtiloSearchPreset({
     required this.id,
     required this.name,
     required this.query,
+    this.providerId = 'pixiv',
     this.autoCheckEnabled = true,
     this.unreadNewCount = 0,
     this.collectedCount,
@@ -101,11 +102,15 @@ final class PtiloSearchPreset {
     this.endDate,
     this.lastCheckedAt = 0,
     this.lastKnownCount = 0,
+    this.updatedAt = 0,
   });
 
   final String id;
   final String name;
   final String query;
+
+  /// 归属站点 ID（如 `pixiv`、`danbooru`、`yandere`、`gelbooru`），用于按网站隔离。
+  final String providerId;
   final bool autoCheckEnabled;
   final int unreadNewCount;
   final int? collectedCount;
@@ -120,9 +125,59 @@ final class PtiloSearchPreset {
   final int lastCheckedAt;
   final int lastKnownCount;
 
+  /// 最近一次创建/修改时间（毫秒时间戳），0 表示未知。
+  final int updatedAt;
+
+  /// 时间线展示使用的有效时间戳（优先 `updatedAt`，缺失时回退 `lastCheckedAt`）。
+  int get effectiveTimelineAt => updatedAt > 0 ? updatedAt : lastCheckedAt;
+
+  factory PtiloSearchPreset.fromJson(Map<dynamic, dynamic> raw) {
+    final rawProvider = (raw['providerId'] as String?)?.trim() ??
+        (raw['sourceId'] as String?)?.trim() ??
+        '';
+    return PtiloSearchPreset(
+      id: (raw['id'] as String?) ?? '',
+      name: (raw['name'] as String?) ?? (raw['query'] as String?) ?? '',
+      query: (raw['query'] as String?) ?? '',
+      providerId: rawProvider.isEmpty ? 'pixiv' : rawProvider,
+      autoCheckEnabled: (raw['autoCheckEnabled'] as bool?) ?? true,
+      unreadNewCount: (raw['unreadNewCount'] as num?)?.toInt() ?? 0,
+      collectedCount: (raw['collectedCount'] as num?)?.toInt(),
+      hideAi: (raw['hideAi'] as bool?) ?? false,
+      hideR18: (raw['hideR18'] as bool?) ?? true,
+      sort: (raw['sort'] as String?) ?? 'popular_desc',
+      minBookmarks: (raw['minBookmarks'] as num?)?.toInt() ?? 0,
+      startDate: raw['startDate'] as String?,
+      endDate: raw['endDate'] as String?,
+      lastCheckedAt: (raw['lastCheckedAt'] as num?)?.toInt() ?? 0,
+      lastKnownCount: (raw['lastKnownCount'] as num?)?.toInt() ?? 0,
+      updatedAt: (raw['updatedAt'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'query': query,
+    'providerId': providerId.trim().isEmpty ? 'pixiv' : providerId,
+    'autoCheckEnabled': autoCheckEnabled,
+    'unreadNewCount': unreadNewCount,
+    'collectedCount': collectedCount ?? 0,
+    'hideAi': hideAi,
+    'hideR18': hideR18,
+    'sort': sort,
+    'minBookmarks': minBookmarks,
+    if (startDate != null) 'startDate': startDate,
+    if (endDate != null) 'endDate': endDate,
+    'lastCheckedAt': lastCheckedAt,
+    'lastKnownCount': lastKnownCount,
+    if (updatedAt > 0) 'updatedAt': updatedAt,
+  };
+
   PtiloSearchPreset copyWith({
     String? name,
     String? query,
+    String? providerId,
     bool? autoCheckEnabled,
     int? unreadNewCount,
     int? collectedCount,
@@ -135,10 +190,12 @@ final class PtiloSearchPreset {
     bool clearDateRange = false,
     int? lastCheckedAt,
     int? lastKnownCount,
+    int? updatedAt,
   }) => PtiloSearchPreset(
     id: id,
     name: name ?? this.name,
     query: query ?? this.query,
+    providerId: providerId ?? this.providerId,
     autoCheckEnabled: autoCheckEnabled ?? this.autoCheckEnabled,
     unreadNewCount: unreadNewCount ?? this.unreadNewCount,
     collectedCount: collectedCount ?? this.collectedCount,
@@ -150,6 +207,7 @@ final class PtiloSearchPreset {
     endDate: clearDateRange ? null : (endDate ?? this.endDate),
     lastCheckedAt: lastCheckedAt ?? this.lastCheckedAt,
     lastKnownCount: lastKnownCount ?? this.lastKnownCount,
+    updatedAt: updatedAt ?? this.updatedAt,
   );
 }
 

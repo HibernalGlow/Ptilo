@@ -13,18 +13,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
 
     final histMap = results[0];
     if (histMap != null) {
-      final hist = histMap['history'];
-      if (hist is List) {
-        searchHistory
-          ..clear()
-          ..addAll(hist.whereType<String>());
-      }
-      final pinned = histMap['pinned'];
-      if (pinned is List) {
-        pinnedKeywords
-          ..clear()
-          ..addAll(pinned.whereType<String>());
-      }
+      _applyProviderSearchHistoryMap(histMap);
     }
 
     final presetMap = results[1];
@@ -72,6 +61,32 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     }
   }
 
+  /// 当前激活站点隔离后的搜索预设（跨源 `all_prisma` 返回全部）。
+  List<PtiloSearchPreset> get activeSourceSearchPresets {
+    final active = activeSearchSourceId.trim().toLowerCase();
+    if (active.isEmpty || active == 'all_prisma') return List.unmodifiable(searchPresets);
+    return [
+      for (final p in searchPresets)
+        if ((p.providerId.trim().isEmpty ? 'pixiv' : p.providerId.trim().toLowerCase()) == active) p,
+    ];
+  }
+
+  void _applyProviderSearchHistoryMap(Map<dynamic, dynamic> histMap) {
+    void fill(Object? rawList, Object? rawEntries, List<String> list, Map<String, int> tsMap) {
+      if (rawList is List) list..clear()..addAll(rawList.whereType<String>());
+      tsMap.clear();
+      if (rawEntries is! List) return;
+      for (final raw in rawEntries) {
+        if (raw is! Map) continue;
+        final term = (raw['term'] as String?)?.trim() ?? '';
+        final ts = (raw['updatedAt'] as num?)?.toInt() ?? 0;
+        if (term.isNotEmpty && ts > 0) tsMap[term] = ts;
+      }
+    }
+    fill(histMap['history'], histMap['historyEntries'], searchHistory, searchHistoryTimestamps);
+    fill(histMap['pinned'], histMap['pinnedEntries'], pinnedKeywords, pinnedKeywordTimestamps);
+  }
+
   /// 切换图源时刷新该图源隔离的搜索历史与置顶词。
   Future<void> reloadSearchHistoryForActiveSource() async {
     if (!isLiveBackend) return;
@@ -79,18 +94,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
       () => client.getProviderSearchHistory(providerId: activeSearchSourceId),
     );
     if (histMap == null) return;
-    final hist = histMap['history'];
-    if (hist is List) {
-      searchHistory
-        ..clear()
-        ..addAll(hist.whereType<String>());
-    }
-    final pinned = histMap['pinned'];
-    if (pinned is List) {
-      pinnedKeywords
-        ..clear()
-        ..addAll(pinned.whereType<String>());
-    }
+    _applyProviderSearchHistoryMap(histMap);
     _notifyWorkspaceListeners();
   }
 
@@ -109,8 +113,10 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     searchQuery = normalized.isEmpty ? query.trim() : normalized;
     final trimmed = searchQuery.trim();
     if (recordHistory && trimmed.isNotEmpty) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
       searchHistory.remove(trimmed);
       searchHistory.insert(0, trimmed);
+      searchHistoryTimestamps[trimmed] = nowMs;
       if (isLiveBackend) {
         _safeCall(
           () => client.recordProviderSearchHistory(
@@ -282,10 +288,13 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
   Future<void> togglePinKeyword(String term) async {
     final trimmed = term.trim();
     if (trimmed.isEmpty) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     if (pinnedKeywords.contains(trimmed)) {
       pinnedKeywords.remove(trimmed);
+      pinnedKeywordTimestamps.remove(trimmed);
     } else {
       pinnedKeywords.insert(0, trimmed);
+      pinnedKeywordTimestamps[trimmed] = nowMs;
     }
     _notifyWorkspaceListeners();
     if (isLiveBackend) {
@@ -301,6 +310,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
 
   Future<void> removeSearchHistoryItem(String term) async {
     searchHistory.remove(term);
+    searchHistoryTimestamps.remove(term);
     _notifyWorkspaceListeners();
     if (isLiveBackend) {
       await _safeCall(
@@ -315,6 +325,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
 
   Future<void> clearSearchHistory() async {
     searchHistory.clear();
+    searchHistoryTimestamps.clear();
     _notifyWorkspaceListeners();
     if (isLiveBackend) {
       await _safeCall(
@@ -325,15 +336,23 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     }
   }
 
+  String get _defaultPresetProviderId {
+    final active = activeSearchSourceId.trim();
+    if (active.isEmpty || active == 'all_prisma') return 'pixiv';
+    return active;
+  }
+
   Future<void> saveSearchPreset({
     required String name,
     required String query,
     bool autoCheck = true,
     String? updatePresetId,
+    String? providerId,
   }) async {
     final trimmedQuery = query.trim();
     if (trimmedQuery.isEmpty) return;
     final finalName = name.trim().isEmpty ? trimmedQuery : name.trim();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     PtiloSearchPreset saved;
     if (updatePresetId != null) {
       final idx = searchPresets.indexWhere((p) => p.id == updatePresetId);
@@ -341,10 +360,12 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
         saved = searchPresets[idx].copyWith(
           name: finalName,
           query: trimmedQuery,
+          providerId: providerId ?? searchPresets[idx].providerId,
           autoCheckEnabled: autoCheck,
           hideAi: searchHideAi,
           hideR18: searchHideR18,
           sort: searchSort,
+          updatedAt: nowMs,
         );
         searchPresets[idx] = saved;
         activeSearchPresetId = updatePresetId;
@@ -363,10 +384,14 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
       id: id,
       name: finalName,
       query: trimmedQuery,
+      providerId: (providerId != null && providerId.trim().isNotEmpty)
+          ? providerId.trim()
+          : _defaultPresetProviderId,
       autoCheckEnabled: autoCheck,
       hideAi: searchHideAi,
       hideR18: searchHideR18,
       sort: searchSort,
+      updatedAt: nowMs,
     );
     searchPresets.insert(0, saved);
     activeSearchPresetId = id;
@@ -427,11 +452,14 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
   Future<void> updateSearchPreset(PtiloSearchPreset updated) async {
     final idx = searchPresets.indexWhere((p) => p.id == updated.id);
     if (idx < 0 || updated.query.trim().isEmpty) return;
-    searchPresets[idx] = updated;
+    final stamped = updated.copyWith(
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    searchPresets[idx] = stamped;
     _notifyWorkspaceListeners();
     if (isLiveBackend) {
       await _safeCall(
-        () => client.saveSearchPresetRust(_presetToJson(updated)),
+        () => client.saveSearchPresetRust(_presetToJson(stamped)),
       );
       scheduleDebouncedCloudAutoSync();
     }
@@ -525,41 +553,11 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     return _mapSummaries(summaries);
   }
 
-  PtiloSearchPreset _parseSearchPreset(Map<dynamic, dynamic> raw) {
-    return PtiloSearchPreset(
-      id: (raw['id'] as String?) ?? '',
-      name: (raw['name'] as String?) ?? (raw['query'] as String?) ?? '',
-      query: (raw['query'] as String?) ?? '',
-      autoCheckEnabled: (raw['autoCheckEnabled'] as bool?) ?? true,
-      unreadNewCount: (raw['unreadNewCount'] as num?)?.toInt() ?? 0,
-      collectedCount: (raw['collectedCount'] as num?)?.toInt(),
-      hideAi: (raw['hideAi'] as bool?) ?? false,
-      hideR18: (raw['hideR18'] as bool?) ?? true,
-      sort: (raw['sort'] as String?) ?? 'popular_desc',
-      minBookmarks: (raw['minBookmarks'] as num?)?.toInt() ?? 0,
-      startDate: raw['startDate'] as String?,
-      endDate: raw['endDate'] as String?,
-      lastCheckedAt: (raw['lastCheckedAt'] as num?)?.toInt() ?? 0,
-      lastKnownCount: (raw['lastKnownCount'] as num?)?.toInt() ?? 0,
-    );
-  }
+  PtiloSearchPreset _parseSearchPreset(Map<dynamic, dynamic> raw) =>
+      PtiloSearchPreset.fromJson(raw);
 
-  Map<String, Object?> _presetToJson(PtiloSearchPreset preset) => {
-    'id': preset.id,
-    'name': preset.name,
-    'query': preset.query,
-    'autoCheckEnabled': preset.autoCheckEnabled,
-    'unreadNewCount': preset.unreadNewCount,
-    'collectedCount': preset.collectedCount ?? 0,
-    'hideAi': preset.hideAi,
-    'hideR18': preset.hideR18,
-    'sort': preset.sort,
-    'minBookmarks': preset.minBookmarks,
-    if (preset.startDate != null) 'startDate': preset.startDate,
-    if (preset.endDate != null) 'endDate': preset.endDate,
-    'lastCheckedAt': preset.lastCheckedAt,
-    'lastKnownCount': preset.lastKnownCount,
-  };
+  Map<String, Object?> _presetToJson(PtiloSearchPreset preset) =>
+      preset.toJson();
 
   void setActiveRanking(PtiloRankingDimension dim) {
     loadRankingFeed(dim, refresh: true);
@@ -812,10 +810,20 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     return parts.last.replaceFirst(RegExp(r'^#+'), '').trim();
   }
 
-  Future<void> fetchAutocomplete(String word, {bool immediate = false}) async {
+  Future<void> fetchAutocomplete(
+    String word, {
+    bool immediate = false,
+    bool booruChipMode = false,
+  }) async {
     _autocompleteDebounce?.cancel();
     final gen = ++_autocompleteGeneration;
-    final lastWord = extractAutocompleteLastWord(word);
+    final isBooruSource = isBooruTagSearchSource(activeSearchSourceId);
+    final booruCandidates = isBooruSource
+        ? extractBooruAutocompleteCandidates(word, chipMode: booruChipMode)
+        : const <PtiloBooruAutocompleteCandidate>[];
+    final lastWord = isBooruSource
+        ? (booruCandidates.isNotEmpty ? booruCandidates.first.query : '')
+        : extractAutocompleteLastWord(word);
     final isPureDigits = RegExp(r'^\d+$').hasMatch(lastWord);
     final isUrl =
         lastWord.startsWith('http://') || lastWord.startsWith('https://');
@@ -832,7 +840,22 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     Future<void> run() async {
       if (_disposed || gen != _autocompleteGeneration) return;
       if (!sourceCapabilities.isPixivBacked(activeSearchSourceId)) {
-        final ext = await autocompleteExternalTags(lastWord);
+        final List<String> ext;
+        if (isBooruSource && booruCandidates.length > 1) {
+          final merged = <String>[];
+          final seen = <String>{};
+          for (final candidate in booruCandidates) {
+            final batch = await autocompleteExternalTags(candidate.query);
+            if (_disposed || gen != _autocompleteGeneration) return;
+            for (final t in batch) {
+              if (seen.add(t)) merged.add(t);
+            }
+            if (merged.length >= 12) break;
+          }
+          ext = merged;
+        } else {
+          ext = await autocompleteExternalTags(lastWord);
+        }
         if (_disposed || gen != _autocompleteGeneration) return;
         autocompleteSuggestions = ext;
         autocompleteTagSuggestions = [

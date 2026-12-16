@@ -310,6 +310,7 @@ class PtiloNavigationShell extends StatelessWidget {
     required this.activeTab,
     required this.sidebarExpanded,
     required this.bubbleController,
+    this.settingsStore,
     required this.onTabSelect,
     required this.onToggleSidebarExpand,
     required this.onCustomizeNavigation,
@@ -334,6 +335,7 @@ class PtiloNavigationShell extends StatelessWidget {
     this.showWorkspaceDockEntry = false,
     this.embedBubblesInSidebar = false,
     this.sidebarMaterialEnabled = false,
+    this.sidebarMaterialOpacity = 0.5,
     this.autoCompactNav = false,
     this.onToggleAutoCompactNav,
     this.bubbleImageBuilder,
@@ -346,6 +348,7 @@ class PtiloNavigationShell extends StatelessWidget {
   final PtiloTab activeTab;
   final bool sidebarExpanded;
   final WorkspaceBubbleController bubbleController;
+  final PtiloSettingsStore? settingsStore;
   final ValueChanged<PtiloTab> onTabSelect;
   final VoidCallback onToggleSidebarExpand;
   final VoidCallback onCustomizeNavigation;
@@ -385,6 +388,9 @@ class PtiloNavigationShell extends StatelessWidget {
 
   final bool sidebarMaterialEnabled;
 
+  /// 侧栏主题表面覆盖在系统材质上的不透明度。
+  final double sidebarMaterialOpacity;
+
   /// 空间不足时是否自动将侧栏顶部竖排导航项压缩为横排 2 排图标网格。
   final bool autoCompactNav;
 
@@ -412,6 +418,20 @@ class PtiloNavigationShell extends StatelessWidget {
     _ => VenireSidebarLabelMode.always,
   };
 
+  bool get _materialEnabled =>
+      settingsStore?.boolValue(
+        'appearance.sidebarMaterial',
+        sidebarMaterialEnabled,
+      ) ??
+      sidebarMaterialEnabled;
+
+  double get _materialOpacity {
+    final store = settingsStore;
+    if (store == null) return sidebarMaterialOpacity;
+    return store.intValue('appearance.sidebarMaterialOpacity', 50).clamp(0, 100) /
+        100;
+  }
+
   /// 底栏标签模式（原版 `DockLabelMode`）。
   VenireDockLabelMode get _dockLabelMode => switch (labelDisplayMode) {
     'none' => VenireDockLabelMode.iconOnly,
@@ -420,12 +440,21 @@ class PtiloNavigationShell extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => VenireNavigationLayerBuilder(
-    activeId: activeTab.name,
-    workspaceId: workspaceConfig?.activeWorkspaceId,
-    layers: layers,
-    builder: _buildNavigation,
-  );
+  Widget build(BuildContext context) {
+    Widget buildNavigation() => VenireNavigationLayerBuilder(
+      activeId: activeTab.name,
+      workspaceId: workspaceConfig?.activeWorkspaceId,
+      layers: layers,
+      builder: _buildNavigation,
+    );
+
+    final store = settingsStore;
+    if (store == null) return buildNavigation();
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => buildNavigation(),
+    );
+  }
 
   Widget _buildNavigation(BuildContext context, Map<String, VenireNavigationLayers> resolvedLayers) {
     final width = VenireViewportScope.widthOf(context);
@@ -656,7 +685,8 @@ class PtiloNavigationShell extends StatelessWidget {
           expandedWidth: isTablet
               ? PtiloSidebarMetrics.expandedTabletWidth
               : PtiloSidebarMetrics.expandedDesktopWidth,
-          materialTranslucent: sidebarMaterialEnabled,
+          materialTranslucent: _materialEnabled,
+          materialOpacity: _materialOpacity,
           labelMode: _labelMode,
           reduceMotion: reduceDockMotion,
           autoCompactDestinations: autoCompactNav,

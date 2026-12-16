@@ -154,6 +154,55 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
+      testWidgets('侧栏材质设置变更会即时更新 $platform 的共享侧栏', (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final store = PtiloSettingsStore(
+          client: PtiloCoreClient(transport: _RecordingTransport({})),
+        );
+        addTearDown(store.dispose);
+        await store.hydrate();
+        final bubbles = WorkspaceBubbleController();
+        addTearDown(bubbles.dispose);
+
+        await tester.pumpWidget(
+          _wrapShellApp(
+            child: PtiloNavigationShell(
+              activeTab: PtiloTab.discover,
+              sidebarExpanded: true,
+              bubbleController: bubbles,
+              settingsStore: store,
+              onTabSelect: (_) {},
+              onToggleSidebarExpand: () {},
+              onCustomizeNavigation: () {},
+              onSelectBubble: (_) {},
+              onDismissBubble: (_) {},
+              body: const SizedBox.expand(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        var sidebar = tester.widget<VenireSidebar>(find.byType(VenireSidebar));
+        expect(sidebar.materialTranslucent, isFalse);
+        await store.setValues({
+          'appearance.sidebarMaterial': true,
+          'appearance.sidebarMaterialOpacity': 31,
+        });
+        await tester.pumpAndSettle();
+        sidebar = tester.widget<VenireSidebar>(find.byType(VenireSidebar));
+        expect(sidebar.materialTranslucent, isTrue);
+        expect(sidebar.materialOpacity, 0.31);
+
+        await store.setValues({'appearance.sidebarMaterial': false});
+        await tester.pumpAndSettle();
+        sidebar = tester.widget<VenireSidebar>(find.byType(VenireSidebar));
+        expect(sidebar.materialTranslucent, isFalse);
+        expect(sidebar.materialOpacity, 0.31);
+      });
+    }
+
     testWidgets('embedded 平板视口走 FlClash 浮层展开并在选页后自动收起', (tester) async {
       final bubbles = WorkspaceBubbleController();
       addTearDown(bubbles.dispose);
@@ -293,8 +342,9 @@ void main() {
     testWidgets('侧栏系统材质开关立即写入外观设置', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final kv = <String, String>{};
       final store = PtiloSettingsStore(
-        client: PtiloCoreClient(transport: _RecordingTransport({})),
+        client: PtiloCoreClient(transport: _RecordingTransport(kv)),
       );
       addTearDown(store.dispose);
       await store.hydrate();
@@ -322,10 +372,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<VenireSwitchListTile>(toggle).value, isTrue);
       expect(store.boolValue('appearance.sidebarMaterial', false), isTrue);
+      final opacitySlider = find.byKey(
+        const ValueKey('appearance/sidebarMaterialOpacity'),
+      );
+      expect(opacitySlider, findsOneWidget);
+      expect(tester.widget<VenireSlider>(opacitySlider).value, 50);
+      await tester.drag(opacitySlider, const Offset(100, 0));
+      await tester.pumpAndSettle();
+      final opacityPercent = store.intValue(
+        'appearance.sidebarMaterialOpacity',
+        50,
+      );
+      expect(opacityPercent, greaterThan(50));
+      expect(
+        tester.widget<VenireSlider>(opacitySlider).value,
+        opacityPercent.toDouble(),
+      );
+      expect(kv['appearance.sidebarMaterialOpacity'], '$opacityPercent');
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(tester.widget<VenireSwitchListTile>(toggle).value, isFalse);
       expect(store.boolValue('appearance.sidebarMaterial', false), isFalse);
+      expect(
+        store.intValue('appearance.sidebarMaterialOpacity', 50),
+        opacityPercent,
+      );
     });
 
     testWidgets('showPtiloDockCustomizationDialog 跟随站点筛选条目、文案并按站点独立持久化', (

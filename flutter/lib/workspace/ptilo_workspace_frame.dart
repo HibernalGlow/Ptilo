@@ -148,6 +148,7 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                           showHeaderEntry: workspaceEntryPlacement.showsHeader,
                           child: PtiloNavigationShell(
                             activeTab: _activeTab,
+                            settingsStore: _settingsStore,
                             brandLabel:
                                 _workspaceRegistry.activeWorkspace?.name,
                             activeArchetype:
@@ -212,6 +213,13 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                               'appearance.sidebarMaterial',
                               false,
                             ),
+                            sidebarMaterialOpacity: _settingsStore
+                                    .intValue(
+                                      'appearance.sidebarMaterialOpacity',
+                                      50,
+                                    )
+                                    .clamp(0, 100) /
+                                100,
                             autoCompactNav: _settingsStore.boolValue(
                               'navigation.sidebarAutoCompactNav',
                               false,
