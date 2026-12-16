@@ -1,12 +1,123 @@
 part of 'ptilo_interactive_workspace.dart';
 
 extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
+  WorkspaceRetentionConfig get _siteSurfaceRetentionConfig {
+    final maxLive = resolvePtiloMaxLiveSites(_settingsStore);
+    return WorkspaceRetentionConfig(
+      maxLiveWorkspaces: maxLive,
+      maxRetainedCacheBytes: maxLive * 16 * 1024 * 1024,
+      highMemoryUsageRatio: 0.75,
+      highMemoryTargetLiveCount: maxLive <= 2 ? 1 : 2,
+      criticalMemoryUsageRatio: 0.88,
+      criticalMemoryTargetLiveCount: 1,
+    );
+  }
+
   bool get _inTelegram =>
       _workspaceRegistry.activeWorkspace?.isTelegram ?? false;
 
   bool get _inX => _workspaceRegistry.activeWorkspace?.isX ?? false;
 
   bool get _inStandaloneSite => _inTelegram || _inX;
+
+  String _activeSiteSurfaceKey() {
+    if (_inTelegram) return 'site:telegram';
+    if (_inX) return 'site:x';
+    final active = _workspaceRegistry.activeWorkspace;
+    if (active != null &&
+        active.hasPluginHome &&
+        active.allowsTabName('RECOMMEND')) {
+      return 'plugin:${active.id}';
+    }
+    return 'plugin:pixiv';
+  }
+
+  WorkspaceMemorySnapshot? _readSiteMemorySnapshot() {
+    try {
+      final cache = PaintingBinding.instance.imageCache;
+      final maxBytes = cache.maximumSizeBytes;
+      if (maxBytes <= 0) return null;
+      return WorkspaceMemorySnapshot(
+        usedBytes: cache.currentSizeBytes,
+        maxBytes: maxBytes,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _touchActiveSiteSurface() {
+    final key = _activeSiteSurfaceKey();
+    _siteSurfaceLastUsedAt[key] = ++_siteSurfaceAccessTick;
+  }
+
+  /// 复用 `venire_workspace_bubbles` 的 `computeDormantWorkspaceIds` 策略
+  ///（LRU + 内存预算 + 三档内存压力），对久未访问的后台站点执行墓碑卸载：
+  /// 释放重型 Widget 树，同时保留轻量会话与运行态快照供切回时恢复。
+  void _tombstoneSiteSurfaces({WorkspaceMemorySnapshot? memorySnapshot}) {
+    final activeKey = _activeSiteSurfaceKey();
+    _siteSurfaceLastUsedAt[activeKey] = ++_siteSurfaceAccessTick;
+
+    final liveItems = <WorkspaceBubbleItem>[];
+    final usageById = <String, WorkspaceResourceUsage>{};
+
+    void addLive(String surfaceKey, int estimatedBytes) {
+      liveItems.add(
+        WorkspaceBubbleItem(
+          workspaceId: surfaceKey,
+          displayTitle: surfaceKey,
+          kind: WorkspaceBubbleKind.custom,
+          lastUsedAt: _siteSurfaceLastUsedAt[surfaceKey] ?? 0,
+        ),
+      );
+      usageById[surfaceKey] = WorkspaceResourceUsage(
+        estimatedBytes: estimatedBytes,
+      );
+    }
+
+    if (_lastTelegram != null) addLive('site:telegram', 12 * 1024 * 1024);
+    if (_lastX != null) addLive('site:x', 14 * 1024 * 1024);
+    if (_visitedPixivRecommend) addLive('plugin:pixiv', 12 * 1024 * 1024);
+    for (final workspaceId in _visitedPluginHomes.keys) {
+      addLive('plugin:$workspaceId', 10 * 1024 * 1024);
+    }
+
+    if (liveItems.length <= 1) return;
+
+    final dormantIds = computeDormantWorkspaceIds(
+      workspaces: liveItems,
+      protectedWorkspaceId: activeKey,
+      usageById: usageById,
+      memorySnapshot: memorySnapshot ?? _readSiteMemorySnapshot(),
+      config: _siteSurfaceRetentionConfig,
+    );
+    if (dormantIds.isEmpty) return;
+
+    var changed = false;
+    for (final id in dormantIds) {
+      if (id == activeKey) continue;
+      if (id == 'site:telegram' && _lastTelegram != null) {
+        _lastTelegram = null;
+        changed = true;
+      } else if (id == 'site:x' && _lastX != null) {
+        _lastX = null;
+        changed = true;
+      } else if (id == 'plugin:pixiv' && _visitedPixivRecommend) {
+        _visitedPixivRecommend = false;
+        _recommendLayouts.clear();
+        _visitedRecommendR18 = false;
+        changed = true;
+      } else if (id.startsWith('plugin:')) {
+        final wsId = id.substring('plugin:'.length);
+        if (_visitedPluginHomes.remove(wsId) != null) {
+          changed = true;
+        }
+      }
+    }
+    if (changed && mounted) {
+      _updateWorkspace(() {});
+    }
+  }
 
   Future<void> _startSites(Future<void> settingsHydration) async {
     final siteWindowKey = widget.siteWindowKey;
@@ -144,11 +255,12 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
         final telegram = _inTelegram;
         final xSite = _inX;
         final standalone = telegram || xSite;
-        // Retain every site opened during the current launch so switching
-        // sites preserves in-memory caches and pre-switch UI snapshots.
+        // Retain opened sites up to the LRU + memory budget; evicted sites are
+        // tombstoned while keeping their lightweight session/runtime snapshots.
         if (!standalone) _lastGallery = _buildGallery(context);
         if (telegram) _lastTelegram = _telegramSite();
         if (xSite) _lastX = _xSite();
+        _touchActiveSiteSurface();
         final action = !standalone && TickerMode.valuesOf(context).enabled
             ? _currentBackAction()
             : null;
@@ -245,6 +357,7 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
           child: PtiloWorkspaceSwitcherScope(
             registry: _workspaceRegistry,
             workspaceController: _controller,
+            settingsStore: _settingsStore,
             onSwitchWorkspace: _switchActiveWorkspace,
             onWorkspaceSwitched: (active) => _applySwitchedWorkspace(active),
             onCrossSiteReSearch: _crossSiteReSearch,
@@ -346,6 +459,7 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
         context: viewportContext,
         registry: _workspaceRegistry,
         workspaceController: _controller,
+        settingsStore: _settingsStore,
         onSwitchWorkspace: _switchActiveWorkspace,
         showHeader: workspaceEntryPlacement.showsHeader,
         showQuickSwitchStrip: workspaceEntryPlacement.showsHeader,

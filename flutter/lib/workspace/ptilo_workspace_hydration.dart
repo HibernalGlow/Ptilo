@@ -97,6 +97,10 @@ extension _PtiloWorkspaceHydration on PtiloWorkspaceController {
           defaultDownloadDir;
       downloadTasks =
           await _safeCall(() => client.listDownloadTasks()) ?? downloadTasks;
+      if (!_startupDownloadResumeTriggered && isLiveBackend) {
+        _startupDownloadResumeTriggered = true;
+        unawaited(resumeInterruptedDownloads());
+      }
       browseHistory =
           await _safeCall(() => client.listBrowseHistory()) ?? browseHistory;
       await hydrateSearchAndPresetsFromBackend();

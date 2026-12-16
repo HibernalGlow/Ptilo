@@ -37,6 +37,14 @@ extension PtiloSearchBubbles on PtiloWorkspaceController {
     );
   }
 
+  void selectTelegramSearchBubble(String workspaceId) {
+    if (!workspaceId.startsWith('telegram_search:')) return;
+    bubbles.selectWorkspace(workspaceId, collapseBar: true);
+    if (bubbles.windowMode != WorkspaceWindowMode.floating) {
+      bubbles.setWindowMode(WorkspaceWindowMode.floating);
+    }
+  }
+
   void openTelegramSearchBubble(
     String query, {
     int? channelId,

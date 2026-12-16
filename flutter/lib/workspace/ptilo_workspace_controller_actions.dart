@@ -422,7 +422,11 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     }
   }
 
-  Future<void> retryDownloadTask(String taskId, {BuildContext? context}) async {
+  Future<void> retryDownloadTask(
+    String taskId, {
+    BuildContext? context,
+    bool silent = false,
+  }) async {
     if (await SharedDownloadSiteRegistry.instance.retryTask(taskId)) {
       _notifyWorkspaceListeners();
       return;
@@ -436,18 +440,37 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     _upsertOptimisticTask(
       task.copyWith(status: 'downloading', progress: 0.1, clearError: true),
     );
-    _notifyDownloadStatus(
-      '重新下载',
-      task.title,
-      context: context != null && context.mounted ? context : null,
-      taskId: task.taskId,
-      outputPath: task.outputPath,
-      systemPhase: PtiloDownloadNotifyPhase.progress,
-    );
+    if (!silent) {
+      _notifyDownloadStatus(
+        '重新下载',
+        task.title,
+        context: context != null && context.mounted ? context : null,
+        taskId: task.taskId,
+        outputPath: task.outputPath,
+        systemPhase: PtiloDownloadNotifyPhase.progress,
+      );
+    }
     try {
       String resolvedOut = task.outputPath;
       final isNovel = task.nativeId.startsWith('novel:');
-      if (!task.isExternal && (isNovel || task.workId > 0)) {
+      if (task.sourceId == 'telegram') {
+        final target = _parseTelegramWorkTarget(task.nativeId);
+        if (target == null) {
+          throw const PtiloBridgeError(
+            code: 'INVALID_TELEGRAM_TARGET',
+            message: '无效的 Telegram 下载目标',
+          );
+        }
+        final baseDir = await resolveDownloadDirectory();
+        final res = await client.telegramDownloadMedia(
+          target.chatId,
+          target.messageId,
+          title: task.title,
+          rootDir: baseDir.isNotEmpty ? baseDir : null,
+        );
+        final out = ((res['destFilePath'] as String?) ?? '').trim();
+        if (out.isNotEmpty) resolvedOut = out;
+      } else if (!task.isExternal && (isNovel || task.workId > 0)) {
         final res = isNovel
             ? await client.downloadNovel(
                 int.parse(task.nativeId.substring('novel:'.length)),
@@ -459,9 +482,15 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
         if (out.isNotEmpty) resolvedOut = out;
       } else if (task.mediaUrl.isNotEmpty) {
         final baseDir = await resolveDownloadDirectory();
+        final pageSlotMatch = RegExp(r':(p\d+)$').firstMatch(task.taskId);
         final res = await client.enqueueAndExecuteExternalDownload(
           sourceId: task.sourceId,
           nativeId: task.nativeId.isNotEmpty ? task.nativeId : '${task.workId}',
+          canonicalKeyOverride: task.taskId,
+          slot: pageSlotMatch?.group(1),
+          sourceDisplayName: task.sourceDisplayName.isNotEmpty
+              ? task.sourceDisplayName
+              : null,
           title: task.title,
           mediaUrl: task.mediaUrl,
           rootDir: baseDir.isNotEmpty ? baseDir : null,
@@ -474,26 +503,30 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
         if (out.isNotEmpty) resolvedOut = out;
       }
       await refreshDownloadTasks();
-      _notifyDownloadStatus(
-        '下载完成',
-        task.title,
-        tone: VenireTone.success,
-        context: context != null && context.mounted ? context : null,
-        taskId: task.taskId,
-        outputPath: resolvedOut,
-        systemPhase: PtiloDownloadNotifyPhase.completed,
-      );
+      if (!silent) {
+        _notifyDownloadStatus(
+          '下载完成',
+          task.title,
+          tone: VenireTone.success,
+          context: context != null && context.mounted ? context : null,
+          taskId: task.taskId,
+          outputPath: resolvedOut,
+          systemPhase: PtiloDownloadNotifyPhase.completed,
+        );
+      }
     } catch (e) {
       await refreshDownloadTasks();
-      _notifyDownloadStatus(
-        '重试失败',
-        '${task.title}：$e',
-        tone: VenireTone.error,
-        context: context != null && context.mounted ? context : null,
-        taskId: task.taskId,
-        outputPath: task.outputPath,
-        systemPhase: PtiloDownloadNotifyPhase.failed,
-      );
+      if (!silent) {
+        _notifyDownloadStatus(
+          '重试失败',
+          '${task.title}：$e',
+          tone: VenireTone.error,
+          context: context != null && context.mounted ? context : null,
+          taskId: task.taskId,
+          outputPath: task.outputPath,
+          systemPhase: PtiloDownloadNotifyPhase.failed,
+        );
+      }
     }
   }
 

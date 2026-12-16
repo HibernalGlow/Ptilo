@@ -56,6 +56,7 @@ import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_window_startup_scheduler.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
+import 'package:ptilo_flutter/core/ptilo_lru_cache.dart';
 import 'package:ptilo_flutter/core/ptilo_performance.dart';
 import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_feed_navigation_controls.dart';
@@ -160,8 +161,18 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   final _recommendLayouts = <bool>{};
   bool _visitedPixivRecommend = false;
   final _visitedPluginHomes =
-      <String, ({String workspaceId, String sourceId, GlobalKey<PtiloSiteHomeState> key})>{};
-  final _workspaceRuntimeSnapshots = <String, _PtiloWorkspaceRuntimeSnapshot>{};
+      <
+        String,
+        ({
+          String workspaceId,
+          String sourceId,
+          GlobalKey<PtiloSiteHomeState> key,
+        })
+      >{};
+  final _workspaceRuntimeSnapshots =
+      PtiloLruMap<String, _PtiloWorkspaceRuntimeSnapshot>(maxEntries: 8);
+  final _siteSurfaceLastUsedAt = <String, int>{};
+  int _siteSurfaceAccessTick = 0;
   bool _visitedRecommendR18 = false;
   bool _visitedPawchiveCreators = false;
 
@@ -392,6 +403,9 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       settingsStore: _settingsStore,
       controller: _controller,
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _tombstoneSiteSurfaces();
+    });
   }
 
   void _configureImageCacheBudget() {
@@ -417,6 +431,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     );
     _settingsStore =
         widget.settingsStore ?? PtiloSettingsStore(client: _controller.client);
+    _controller.saveWhileReadingSettingsStore = _settingsStore;
     PtiloQjsSiteBridge.attachNetworkSettingsStore(_settingsStore, owner: this);
     _mobileRecommendNav = PtiloFeedNavigationCoordinator(
       workspaceController: _controller,
@@ -538,6 +553,16 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   @override
   void didHaveMemoryPressure() {
     _controller.trimCachesUnderMemoryPressure();
+    _workspaceRuntimeSnapshots.trimTo(
+      2,
+      isProtected: (id) => id == _workspaceRegistry.activeWorkspaceId,
+    );
+    _tombstoneSiteSurfaces(
+      memorySnapshot: const WorkspaceMemorySnapshot(
+        usedBytes: 95,
+        maxBytes: 100,
+      ),
+    );
   }
 
   @override
@@ -603,15 +628,15 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   Future<void> handoffForTest(PtiloArtworkItem art, {int page = 0}) =>
       _openRossiWork(art, page: page);
 
-  Future<void> _openRossiWork(
+  Future<CapabilityResult?> _openRossiWork(
     PtiloArtworkItem art, {
     int page = 0,
     MediaReaderCollection? collection,
     PtiloIllustDetail? detail,
     OpenMediaRequest? requestOverride,
-  }) {
+  }) async {
     unawaited(_controller.recordBrowseHistory(art));
-    return handoffIllustToRossi(
+    final result = await handoffIllustToRossi(
       context: context,
       dispatcher: widget.dispatcher,
       art: art,
@@ -635,6 +660,11 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
         onOpenTag: _openTagSearch,
       ),
     );
+    if (result?.success == true &&
+        _controller.isSaveWhileReadingEnabled(art.sourceId)) {
+      unawaited(_controller.enqueueSaveWhileReading(art));
+    }
+    return result;
   }
 
   /// 测试入口：直接驱动小说打开 Fushi 小说阅读器组件（自动挂载 Rust 缓存与会话委托）。
@@ -892,7 +922,11 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   }
 
   void _selectAndHydrateBubble(String id) {
-    _controller.bubbles.selectWorkspace(id, collapseBar: true);
+    if (id.startsWith('telegram_search:')) {
+      _controller.selectTelegramSearchBubble(id);
+    } else {
+      _controller.bubbles.selectWorkspace(id, collapseBar: true);
+    }
     if (id.startsWith('artist:')) {
       _controller.loadArtistWorkspace(id);
     } else if (id.startsWith('novel:')) {

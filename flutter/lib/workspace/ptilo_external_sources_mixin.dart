@@ -75,8 +75,8 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
 
   final Map<String, Map<String, Object?>> externalSiteCapabilitiesCache = {};
   final Map<String, PtiloExternalDetailExtras> externalExtrasCache = {};
-  final Map<String, _ExternalSourceSearchSnapshot> _externalSourceSnapshots =
-      {};
+  final PtiloLruMap<String, _ExternalSourceSearchSnapshot>
+  _externalSourceSnapshots = PtiloLruMap(maxEntries: 6);
 
   List<ContentSource> get inheritedExternalSources => sourceRegistry.all;
   List<ContentSource> get enabledExternalSources =>
@@ -96,6 +96,13 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     _externalSourceSnapshots.clear();
     _sourceEpoch++;
     notifyListeners();
+  }
+
+  void trimExternalSourceSnapshotsUnderMemoryPressure() {
+    _externalSourceSnapshots.trimTo(
+      1,
+      isProtected: (id) => id == activeSearchSourceId,
+    );
   }
 
   Future<void> onSearchSourceSelected(String sourceId) async {}

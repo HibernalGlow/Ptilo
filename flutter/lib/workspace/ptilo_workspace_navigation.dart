@@ -298,6 +298,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     final active = _workspaceRegistry.activeWorkspace;
     if (active == null || !mounted) return;
     await _applySwitchedWorkspace(active, preloadedSession: session);
+    if (mounted) _tombstoneSiteSurfaces();
   }
 
   /// 轻量「换站重搜」：切到目标站点、确保停留在搜索页并带着关键词主动执行一次搜索。

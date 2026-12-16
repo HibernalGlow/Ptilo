@@ -11,6 +11,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'package:ptilo_flutter/features/downloads/ptilo_save_while_reading.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_site_credential_vault.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
@@ -278,25 +280,45 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   // ── 详情页与气泡工作区实时数据（有界 LRU，防止长时间看图/开气泡后 Heap 无限膨胀）──
   @override
-  final PtiloLruMap<String, PtiloIllustDetail> detailCache = PtiloLruMap(maxEntries: 100);
+  final PtiloLruMap<String, PtiloIllustDetail> detailCache = PtiloLruMap(
+    maxEntries: 100,
+  );
   @override
-  final PtiloLruMap<String, List<PtiloIllustComment>> commentsCache = PtiloLruMap(maxEntries: 80);
+  final PtiloLruMap<String, List<PtiloIllustComment>> commentsCache =
+      PtiloLruMap(maxEntries: 80);
   @override
-  final PtiloLruMap<String, List<PtiloArtworkItem>> relatedCache = PtiloLruMap(maxEntries: 80);
+  final PtiloLruMap<String, List<PtiloArtworkItem>> relatedCache = PtiloLruMap(
+    maxEntries: 80,
+  );
   final relatedNextCursorCache = PtiloLruMap<String, String?>(maxEntries: 80);
   bool loadingMoreRelated = false;
-  final artistProfileCache = PtiloLruMap<String, PtiloUserDetail>(maxEntries: 60);
-  final artistIllustsCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 32);
-  final artistIllustsNextCursorCache = PtiloLruMap<String, String?>(maxEntries: 32);
-  final artistMangaCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 32);
-  final artistBookmarksCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 24);
-  final artistNovelsCache = PtiloLruMap<String, List<PtiloArtworkItem>>(maxEntries: 24);
+  final artistProfileCache = PtiloLruMap<String, PtiloUserDetail>(
+    maxEntries: 60,
+  );
+  final artistIllustsCache = PtiloLruMap<String, List<PtiloArtworkItem>>(
+    maxEntries: 32,
+  );
+  final artistIllustsNextCursorCache = PtiloLruMap<String, String?>(
+    maxEntries: 32,
+  );
+  final artistMangaCache = PtiloLruMap<String, List<PtiloArtworkItem>>(
+    maxEntries: 32,
+  );
+  final artistBookmarksCache = PtiloLruMap<String, List<PtiloArtworkItem>>(
+    maxEntries: 24,
+  );
+  final artistNovelsCache = PtiloLruMap<String, List<PtiloArtworkItem>>(
+    maxEntries: 24,
+  );
   final externalArtistCaches = PtiloExternalArtistCaches();
   final artistTagsCache =
-      PtiloLruMap<String, List<({String name, String? translatedName, int count})>>(
-        maxEntries: 40,
-      );
-  final artistRelatedCache = PtiloLruMap<String, List<PtiloUserSearchSummary>>(maxEntries: 40);
+      PtiloLruMap<
+        String,
+        List<({String name, String? translatedName, int count})>
+      >(maxEntries: 40);
+  final artistRelatedCache = PtiloLruMap<String, List<PtiloUserSearchSummary>>(
+    maxEntries: 40,
+  );
   final Map<String, String?> artistActiveTagFilter = {};
   final Set<String> loadingArtistRelatedIds = {};
   final novelReadCache = PtiloLruMap<String, PtiloNovelRead>(maxEntries: 24);
@@ -396,6 +418,58 @@ final class PtiloWorkspaceController extends ChangeNotifier
   bool downloadAiDivideSave = false;
   bool downloadPageIndexFrom1 = true;
   bool downloadPadPageNumber = false;
+  final Set<String> saveWhileReadingSites = <String>{};
+  PtiloSettingsStore? saveWhileReadingSettingsStore;
+  final Set<String> _saveWhileReadingInFlight = <String>{};
+  bool _startupDownloadResumeTriggered = false;
+
+  bool isSaveWhileReadingEnabled(String sourceId) {
+    final normalizedSourceId = sourceId.trim().toLowerCase();
+    if (normalizedSourceId.isEmpty) return false;
+    final settingsStore = saveWhileReadingSettingsStore;
+    return (settingsStore == null
+            ? null
+            : isPtiloSaveWhileReadingEnabled(
+                settingsStore,
+                normalizedSourceId,
+              )) ??
+        saveWhileReadingSites.contains(normalizedSourceId);
+  }
+
+  /// 切换单个站点的「边看边存」并写入持久化设置。
+  Future<void> setSaveWhileReadingEnabled(
+    String sourceId,
+    bool enabled, {
+    PtiloSettingsStore? settingsStore,
+  }) async {
+    final normalized = normalizePtiloSaveWhileReadingSiteId(sourceId);
+    if (_disposed || normalized.isEmpty) return;
+    if (enabled) {
+      saveWhileReadingSites.add(normalized);
+    } else {
+      saveWhileReadingSites.remove(normalized);
+    }
+    notifyListeners();
+    final effectiveSettingsStore =
+        settingsStore ?? saveWhileReadingSettingsStore;
+    if (effectiveSettingsStore != null) {
+      await setPtiloSaveWhileReadingEnabled(
+        effectiveSettingsStore,
+        normalized,
+        enabled,
+      );
+      return;
+    }
+    try {
+      await client.setSetting(
+        ptiloSaveWhileReadingSettingKey(normalized),
+        enabled ? 'true' : 'false',
+      );
+    } catch (e) {
+      debugPrint('Ptilo save-while-reading persist failed: $e');
+    }
+  }
+
   bool deleteAiIllust = false;
   int aiBlockStrength = 0;
   bool aiBlockExemptFollowedAuthors = true;
@@ -918,6 +992,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
     artistTagsCache.trimTo(12, isProtected: liveArtistIds.contains);
     artistRelatedCache.trimTo(8, isProtected: liveArtistIds.contains);
     novelReadCache.trimTo(6, isProtected: liveArtistIds.contains);
+    trimExternalSourceSnapshotsUnderMemoryPressure();
     try {
       PaintingBinding.instance.imageCache.clear();
     } catch (_) {}

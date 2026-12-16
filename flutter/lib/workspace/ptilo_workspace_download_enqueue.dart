@@ -24,51 +24,113 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
     if (!_disposed) await refreshDownloadTasks();
   }
 
+  Future<void> enqueueSaveWhileReading(PtiloArtworkItem art) async {
+    if (_disposed || !isSaveWhileReadingEnabled(art.sourceId)) return;
+    final canonicalKey = '${art.sourceId}:${art.id}';
+    if (!_saveWhileReadingInFlight.add(canonicalKey)) return;
+    try {
+      final matching = downloadTasks.where(
+        (t) =>
+            t.taskId == canonicalKey || t.taskId.startsWith('$canonicalKey:'),
+      );
+      if (matching.any(
+        (t) => t.status == 'downloading' || t.status == 'queued',
+      )) {
+        return;
+      }
+      final completed = matching
+          .where((t) => t.status == 'completed')
+          .toList(growable: false);
+      if (completed.isNotEmpty) {
+        var allPresent = true;
+        for (final task in completed) {
+          final p = task.outputPath.trim();
+          if (p.isEmpty || !await File(p).exists()) {
+            allPresent = false;
+            break;
+          }
+        }
+        if (allPresent) return;
+      }
+      await enqueueDownload(art, silent: true);
+    } finally {
+      _saveWhileReadingInFlight.remove(canonicalKey);
+    }
+  }
+
+  Future<void> resumeInterruptedDownloads({String? onlySourceId}) async {
+    if (_disposed) return;
+    final normalizedSource = onlySourceId?.trim().toLowerCase();
+    final pending = downloadTasks
+        .where((t) {
+          if (t.status != 'downloading' && t.status != 'queued') return false;
+          if (normalizedSource != null &&
+              normalizedSource.isNotEmpty &&
+              t.sourceId.trim().toLowerCase() != normalizedSource) {
+            return false;
+          }
+          return true;
+        })
+        .toList(growable: false);
+    for (final task in pending) {
+      if (_disposed) return;
+      await retryDownloadTask(task.taskId, silent: true);
+    }
+  }
+
   Future<void> enqueueDownload(
     PtiloArtworkItem art, {
     BuildContext? context,
+    bool silent = false,
   }) async {
     final canonicalKey = '${art.sourceId}:${art.id}';
     final existingActive = downloadTasks.any(
       (t) =>
-          t.taskId == canonicalKey &&
+          (t.taskId == canonicalKey || t.taskId.startsWith('$canonicalKey:')) &&
           (t.status == 'downloading' || t.status == 'queued'),
     );
     if (existingActive) {
-      _notifyDownloadStatus(
-        '已在下载队列中',
-        art.title,
-        context: context,
-        emitSystemNotification: false,
-      );
+      if (!silent) {
+        _notifyDownloadStatus(
+          '已在下载队列中',
+          art.title,
+          context: context,
+          emitSystemNotification: false,
+        );
+      }
       return;
     }
 
     final isTelegram = art.sourceId == 'telegram';
+    final isX = art.sourceId == 'x';
     ({int chatId, int messageId})? telegramTarget;
     if (isTelegram) {
       telegramTarget = _parseTelegramWorkTarget(art.id);
       if (telegramTarget == null) {
         if (!_disposed) {
           lastBackendError = 'INVALID_TELEGRAM_TARGET';
-          final strings = context != null && context.mounted
-              ? siteStrings(context)
-              : siteStringsForLanguage(
-                  LocaleSettings.currentLocale.languageCode,
-                );
-          _notifyDownloadStatus(
-            strings.missingOriginal,
-            art.title,
-            tone: VenireTone.error,
-            context: context != null && context.mounted ? context : null,
-          );
+          if (!silent) {
+            final strings = context != null && context.mounted
+                ? siteStrings(context)
+                : siteStringsForLanguage(
+                    LocaleSettings.currentLocale.languageCode,
+                  );
+            _notifyDownloadStatus(
+              strings.missingOriginal,
+              art.title,
+              tone: VenireTone.error,
+              context: context != null && context.mounted ? context : null,
+            );
+          }
         }
         return;
       }
     }
 
     MediaWork? original;
-    if (!sourceCapabilities.isPixivBacked(art.sourceId) && !isTelegram) {
+    if (!sourceCapabilities.isPixivBacked(art.sourceId) &&
+        !isTelegram &&
+        !isX) {
       try {
         original = await resolveSiteOriginal(art);
         if (_disposed) return;
@@ -76,17 +138,19 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
       } catch (_) {
         if (!_disposed) {
           lastBackendError = 'NO_MEDIA_URL';
-          final strings = context != null && context.mounted
-              ? siteStrings(context)
-              : siteStringsForLanguage(
-                  LocaleSettings.currentLocale.languageCode,
-                );
-          _notifyDownloadStatus(
-            strings.missingOriginal,
-            art.title,
-            tone: VenireTone.error,
-            context: context != null && context.mounted ? context : null,
-          );
+          if (!silent) {
+            final strings = context != null && context.mounted
+                ? siteStrings(context)
+                : siteStringsForLanguage(
+                    LocaleSettings.currentLocale.languageCode,
+                  );
+            _notifyDownloadStatus(
+              strings.missingOriginal,
+              art.title,
+              tone: VenireTone.error,
+              context: context != null && context.mounted ? context : null,
+            );
+          }
         }
         return;
       }
@@ -127,21 +191,23 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
         sourceId: art.sourceId,
         sourceDisplayName: sourceCapabilities.isPixivBacked(art.sourceId)
             ? 'Pixiv'
-            : (isTelegram ? 'Telegram' : art.sourceId),
+            : (isTelegram ? 'Telegram' : (isX ? 'X' : art.sourceId)),
         nativeId: art.id,
         mediaUrl: mediaUrl,
         createdAt: nowMs,
         updatedAt: nowMs,
       ),
     );
-    _notifyDownloadStatus(
-      '开始下载',
-      displayTitle,
-      context: context != null && context.mounted ? context : null,
-      taskId: canonicalKey,
-      outputPath: plannedPath,
-      systemPhase: PtiloDownloadNotifyPhase.progress,
-    );
+    if (!silent) {
+      _notifyDownloadStatus(
+        '开始下载',
+        displayTitle,
+        context: context != null && context.mounted ? context : null,
+        taskId: canonicalKey,
+        outputPath: plannedPath,
+        systemPhase: PtiloDownloadNotifyPhase.progress,
+      );
+    }
 
     // Rust owns the external-media queue in this database. Mirroring the same
     // task through the shared host queue races booru_download.enqueue and can
@@ -174,15 +240,98 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
             ((tgResult['destFilePath'] as String?) ?? '').trim().isNotEmpty
             ? (tgResult['destFilePath'] as String).trim()
             : plannedPath;
-        _notifyDownloadStatus(
-          '下载完成',
-          '$displayTitle · 已保存至 .freya 下载目录',
-          tone: VenireTone.success,
-          context: context != null && context.mounted ? context : null,
-          taskId: canonicalKey,
-          outputPath: resolvedOut,
-          systemPhase: PtiloDownloadNotifyPhase.completed,
-        );
+        if (!silent) {
+          _notifyDownloadStatus(
+            '下载完成',
+            '$displayTitle · 已保存至 .freya 下载目录',
+            tone: VenireTone.success,
+            context: context != null && context.mounted ? context : null,
+            taskId: canonicalKey,
+            outputPath: resolvedOut,
+            systemPhase: PtiloDownloadNotifyPhase.completed,
+          );
+        }
+        return;
+      }
+      if (isX) {
+        final videos = art.videoUrls
+            .map((u) => u.trim())
+            .where((u) => u.isNotEmpty)
+            .toList(growable: false);
+        final videoSet = videos.toSet();
+        final photos = <String>[
+          for (final u in art.resolvedMediaUrls)
+            if (u.trim().isNotEmpty && !videoSet.contains(u.trim())) u.trim(),
+        ];
+        if (photos.isEmpty && videos.isEmpty) {
+          throw const PtiloBridgeError(
+            code: 'NO_MEDIA_URL',
+            message: '未找到可下载的 X 媒体地址',
+          );
+        }
+        String resolvedOut = plannedPath;
+        final totalCount = photos.length + videos.length;
+        for (var i = 0; i < photos.length; i++) {
+          final url = photos[i];
+          final effectiveHeaders = PtiloAsyncImage.effectiveNetworkHeadersFor(
+            url,
+            headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
+          );
+          final cacheKey = PtiloImageCacheCoordinator.externalKey(
+            url,
+            effectiveHeaders,
+          );
+          final cachedPath = await PtiloImageCacheCoordinator.instance
+              .existingPath(cacheKey);
+          final pageExt = _inferMediaExtension(url, fallback: 'jpg');
+          final pageDest = baseDir.isNotEmpty && i > 0
+              ? '$baseDir/x/${art.id}_p$i.$pageExt'
+              : null;
+          final pageTitle = photos.length > 1
+              ? '$displayTitle (${i + 1}/${photos.length})'
+              : displayTitle;
+          final extResult = await client.enqueueAndExecuteExternalDownload(
+            sourceId: 'x',
+            nativeId: art.id,
+            canonicalKeyOverride: i == 0 ? canonicalKey : '$canonicalKey:p$i',
+            slot: 'p$i',
+            sourceDisplayName: 'X',
+            title: pageTitle,
+            mediaUrl: url,
+            existingCachePath: cachedPath,
+            rootDir: baseDir.isNotEmpty ? baseDir : null,
+            destFilePath: pageDest,
+          );
+          final out = ((extResult['destFilePath'] as String?) ?? '').trim();
+          if (i == 0 && out.isNotEmpty) resolvedOut = out;
+        }
+        for (final videoUrl in videos) {
+          final extResult = await client.enqueueAndExecuteExternalDownload(
+            sourceId: 'x',
+            nativeId: art.id,
+            sourceDisplayName: 'X',
+            title: displayTitle,
+            mediaUrl: videoUrl,
+            videoAttachment: true,
+            rootDir: baseDir.isNotEmpty ? baseDir : null,
+          );
+          final out = ((extResult['destFilePath'] as String?) ?? '').trim();
+          if (photos.isEmpty && out.isNotEmpty) resolvedOut = out;
+        }
+        if (_disposed) return;
+        await refreshDownloadTasks();
+        if (!silent) {
+          final countLabel = totalCount > 1 ? '（共 $totalCount 项）' : '';
+          _notifyDownloadStatus(
+            '下载完成',
+            '$displayTitle$countLabel · 已保存至 .freya 下载目录',
+            tone: VenireTone.success,
+            context: context != null && context.mounted ? context : null,
+            taskId: canonicalKey,
+            outputPath: resolvedOut,
+            systemPhase: PtiloDownloadNotifyPhase.completed,
+          );
+        }
         return;
       }
       if (sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0) {
@@ -208,16 +357,18 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
             : (files.isNotEmpty && files.first is String
                   ? (files.first as String)
                   : plannedPath);
-        final countLabel = files.length > 1 ? '（共 ${files.length} 页）' : '';
-        _notifyDownloadStatus(
-          '下载完成',
-          '$displayTitle$countLabel · 已保存至 .freya 下载目录',
-          tone: VenireTone.success,
-          context: context != null && context.mounted ? context : null,
-          taskId: canonicalKey,
-          outputPath: resolvedOut,
-          systemPhase: PtiloDownloadNotifyPhase.completed,
-        );
+        if (!silent) {
+          final countLabel = files.length > 1 ? '（共 ${files.length} 页）' : '';
+          _notifyDownloadStatus(
+            '下载完成',
+            '$displayTitle$countLabel · 已保存至 .freya 下载目录',
+            tone: VenireTone.success,
+            context: context != null && context.mounted ? context : null,
+            taskId: canonicalKey,
+            outputPath: resolvedOut,
+            systemPhase: PtiloDownloadNotifyPhase.completed,
+          );
+        }
         return;
       }
 
@@ -255,15 +406,17 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
           ((extResult['destFilePath'] as String?) ?? '').trim().isNotEmpty
           ? (extResult['destFilePath'] as String).trim()
           : plannedPath;
-      _notifyDownloadStatus(
-        '下载完成',
-        '$displayTitle · 已保存至 .freya 下载目录',
-        tone: VenireTone.success,
-        context: context != null && context.mounted ? context : null,
-        taskId: canonicalKey,
-        outputPath: resolvedOut,
-        systemPhase: PtiloDownloadNotifyPhase.completed,
-      );
+      if (!silent) {
+        _notifyDownloadStatus(
+          '下载完成',
+          '$displayTitle · 已保存至 .freya 下载目录',
+          tone: VenireTone.success,
+          context: context != null && context.mounted ? context : null,
+          taskId: canonicalKey,
+          outputPath: resolvedOut,
+          systemPhase: PtiloDownloadNotifyPhase.completed,
+        );
+      }
     } catch (e) {
       if (_disposed) return;
       lastBackendError = '$e';
@@ -289,17 +442,34 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
           ),
         );
       }
-      _notifyDownloadStatus(
-        '下载失败',
-        '$displayTitle：$e',
-        tone: VenireTone.error,
-        context: context != null && context.mounted ? context : null,
-        taskId: canonicalKey,
-        outputPath: plannedPath,
-        systemPhase: PtiloDownloadNotifyPhase.failed,
-      );
+      if (!silent) {
+        _notifyDownloadStatus(
+          '下载失败',
+          '$displayTitle：$e',
+          tone: VenireTone.error,
+          context: context != null && context.mounted ? context : null,
+          taskId: canonicalKey,
+          outputPath: plannedPath,
+          systemPhase: PtiloDownloadNotifyPhase.failed,
+        );
+      }
     }
   }
+}
+
+String _inferMediaExtension(String mediaUrl, {String fallback = 'jpg'}) {
+  final uri = Uri.tryParse(mediaUrl);
+  final fmt = uri?.queryParameters['format']?.trim().toLowerCase() ?? '';
+  if (fmt.isNotEmpty && RegExp(r'^[a-z0-9]{2,5}$').hasMatch(fmt)) return fmt;
+  final seg = uri?.pathSegments.isNotEmpty == true
+      ? uri!.pathSegments.last
+      : '';
+  final dot = seg.lastIndexOf('.');
+  if (dot > 0 && dot + 1 < seg.length) {
+    final ext = seg.substring(dot + 1).toLowerCase();
+    if (RegExp(r'^[a-z0-9]{2,5}$').hasMatch(ext)) return ext;
+  }
+  return fallback;
 }
 
 ({int chatId, int messageId})? _parseTelegramWorkTarget(String rawId) {
