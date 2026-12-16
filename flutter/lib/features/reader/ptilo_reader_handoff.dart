@@ -187,6 +187,8 @@ OpenMediaRequest? buildPtiloMediaRequest({
   final rawPageUrls = [
     for (final url in basePages)
       if (!videos.contains(url)) url,
+    for (final url in basePages)
+      if (videos.contains(url)) url,
     for (final url in videos)
       if (!basePages.contains(url)) url,
   ];
@@ -232,6 +234,71 @@ OpenMediaRequest? buildPtiloMediaRequest({
     }
   }
 
+  Future<List<Map<Object?, Object?>>>? downloadedExternalAssets;
+  Future<List<Map<Object?, Object?>>> loadDownloadedExternalAssets(
+    PtiloCoreClient client,
+  ) async {
+    try {
+      final result = await client.getSharedWorkMetadata(
+        source: art.sourceId,
+        workId: art.id,
+      );
+      final raw = result?['assets'];
+      if (raw is List) {
+        return raw.whereType<Map<Object?, Object?>>().toList(growable: false);
+      }
+      return const [];
+    } catch (_) {
+      downloadedExternalAssets = null;
+      return const [];
+    }
+  }
+
+  Future<String?> resolveDownloadedExternalPath(
+    PtiloCoreClient client, {
+    required String url,
+    required int pageIndex,
+    required bool isVideo,
+  }) async {
+    final assets = await (downloadedExternalAssets ??=
+        loadDownloadedExternalAssets(client));
+    String? candidate;
+    for (final asset in assets) {
+      final path = asset['path'];
+      if (path is! String || path.trim().isEmpty) continue;
+      if (isVideo && asset['kind'] != 'video') continue;
+      if (asset['sourceUrl'] == url) {
+        candidate = path.trim();
+        break;
+      }
+    }
+    if (candidate == null && !isVideo && pageIndex >= 0) {
+      final slot = 'p$pageIndex';
+      for (final asset in assets) {
+        final path = asset['path'];
+        if (path is String && path.trim().isNotEmpty && asset['slot'] == slot) {
+          candidate = path.trim();
+          break;
+        }
+      }
+    }
+    if (candidate == null && isVideo) {
+      for (final asset in assets) {
+        final path = asset['path'];
+        if (path is String &&
+            path.trim().isNotEmpty &&
+            asset['kind'] == 'video') {
+          candidate = path.trim();
+          break;
+        }
+      }
+    }
+    if (candidate == null) return null;
+    final file = File(candidate);
+    if (await file.exists() && await file.length() > 0) return candidate;
+    return null;
+  }
+
   return OpenMediaRequest(
     sourceId: art.sourceId,
     uri: 'ptilo://illust/${art.id}',
@@ -242,14 +309,26 @@ OpenMediaRequest? buildPtiloMediaRequest({
     imageFileResolver:
         imageFileResolver ??
         (url) async {
-          // 视频页不预下载：已下载过的直接播本地，否则交回 null 让阅读器
-          // 用 URL 在线流式播放；整段下载会让大视频点开后长时间黑屏。
+          // 视频页不强制先下载再播放：已下载过的优先直接播本地，否则交回 null
+          // 让阅读器在线流式播放（边看边存模式下由后台下载队列静默保存）。
           if (videos.contains(url)) {
-            return client?.findDownloadedExternalVideo(
-              source: art.sourceId,
-              workId: art.id,
-              mediaUrl: url,
+            if (client == null) return null;
+            return resolveDownloadedExternalPath(
+              client,
+              url: url,
+              pageIndex: pageUrls.indexOf(url),
+              isVideo: true,
             );
+          }
+          // 外部站点（含 X / Telegram / Booru）优先直读已下载完成的本地文件。
+          if (client != null && !isPixivWork && art.id.trim().isNotEmpty) {
+            final downloaded = await resolveDownloadedExternalPath(
+              client,
+              url: url,
+              pageIndex: pageUrls.indexOf(url),
+              isVideo: false,
+            );
+            if (downloaded != null) return downloaded;
           }
           // 详情页已落盘的原图优先，无论 Kotlin 守护进程是否在线。
           final native =
@@ -276,10 +355,7 @@ OpenMediaRequest? buildPtiloMediaRequest({
               effectiveHeaders,
             );
           }
-          if (!isUgoira &&
-              (sourceCapabilities?.isPixivBacked(art.sourceId) ??
-                  art.sourceId == 'pixiv') &&
-              art.numericId > 0) {
+          if (!isUgoira && isPixivWork && art.numericId > 0) {
             final index = pageUrls.indexOf(url);
             if (index >= 0) {
               final paths = await (downloadedPages ??= loadDownloadedPages(
