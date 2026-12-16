@@ -205,8 +205,8 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
         text: next,
         selection: TextSelection.collapsed(offset: next.length),
       );
-      c.clearAutocomplete();
       c.setSearchDraft(next);
+      c.clearAutocomplete();
       setState(() {});
     }
 

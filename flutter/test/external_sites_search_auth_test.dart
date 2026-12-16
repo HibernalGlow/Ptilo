@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_syntax_guide.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/features/search/ptilo_visual_search_builder.dart';
 import 'package:ptilo_flutter/features/search/ptilo_visual_search_builder_sheet.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_site_login_dialog.dart';
@@ -240,5 +245,83 @@ void main() {
 
       expect(submitted, 'novelai rating:g order:score');
     });
+  });
+
+  group('Search autocomplete dropdown tap & append regression', () {
+    testWidgets(
+      'tapping suggestion row and + append button fires callbacks without unfocus dismissal',
+      (tester) async {
+        final controller = PtiloWorkspaceController();
+        final query = TextEditingController(text: 'stirrup');
+        addTearDown(controller.dispose);
+        addTearDown(query.dispose);
+
+        controller.autocompleteTagSuggestions = const [
+          PtiloAutocompleteTag(name: 'stirrup_legwear'),
+          PtiloAutocompleteTag(name: 'stirrup_footwear'),
+        ];
+
+        String? selected;
+        String? appended;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: VenireTheme.build(brightness: Brightness.light),
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(24),
+                child: PtiloSearchBar(
+                  controller: controller,
+                  queryTextController: query,
+                  searchType: PtiloSearchType.smart,
+                  searchMode: 0,
+                  isCompact: false,
+                  isLoading: false,
+                  chips: const [],
+                  smartSuggestions: const [],
+                  onSearchTypeChange: (_) {},
+                  onDraftChanged: (_) {},
+                  onClear: () {},
+                  onSubmit: () {},
+                  onRemoveChip: (_) {},
+                  onSelectAutocomplete: (tag) {
+                    selected = tag;
+                    query.text = tag;
+                  },
+                  onAppendAutocomplete: (tag) {
+                    appended = tag;
+                    query.text = '$tag ';
+                  },
+                  onSelectSmartSuggestion: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('ptilo_search_input')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('ptilo_search_autocomplete_dropdown')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey('ptilo_autocomplete_append_stirrup_legwear')),
+        );
+        await tester.pumpAndSettle();
+        expect(appended, 'stirrup_legwear');
+        expect(query.text, 'stirrup_legwear ');
+
+        await tester.tap(
+          find.byKey(const ValueKey('ptilo_autocomplete_item_stirrup_footwear')),
+        );
+        await tester.pumpAndSettle();
+        expect(selected, 'stirrup_footwear');
+        expect(query.text, 'stirrup_footwear');
+      },
+    );
   });
 }

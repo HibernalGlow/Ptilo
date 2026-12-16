@@ -203,6 +203,7 @@ mixin _SearchInteraction on State<PtiloSearchView> {
       text: effective,
       selection: TextSelection.collapsed(offset: effective.length),
     );
+    widget.controller.setSearchDraft(effective);
     _submitSearch(effective);
   }
 
@@ -223,6 +224,7 @@ mixin _SearchInteraction on State<PtiloSearchView> {
       text: nextQuery,
       selection: TextSelection.collapsed(offset: nextQuery.length),
     );
+    widget.controller.setSearchDraft(nextQuery);
     widget.controller.clearAutocomplete();
     _submitSearch(nextQuery);
   }

@@ -291,38 +291,43 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
         targetAnchor: Alignment.bottomLeft,
         followerAnchor: Alignment.topLeft,
         offset: const Offset(0, 6),
-        child: TapRegion(
-          groupId: _tapRegionGroupId,
-          onTapOutside: (_) => _dismissDropdown(),
-          child: Material(
-            key: const ValueKey('ptilo_search_autocomplete_dropdown'),
-            elevation: 6,
-            shadowColor: scheme.shadow.withValues(alpha: 0.22),
-            color: scheme.surfaceContainerHigh,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(
-                color: scheme.outlineVariant.withValues(alpha: 0.4),
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: widget.isCompact ? 240 : 280,
-              ),
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                children: [
-                  if (showDirectRow) ...[
-                    InkWell(
-                      key: const ValueKey('ptilo_search_direct_query_row'),
-                      onTap: () {
-                        _hideOverlayNow();
-                        _focusNode.unfocus();
-                        widget.controller.clearAutocomplete();
-                        widget.onSubmit();
-                      },
+        child: TextFieldTapRegion(
+          child: TapRegion(
+            groupId: _tapRegionGroupId,
+            onTapOutside: (_) => _dismissDropdown(),
+            child: Focus(
+              canRequestFocus: false,
+              descendantsAreFocusable: false,
+              child: Material(
+                key: const ValueKey('ptilo_search_autocomplete_dropdown'),
+                elevation: 6,
+                shadowColor: scheme.shadow.withValues(alpha: 0.22),
+                color: scheme.surfaceContainerHigh,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: BorderSide(
+                    color: scheme.outlineVariant.withValues(alpha: 0.4),
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: widget.isCompact ? 240 : 280,
+                  ),
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    children: [
+                      if (showDirectRow) ...[
+                        InkWell(
+                          key: const ValueKey('ptilo_search_direct_query_row'),
+                          canRequestFocus: false,
+                          onTap: () {
+                            _hideOverlayNow();
+                            _focusNode.unfocus();
+                            widget.controller.clearAutocomplete();
+                            widget.onSubmit();
+                          },
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -381,6 +386,7 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                             translated != tag.name;
                         return InkWell(
                           key: ValueKey('ptilo_autocomplete_item_${tag.name}'),
+                          canRequestFocus: false,
                           onTap: () {
                             _hideOverlayNow();
                             _focusNode.unfocus();
@@ -444,8 +450,10 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                         );
                       },
                     ),
-                  ],
-                ],
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -491,9 +499,10 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
           child: Row(
             children: [
               Expanded(
-                child: TapRegion(
-                  groupId: _tapRegionGroupId,
-                  child: CompositedTransformTarget(
+                child: TextFieldTapRegion(
+                  child: TapRegion(
+                    groupId: _tapRegionGroupId,
+                    child: CompositedTransformTarget(
                     link: _layerLink,
                     child: VenireEnergyHaloDecorator(
                       active: _hasFocus,
@@ -604,6 +613,7 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                               ],
                             ),
                           ),
+                        ),
                         ),
                       ),
                     ),
