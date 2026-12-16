@@ -120,7 +120,11 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
       systemPhase: PtiloDownloadNotifyPhase.progress,
     );
 
-    if (stateStore.revision > 0) {
+    // Rust owns the external-media queue in this database. Mirroring the same
+    // task through the shared host queue races booru_download.enqueue and can
+    // seed it with plannedPath, which is a directory rather than a file path.
+    if (stateStore.revision > 0 &&
+        sourceCapabilities.isPixivBacked(art.sourceId)) {
       unawaited(
         _safeCall(
           () => stateStore.enqueueDownload(

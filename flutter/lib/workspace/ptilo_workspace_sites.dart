@@ -27,7 +27,15 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
     // When leaving a restored standalone site, the switch handler owns tab
     // restoration. Applying the startup default would overwrite its snapshot.
     final openingHome = settings != null && !_inStandaloneSite;
-    if (openingHome) _applyStartupHomeTab();
+    if (openingHome) {
+      final active = _workspaceRegistry.activeWorkspace;
+      if (active != null) {
+        final session = await _workspaceRegistry.getSession(active.id);
+        if (!mounted) return;
+        _syncSearchSourceForWorkspace(active, session: session);
+      }
+      _applyStartupHomeTab();
+    }
     // The ad-hoc macOS debug build can prompt for the login keychain
     // after a rebuild. Restore on account access or refresh instead.
     final deferPawchive =
@@ -134,33 +142,75 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
                 : null,
             sidebar: mobile
                 ? null
-                : (messages, select) => VenireSidebar(
-                    destinations: messages == null
-                        ? const []
-                        : [
-                            VenireSidebarDestination(
-                              id: 'chats',
-                              label: labels.chats,
-                              icon: const Icon(Icons.chat_bubble_outline),
-                              selectedIcon: const Icon(Icons.chat_bubble),
-                            ),
-                            VenireSidebarDestination(
-                              id: 'messages',
-                              label: labels.messages,
-                              icon: const Icon(Icons.search),
-                            ),
-                          ],
-                    expanded: expanded,
-                    selectedIndex: messages == true ? 1 : 0,
-                    onToggle: () => _toggleSidebarExpanded(expanded),
-                    onSelected: (index) => select(index == 1),
-                    workspaceConfig: buildPtiloSidebarWorkspaceConfig(
-                      context: context,
-                      registry: _workspaceRegistry,
-                      workspaceController: _controller,
-                      onSwitchWorkspace: _switchActiveWorkspace,
-                    ),
-                  ),
+                : (section, select) {
+                    final chrome = VenireWindowChromeScope.maybeOf(context);
+                    final fuseIntoSidebar =
+                        (chrome?.topInset ?? 0) > 0 &&
+                        (chrome?.contentUnderTitleBar ?? false);
+                    final windowControls = fuseIntoSidebar
+                        ? (chrome?.trafficLightsArea ?? Size.zero)
+                        : Size.zero;
+                    return VenireSidebar(
+                      destinations: section == null
+                          ? const []
+                          : [
+                              VenireSidebarDestination(
+                                id: 'chats',
+                                label: labels.chats,
+                                icon: const Icon(Icons.chat_bubble_outline),
+                                selectedIcon: const Icon(Icons.chat_bubble),
+                              ),
+                              VenireSidebarDestination(
+                                id: 'messages',
+                                label: labels.messages,
+                                icon: const Icon(Icons.search),
+                              ),
+                              VenireSidebarDestination(
+                                id: 'account',
+                                label: t.ptilo.tab_me,
+                                icon: const Icon(Icons.person_outline_rounded),
+                                selectedIcon: const Icon(Icons.person_rounded),
+                              ),
+                            ],
+                      actions: [
+                        VenireSidebarAction(
+                          id: 'settings',
+                          label: t.ptilo.tab_settings,
+                          tooltip: t.ptilo.tab_settings,
+                          icon: const Icon(Icons.settings_outlined),
+                          onTap: () => _openSpecialPanelOrTab(
+                            PtiloTab.settings,
+                            SpecialPanelKind.settings,
+                            'navigation.settingsInBubble',
+                          ),
+                        ),
+                      ],
+                      windowControls: windowControls,
+                      topSpacerBuilder: windowControls.height > 0
+                          ? (_, height) =>
+                                VenireTrafficLightsSpacer(height: height)
+                          : null,
+                      togglePlacement: VenireSidebarTogglePlacement.bottom,
+                      expanded: expanded,
+                      selectedIndex: switch (section) {
+                        PtiloTelegramSection.messages => 1,
+                        PtiloTelegramSection.account => 2,
+                        _ => 0,
+                      },
+                      onToggle: () => _toggleSidebarExpanded(expanded),
+                      onSelected: (index) => select(switch (index) {
+                        1 => PtiloTelegramSection.messages,
+                        2 => PtiloTelegramSection.account,
+                        _ => PtiloTelegramSection.chats,
+                      }),
+                      workspaceConfig: buildPtiloSidebarWorkspaceConfig(
+                        context: context,
+                        registry: _workspaceRegistry,
+                        workspaceController: _controller,
+                        onSwitchWorkspace: _switchActiveWorkspace,
+                      ),
+                    );
+                  },
           );
         },
       ),

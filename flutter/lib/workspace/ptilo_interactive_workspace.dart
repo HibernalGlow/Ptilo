@@ -25,6 +25,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_source_contracts/venire_source_contracts.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
@@ -701,6 +702,9 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     String settingKey, {
     bool defaultInBubble = false,
   }) {
+    if (tab == PtiloTab.search) {
+      _ensureSingleSiteSearchSourceSynced();
+    }
     if (_settingsStore.boolValue(settingKey, defaultInBubble)) {
       _controller.openSpecialPanelBubble(
         kind,

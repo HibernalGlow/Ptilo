@@ -167,4 +167,32 @@ mod tests {
             Ok(())
         }).unwrap();
     }
+
+    #[test]
+    fn external_image_destination_uses_media_file_extension() {
+        let local = crate::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+        let root = tempfile::tempdir().unwrap();
+        local
+            .with_conn(|conn| {
+                let (_, task) = enqueue_one(
+                    conn,
+                    &json!({
+                        "canonicalKey":"danbooru:6426063",
+                        "sourceId":"danbooru",
+                        "nativeId":"6426063",
+                        "mediaUrl":"https://cdn.example/6426063.png",
+                        "rootDir":root.path().to_string_lossy()
+                    }),
+                    123,
+                )?;
+                assert!(
+                    task["destFilePath"]
+                        .as_str()
+                        .unwrap()
+                        .ends_with("/danbooru/6426063.png")
+                );
+                Ok(())
+            })
+            .unwrap();
+    }
 }

@@ -184,6 +184,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        final surfaceContainer = Theme.of(
+          tester.element(find.byType(PtiloNavigationShell)),
+        ).colorScheme.surfaceContainer;
+        var windowScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+        expect(windowScaffold.backgroundColor, surfaceContainer);
+
         var sidebar = tester.widget<VenireSidebar>(find.byType(VenireSidebar));
         expect(sidebar.materialTranslucent, isFalse);
         await store.setValues({
@@ -194,14 +200,65 @@ void main() {
         sidebar = tester.widget<VenireSidebar>(find.byType(VenireSidebar));
         expect(sidebar.materialTranslucent, isTrue);
         expect(sidebar.materialOpacity, 0.31);
+        windowScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+        expect(windowScaffold.backgroundColor, Colors.transparent);
+        final themeSurface = Theme.of(
+          tester.element(find.byType(PtiloNavigationShell)),
+        ).colorScheme.surface;
+        final rightPaneMaterial = find.byWidgetPredicate(
+          (widget) =>
+              widget is Material &&
+              widget.color == themeSurface &&
+              widget.borderRadius == BorderRadius.circular(24),
+        );
+        expect(rightPaneMaterial, findsOneWidget);
 
         await store.setValues({'appearance.sidebarMaterial': false});
         await tester.pumpAndSettle();
         sidebar = tester.widget<VenireSidebar>(find.byType(VenireSidebar));
         expect(sidebar.materialTranslucent, isFalse);
         expect(sidebar.materialOpacity, 0.31);
+        windowScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+        expect(windowScaffold.backgroundColor, surfaceContainer);
       });
     }
+
+    testWidgets('不支持平台即使偏好开启仍保留不透明窗口背景', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final store = PtiloSettingsStore(
+        client: PtiloCoreClient(transport: _RecordingTransport({})),
+      );
+      addTearDown(store.dispose);
+      await store.hydrate();
+      await store.setValue('appearance.sidebarMaterial', true);
+      final bubbles = WorkspaceBubbleController();
+      addTearDown(bubbles.dispose);
+
+      await tester.pumpWidget(
+        _wrapShellApp(
+          child: PtiloNavigationShell(
+            activeTab: PtiloTab.discover,
+            sidebarExpanded: true,
+            bubbleController: bubbles,
+            settingsStore: store,
+            onTabSelect: (_) {},
+            onToggleSidebarExpand: () {},
+            onCustomizeNavigation: () {},
+            onSelectBubble: (_) {},
+            onDismissBubble: (_) {},
+            body: const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final shellContext = tester.element(find.byType(PtiloNavigationShell));
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+        Theme.of(shellContext).colorScheme.surfaceContainer,
+      );
+    });
 
     testWidgets('embedded 平板视口走 FlClash 浮层展开并在选页后自动收起', (tester) async {
       final bubbles = WorkspaceBubbleController();

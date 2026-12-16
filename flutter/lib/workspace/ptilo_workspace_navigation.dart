@@ -15,6 +15,50 @@ PtiloTab? resolvePtiloWorkspaceHomeTab(PtiloWorkspaceDef workspace) {
   return null;
 }
 
+/// 解析工作空间应同步的搜索图源 ID：
+/// - 独立社交/消息站点返回 `null`；
+/// - 单站点空间严格锁定至该空间绑定的站点实例（避免冷启动或旧会话中残留的 `'pixiv'` 覆盖目标站点）；
+/// - 多源空间优先恢复会话中仍处于启用列表内的图源（含规范键匹配与 `'all_prisma'`），否则按 `defaultGalleryScope` 回退；
+/// - 统一通过 [PtiloSiteProtocol.resolveInstance] 解析为 `sourceRegistry` 中的规范 ID。
+String? resolvePtiloWorkspaceSearchSourceId({
+  required PtiloWorkspaceDef workspace,
+  required ContentSourceRegistry sourceRegistry,
+  Map<String, Object?> session = const <String, Object?>{},
+}) {
+  if (workspace.isStandaloneSite) return null;
+  final enabledIds = workspace.enabledInstanceIds;
+  final scope = workspace.defaultGalleryScope.toUpperCase();
+  final scopeDefault =
+      (scope != PtiloWorkspaceGalleryScopes.single && enabledIds.length > 1)
+      ? 'all_prisma'
+      : (workspace.resolveDefaultSearchInstanceId() ??
+            (workspace.id == 'ptilo' ? 'pixiv' : workspace.id));
+
+  String? requestedSrc;
+  if (workspace.isSingleSite) {
+    requestedSrc = scopeDefault;
+  } else {
+    final savedSrc = session['activeSearchSourceId']?.toString().trim();
+    if (savedSrc != null && savedSrc.isNotEmpty) {
+      final savedKey = ptiloCanonicalSiteKey(savedSrc);
+      final matchesEnabled =
+          savedSrc == 'all_prisma' ||
+          enabledIds.any(
+            (id) => id == savedSrc || ptiloCanonicalSiteKey(id) == savedKey,
+          );
+      if (matchesEnabled) {
+        requestedSrc = savedSrc;
+      }
+    }
+    requestedSrc ??= scopeDefault;
+  }
+
+  final trimmed = requestedSrc.trim();
+  if (trimmed.isEmpty) return null;
+  if (trimmed == 'pixiv' || trimmed == 'all_prisma') return trimmed;
+  return PtiloSiteProtocol.resolveInstance(sourceRegistry, trimmed);
+}
+
 extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
   /// 溢出菜单等无按钮锚点的入口：锚定在视图顶部居中。
   Rect? _fallbackDensityAnchor() {
@@ -26,6 +70,48 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
       width: 1,
       height: 1,
     );
+  }
+
+  void _syncSearchSourceForWorkspace(
+    PtiloWorkspaceDef active, {
+    Map<String, Object?> session = const <String, Object?>{},
+  }) {
+    final targetSrc = resolvePtiloWorkspaceSearchSourceId(
+      workspace: active,
+      sourceRegistry: _controller.sourceRegistry,
+      session: session,
+    );
+    final savedFeedMode = (session['activeExternalFeedMode'] as num?)?.toInt();
+    if (targetSrc != null &&
+        targetSrc.isNotEmpty &&
+        targetSrc != _controller.activeSearchSourceId) {
+      unawaited(
+        _controller.selectSearchSource(
+          targetSrc,
+          refresh: false,
+          feedMode: savedFeedMode ?? 0,
+        ),
+      );
+    } else if (savedFeedMode != null &&
+        savedFeedMode != _controller.activeExternalFeedMode) {
+      _controller.activeExternalFeedMode = savedFeedMode.clamp(0, 3);
+    }
+  }
+
+  void _ensureSingleSiteSearchSourceSynced() {
+    final active = _workspaceRegistry.activeWorkspace;
+    if (active == null || !active.isSingleSite || active.isStandaloneSite) {
+      return;
+    }
+    final expected = resolvePtiloWorkspaceSearchSourceId(
+      workspace: active,
+      sourceRegistry: _controller.sourceRegistry,
+    );
+    if (expected != null &&
+        ptiloCanonicalSiteKey(_controller.activeSearchSourceId) !=
+            ptiloCanonicalSiteKey(expected)) {
+      unawaited(_controller.selectSearchSource(expected, refresh: false));
+    }
   }
 
   void _onSelectTab(PtiloTab tab, {bool asRoot = false, bool prepare = true}) {
@@ -116,6 +202,8 @@ PtiloGestureCommandLayer(
 
   void _prepareTab(PtiloTab tab, {bool restorePawchive = true}) {
     switch (tab) {
+      case PtiloTab.search:
+        _ensureSingleSiteSearchSourceSynced();
       case PtiloTab.following:
         if (_workspaceRegistry.activeWorkspace?.resolveDefaultSearchInstanceId() == 'pawchive') {
           if (restorePawchive) {
@@ -211,40 +299,7 @@ PtiloGestureCommandLayer(
     if (savedQuery != null) {
       _controller.setSearchDraft(savedQuery);
     }
-    final savedSrc = session['activeSearchSourceId']?.toString();
-    final enabledIds = active.enabledInstanceIds;
-    // SourceScope：AllEnabled/Multiple 且绑定多于一个实例时默认走跨源，Single 用默认源。
-    final scope = active.defaultGalleryScope.toUpperCase();
-    final scopeDefault =
-        (scope != PtiloWorkspaceGalleryScopes.single && enabledIds.length > 1)
-        ? 'all_prisma'
-        : active.resolveDefaultSearchInstanceId();
-    final requestedSrc =
-        (savedSrc != null &&
-            savedSrc.isNotEmpty &&
-            (enabledIds.isEmpty ||
-                enabledIds.contains(savedSrc) ||
-                (savedSrc == 'all_prisma' && enabledIds.length > 1)))
-        ? savedSrc
-        : scopeDefault;
-    final targetSrc = requestedSrc != null && active.hasPluginHome
-        ? PtiloSiteProtocol.resolveInstance(_controller.sourceRegistry, requestedSrc)
-        : requestedSrc;
-    final savedFeedMode = (session['activeExternalFeedMode'] as num?)?.toInt();
-    if (targetSrc != null &&
-        targetSrc.isNotEmpty &&
-        targetSrc != _controller.activeSearchSourceId) {
-      unawaited(
-        _controller.selectSearchSource(
-          targetSrc,
-          refresh: false,
-          feedMode: savedFeedMode ?? 0,
-        ),
-      );
-    } else if (savedFeedMode != null &&
-        savedFeedMode != _controller.activeExternalFeedMode) {
-      _controller.activeExternalFeedMode = savedFeedMode.clamp(0, 3);
-    }
+    _syncSearchSourceForWorkspace(active, session: session);
 
     // 2. 无损恢复目标空间上次激活 Tab，若被空间门控则回落至空间 homeTabName
     PtiloTab? resolveTab(String? raw) {

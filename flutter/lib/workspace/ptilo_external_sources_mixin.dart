@@ -145,11 +145,12 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     activeExternalError = null;
     activeExternalBlacklistHiddenCount = 0;
     activeFanoutStats = const [];
+    activeTranslatedQuery = null;
+    activeExternalWorks = const [];
+    notifyListeners();
     await onSearchSourceSelected(sourceId);
     if (revision != _externalSearchRevision) return;
     if (sourceId == 'pixiv' || !refresh) {
-      activeTranslatedQuery = null;
-      activeExternalWorks = const [];
       notifyListeners();
       return;
     }
