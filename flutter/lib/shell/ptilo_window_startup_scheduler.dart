@@ -20,9 +20,18 @@ final class PtiloWindowStartupScheduler {
 
   int get runningCount => _runningCount;
   int get pendingCount => _pending.length;
+  String? get foregroundSiteKey => _foregroundSiteKey;
+
+  bool isForegroundSite(String canonicalSiteKey) =>
+      _foregroundSiteKey == canonicalSiteKey.trim().toLowerCase();
 
   void prioritizeSite(String canonicalSiteKey) {
     _foregroundSiteKey = canonicalSiteKey.trim().toLowerCase();
+    _pump();
+  }
+
+  void prioritizeHomeWindow() {
+    _foregroundSiteKey = null;
     _pump();
   }
 

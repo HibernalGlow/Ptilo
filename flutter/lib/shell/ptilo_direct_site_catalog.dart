@@ -13,6 +13,9 @@ import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_engine_resolver.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+export 'package:ptilo_flutter/workspace/ptilo_external_engine_resolver.dart'
+    show ptiloCanonicalSiteKey;
+
 /// 虚拟「直达站点」切换目标前缀：用户点击任意尚未建立工作空间的站点时，
 /// 由切换器在后台自动物化为单站空间并立即切换，无需手工新建工作空间。
 const String kPtiloDirectSitePrefix = 'site:';
@@ -107,16 +110,6 @@ final class PtiloDirectSiteEntry {
       ),
     );
   }
-}
-
-/// 归一化站点键（去除 `booru.` / `prisma.` 前缀并统一别名）。
-String ptiloCanonicalSiteKey(String? raw) {
-  var s = (raw ?? '').trim().toLowerCase();
-  if (s.isEmpty || s == 'ptilo' || s == 'pixiv') return 'pixiv';
-  if (s.startsWith('booru.')) s = s.substring('booru.'.length);
-  if (s.startsWith('prisma.')) s = s.substring('prisma.'.length);
-  if (s == 'pawarchive') return 'pawchive';
-  return s;
 }
 
 /// Canonical host identity for one Ptilo site window.

@@ -96,6 +96,7 @@ void main() {
         task: (_) async => duplicateRuns += 100,
       );
       expect(identical(mergedOne, mergedTwo), isTrue);
+      scheduler.cancelOwner(duplicateOwner);
 
       gate.complete();
       await Future.wait([blocker, low, high, mergedOne]);
