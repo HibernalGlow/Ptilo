@@ -258,7 +258,7 @@ var methods = {
   getDetail,
   getComments,
   async autocomplete(args) {
-    const term = args.query?.trim();
+    const term = args.query?.trim().replace(/\s+/g, "_");
     if (!term) throw Error("Missing Gelbooru term");
     const data = await read(args, "/index.php?page=autocomplete2&type=tag_query&term=" + encode(term), true);
     if (!Array.isArray(data)) throw Error("Unexpected Gelbooru suggestions");
