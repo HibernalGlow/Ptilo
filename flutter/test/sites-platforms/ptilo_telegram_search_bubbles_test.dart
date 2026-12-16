@@ -36,6 +36,7 @@ void main() {
     int? channelId,
     String? channelTitle,
     String? channelQuery,
+    bool autoOpenSearchResultsInBubble = false,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(960, 800);
@@ -52,6 +53,7 @@ void main() {
           initialChannelSearchId: channelId,
           initialChannelSearchTitle: channelTitle,
           initialChannelSearchQuery: channelQuery,
+          autoOpenSearchResultsInBubble: autoOpenSearchResultsInBubble,
         ),
       ),
     );
@@ -149,6 +151,90 @@ void main() {
     expect(bubble.metadata.containsKey('chatId'), isFalse);
   });
 
+  testWidgets('global search results automatically open a query bubble', (
+    tester,
+  ) async {
+    rpc.handlers['messages.search'] = (params) => {
+      'items': [message(81, 'release note result')],
+    };
+    final controller = PtiloWorkspaceController(client: rpc.client);
+    addTearDown(controller.dispose);
+    await open(tester, controller, autoOpenSearchResultsInBubble: true);
+
+    await tap(tester, find.byKey(const ValueKey('telegram-open-search')));
+    final search = find.byKey(const ValueKey('telegram-search-input'));
+    await tester.enterText(search, 'release note');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text(strings.messages));
+
+    final bubble = controller.bubbles.workspaces.singleWhere(
+      (item) => item.customKind == 'telegram_search',
+    );
+    expect(bubble.metadata['scope'], 'global');
+    expect(bubble.metadata['query'], 'release note');
+    expect(bubble.preferredWindowMode, WorkspaceWindowMode.fullscreen);
+    expect(controller.bubbles.windowMode, WorkspaceWindowMode.fullscreen);
+    expect(
+      rpc.calls.where((call) => call.$1 == 'messages.search').last.$2['query'],
+      'release note',
+    );
+  });
+
+  testWidgets('channel search results automatically open a scoped bubble', (
+    tester,
+  ) async {
+    rpc.handlers['messages.search'] = (params) => {
+      'items': [message(82, 'weekly channel result', chat: -10042)],
+    };
+    final controller = PtiloWorkspaceController(client: rpc.client);
+    addTearDown(controller.dispose);
+    await open(tester, controller, autoOpenSearchResultsInBubble: true);
+
+    await tap(tester, find.text('Release channel'));
+    await tap(tester, find.byTooltip(strings.findHere));
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'weekly build');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    final bubble = controller.bubbles.workspaces.singleWhere(
+      (item) => item.customKind == 'telegram_search',
+    );
+    expect(bubble.metadata['scope'], 'channel');
+    expect(bubble.metadata['chatId'], '-10042');
+    expect(bubble.metadata['query'], 'weekly build');
+    expect(bubble.preferredWindowMode, WorkspaceWindowMode.fullscreen);
+    expect(controller.bubbles.windowMode, WorkspaceWindowMode.fullscreen);
+    await openBubbleHost(tester, controller);
+    expect(find.text('weekly channel result'), findsOneWidget);
+  });
+
+  testWidgets('empty global search does not open a query bubble', (
+    tester,
+  ) async {
+    rpc.handlers['messages.search'] = (_) => {
+      'items': <Map<String, Object?>>[],
+    };
+    final controller = PtiloWorkspaceController(client: rpc.client);
+    addTearDown(controller.dispose);
+    await open(tester, controller, autoOpenSearchResultsInBubble: true);
+
+    await tap(tester, find.byKey(const ValueKey('telegram-open-search')));
+    final search = find.byKey(const ValueKey('telegram-search-input'));
+    await tester.enterText(search, 'no matches');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text(strings.messages));
+
+    expect(
+      controller.bubbles.workspaces.where(
+        (item) => item.customKind == 'telegram_search',
+      ),
+      isEmpty,
+    );
+  });
+
   testWidgets('channel search saves the signed channel identity', (
     tester,
   ) async {
@@ -215,6 +301,12 @@ void main() {
       (entry) => entry.$1 == 'messages.search',
     );
     expect(call.$2, {'query': 'release'});
+    expect(
+      controller.bubbles.workspaces.where(
+        (item) => item.customKind == 'telegram_search',
+      ),
+      hasLength(1),
+    );
   });
 
   testWidgets('channel search bubble restores its channel and query', (

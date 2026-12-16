@@ -21,6 +21,8 @@ TelegramUiStrings _ptiloTelegramStrings(BuildContext context) {
     findChats: s.findChats,
     findMessages: s.findMessages,
     findInChat: s.findHere,
+    readerHandoffSearch: fallback.readerHandoffSearch,
+    readerHandoffArtist: fallback.readerHandoffArtist,
     saveSearchAsBubble: fallback.saveSearchAsBubble,
     chooseChat: s.choose,
     noChats: s.noChats,
@@ -179,6 +181,21 @@ TelegramMessageItem _toTelegramMessage(_Data item) {
               ),
         ]
       : const <TelegramMessageReaction>[];
+  final entitiesRaw = item['entities'];
+  final entities = entitiesRaw is List
+      ? [
+          for (final e in entitiesRaw)
+            if (e is _Data)
+              if (TelegramTextEntityKind.fromWire(e['kind']) case final kind?)
+                TelegramTextEntity(
+                  kind: kind,
+                  offset: e['offset'] as int? ?? 0,
+                  length: e['length'] as int? ?? 0,
+                  url: e['url'] as String?,
+                  userId: e['userId'] as int?,
+                ),
+        ]
+      : const <TelegramTextEntity>[];
   final workRaw = item['work'];
   final summaryRaw = workRaw is _Data ? workRaw['summary'] : null;
   final tagsRaw = summaryRaw is _Data ? summaryRaw['tags'] : null;
@@ -194,6 +211,7 @@ TelegramMessageItem _toTelegramMessage(_Data item) {
     senderRole: item['senderRole'] as String?,
     outgoing: item['outgoing'] == true,
     text: item['text'] as String? ?? '',
+    entities: entities,
     replyToId: item['replyToId'] as int?,
     replyToSenderName: item['replyToSenderName'] as String?,
     replyToPreview: item['replyToPreview'] as String?,
@@ -239,6 +257,8 @@ class _Chats extends StatefulWidget {
     this.initialChannelSearchId,
     this.initialChannelSearchTitle,
     this.initialChannelSearchQuery,
+    this.autoOpenSearchResultsInBubble = false,
+    this.initialChannelSearchKind,
   });
   final PtiloCoreClient client;
   final PtiloWorkspaceController? workspaceController;
@@ -264,6 +284,8 @@ class _Chats extends StatefulWidget {
   final int? initialChannelSearchId;
   final String? initialChannelSearchTitle;
   final String? initialChannelSearchQuery;
+  final bool autoOpenSearchResultsInBubble;
+  final String? initialChannelSearchKind;
 
   @override
   State<_Chats> createState() => _ChatsState();
@@ -283,8 +305,16 @@ class _ChatsState extends State<_Chats> {
   TelegramChatFilter _filter = TelegramChatFilter.all;
   TelegramConversationViewMode _defaultViewMode =
       TelegramConversationViewMode.chat;
+  TelegramLinkAppearance _linkAppearance = const TelegramLinkAppearance();
   TelegramChatItem? _chat;
+  int? _jumpMessageId;
   PtiloTelegramSection _section = PtiloTelegramSection.chats;
+  bool _chatsLoaded = false;
+  String _loadedChatsQuery = '';
+  bool _messagesLoaded = false;
+  String _loadedMessagesQuery = '';
+  bool _accountMounted = false;
+  bool _settingsMounted = false;
   double? _listPaneWidth;
   bool _hoveringDivider = false;
   bool _draggingDivider = false;
@@ -365,6 +395,25 @@ class _ChatsState extends State<_Chats> {
       (f) => f.name == filterRaw,
       orElse: () => TelegramChatFilter.all,
     );
+    final linkStyleRaw = store.stringValue('telegram.linkStyle', 'underline');
+    final linkStyle = TelegramLinkDisplayStyle.values.firstWhere(
+      (s) => s.name == linkStyleRaw,
+      orElse: () => TelegramLinkDisplayStyle.underline,
+    );
+    final previewStyleRaw = store.stringValue(
+      'telegram.linkPreviewStyle',
+      'card',
+    );
+    final previewStyle = TelegramLinkPreviewStyle.values.firstWhere(
+      (p) => p.name == previewStyleRaw,
+      orElse: () => TelegramLinkPreviewStyle.card,
+    );
+    final confirmExt = store.boolValue('telegram.confirmExternalLink', false);
+    _linkAppearance = TelegramLinkAppearance(
+      linkStyle: linkStyle,
+      previewStyle: previewStyle,
+      confirmExternalLinks: confirmExt,
+    );
   }
 
   void _persistListPaneWidth() {
@@ -389,6 +438,22 @@ class _ChatsState extends State<_Chats> {
     }
   }
 
+  void _setLinkAppearance(TelegramLinkAppearance appearance) {
+    setState(() => _linkAppearance = appearance);
+    final store = widget.settingsStore;
+    if (store == null) return;
+    unawaited(store.setValue('telegram.linkStyle', appearance.linkStyle.name));
+    unawaited(
+      store.setValue('telegram.linkPreviewStyle', appearance.previewStyle.name),
+    );
+    unawaited(
+      store.setValue(
+        'telegram.confirmExternalLink',
+        appearance.confirmExternalLinks,
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -407,7 +472,9 @@ class _ChatsState extends State<_Chats> {
         title: channelTitle?.isNotEmpty == true
             ? channelTitle!
             : context.t.ptilo.chatId(id: channelId),
-        kind: TelegramChatKind.channel,
+        kind: widget.initialChannelSearchKind?.trim().isNotEmpty == true
+            ? TelegramChatKind.fromWire(widget.initialChannelSearchKind)
+            : TelegramChatKind.channel,
       );
     }
     _load();
@@ -506,6 +573,7 @@ class _ChatsState extends State<_Chats> {
       query,
       channelId: chat?.id,
       channelTitle: chat?.title,
+      chatKind: chat?.kind.name,
     );
   }
 
@@ -575,37 +643,85 @@ class _ChatsState extends State<_Chats> {
 
   Future<void> _load() async {
     final request = ++_request;
+    final targetMessages = _messages;
     final query = _search.text.trim();
+    final shouldClear = targetMessages
+        ? (!_messagesLoaded || _loadedMessagesQuery != query)
+        : (!_chatsLoaded || _loadedChatsQuery != query);
     setState(() {
-      _busy = !_messages || query.isNotEmpty;
+      _busy = !targetMessages || query.isNotEmpty;
       _query = query;
-      if (_messages) {
-        _messageResults = const [];
-      } else {
-        _chats = const [];
+      if (shouldClear) {
+        if (targetMessages) {
+          _messageResults = const [];
+        } else {
+          _chats = const [];
+        }
       }
       _error = null;
     });
     if (!_busy) return;
+    final client = widget.client;
+    var hydratedFromCache = false;
+    if (!targetMessages && query.isEmpty && _chats.isEmpty) {
+      try {
+        final cached = await client.socialCacheTelegramChats();
+        if (!mounted || request != _request) return;
+        final cachedItems = (cached['items'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => Map<String, Object?>.from(e))
+            .toList(growable: false);
+        if (cachedItems.isNotEmpty) {
+          final parsed = <TelegramChatItem>[];
+          for (final item in cachedItems) {
+            final chat = _toTelegramChat(item);
+            if (chat.kind == TelegramChatKind.saved) _savedIds.add(chat.id);
+            _titles[chat.id] = chat.title;
+            _kinds[chat.id] = chat.kind;
+            parsed.add(chat);
+          }
+          hydratedFromCache = true;
+          setState(() => _chats = parsed);
+        }
+      } catch (_) {
+        // Local cache is best-effort; proceed directly to live fetch.
+      }
+    }
     try {
-      final client = widget.client;
-      final result = _messages
+      final result = targetMessages
           ? await client.telegramSearchMessages(query)
           : query.isEmpty
           ? await client.telegramChats()
           : await client.telegramSearchChats(query);
       if (!mounted || request != _request) return;
       final items = (result['items'] as List).cast<_Data>();
-      if (_messages) {
+      if (targetMessages) {
         _messageResults = items.map(_toTelegramMessage).toList();
+        _messagesLoaded = true;
+        _loadedMessagesQuery = query;
+        if (query.isNotEmpty &&
+            _messageResults.isNotEmpty &&
+            widget.autoOpenSearchResultsInBubble) {
+          _saveSearchAsBubble(query, null);
+        }
       } else {
         final parsed = <TelegramChatItem>[];
         for (final item in items) {
           var chat = _toTelegramChat(item);
           if (chat.kind != TelegramChatKind.saved && item['hasPhoto'] == true) {
             try {
-              final avatarBytes = await client.telegramChatPhoto(chat.id);
-              if (avatarBytes != null) {
+              final media = await client.telegramChatPhotoMedia(chat.id);
+              Uint8List? avatarBytes = media.bytes;
+              if (avatarBytes == null &&
+                  !kIsWeb &&
+                  media.path != null &&
+                  media.path!.isNotEmpty) {
+                final file = File(media.path!);
+                if (await file.exists()) {
+                  avatarBytes = await file.readAsBytes();
+                }
+              }
+              if (avatarBytes != null && avatarBytes.isNotEmpty) {
                 chat = _toTelegramChat(item, avatarBytes: avatarBytes);
               }
             } catch (_) {
@@ -619,31 +735,49 @@ class _ChatsState extends State<_Chats> {
           parsed.add(chat);
         }
         _chats = parsed;
+        _chatsLoaded = true;
+        _loadedChatsQuery = query;
       }
     } catch (e) {
       if (!mounted || request != _request) return;
-      _error = _code(e);
-      if (_error == 'AUTHENTICATION_REQUIRED') {
+      final code = _code(e);
+      if (code == 'AUTHENTICATION_REQUIRED') {
+        _error = code;
         _closeAllWorks();
         widget.expired();
+      } else if (!hydratedFromCache) {
+        _error = code;
       }
     } finally {
       if (mounted && request == _request) setState(() => _busy = false);
     }
   }
 
-  void _selectSection(PtiloTelegramSection section) {
-    if (_sending || _section == section) return;
+  void _selectSection(
+    PtiloTelegramSection section, {
+    bool forceReload = false,
+  }) {
+    if (_sending || (_section == section && !forceReload)) return;
     setState(() {
       _section = section;
-      if (section != PtiloTelegramSection.chats) {
-        _chat = null;
-        _works.clear();
-        _activeWorkId = null;
+      if (section == PtiloTelegramSection.account) {
+        _accountMounted = true;
+      } else if (section == PtiloTelegramSection.settings) {
+        _settingsMounted = true;
       }
     });
-    if (section != PtiloTelegramSection.account &&
-        section != PtiloTelegramSection.settings) {
+    if (section == PtiloTelegramSection.account ||
+        section == PtiloTelegramSection.settings) {
+      return;
+    }
+    final query = _search.text.trim();
+    final needsLoad =
+        forceReload ||
+        (section == PtiloTelegramSection.messages
+            ? (query.isNotEmpty &&
+                  (!_messagesLoaded || _loadedMessagesQuery != query))
+            : (!_chatsLoaded || _loadedChatsQuery != query));
+    if (needsLoad) {
       _load();
     }
   }
@@ -652,7 +786,7 @@ class _ChatsState extends State<_Chats> {
     messages ? PtiloTelegramSection.messages : PtiloTelegramSection.chats,
   );
 
-  void _selectChatItem(TelegramChatItem next) {
+  void _selectChatItem(TelegramChatItem next, {int? jumpMessageId}) {
     FocusScope.of(context).unfocus();
     final s = context.t.ptilo;
     final displayTitle =
@@ -664,6 +798,7 @@ class _ChatsState extends State<_Chats> {
         _works.clear();
         _activeWorkId = null;
       }
+      _jumpMessageId = jumpMessageId;
       final resolvedTitle = displayTitle.isEmpty
           ? s.chatId(id: next.id)
           : displayTitle;
@@ -721,6 +856,19 @@ class _ChatsState extends State<_Chats> {
         }
         if (matched == null) {
           try {
+            final resolved = await widget.client.telegramResolveUsername(
+              username,
+            );
+            if (!mounted) return;
+            if (resolved['id'] is int) {
+              matched = _toTelegramChat(resolved);
+            }
+          } catch (_) {
+            // Fall back to dialog search below.
+          }
+        }
+        if (matched == null) {
+          try {
             final res = await widget.client.telegramSearchChats(username);
             if (!mounted) return;
             final items = (res['items'] as List).cast<_Data>();
@@ -736,8 +884,32 @@ class _ChatsState extends State<_Chats> {
           }
         }
       }
+      if (matched == null && target.telegramChatId != null && mounted) {
+        final chatId = target.telegramChatId!;
+        matched = TelegramChatItem(
+          id: chatId,
+          title: context.t.ptilo.chatId(id: chatId),
+          kind: TelegramChatKind.channel,
+        );
+      }
       if (matched != null && mounted) {
-        _selectChatItem(matched);
+        final messageId = target.telegramMessageId;
+        final controller = widget.workspaceController;
+        if (messageId != null && controller != null) {
+          controller.openTelegramMessageBubble(
+            chatId: matched.id,
+            messageId: messageId,
+            title: matched.title,
+            username: matched.username,
+            subtitle: matched.subtitle,
+            kind: matched.kind.name,
+          );
+          return;
+        }
+        if (_section != PtiloTelegramSection.chats) {
+          setState(() => _section = PtiloTelegramSection.chats);
+        }
+        _selectChatItem(matched, jumpMessageId: messageId);
         return;
       }
     }
@@ -812,6 +984,7 @@ class _ChatsState extends State<_Chats> {
           active.onSearchTag(tag);
         },
         onClose: _closeActiveWork,
+        onOpenReader: () => unawaited(_openWorkInReader(active)),
         presentationStyle: _presentationStyle,
         sidebarSide: _sidebarSide,
         sidebarPinned: _sidebarPinned,
@@ -831,53 +1004,473 @@ class _ChatsState extends State<_Chats> {
     final openSettings = widget.settingsBuilder != null
         ? () => _selectSection(PtiloTelegramSection.settings)
         : widget.onOpenSettings;
-    if (_section == PtiloTelegramSection.settings &&
-        widget.settingsBuilder != null) {
-      return _siteFrame(
-        context: context,
-        sidebar: widget.sidebar,
-        shellBuilder: widget.shellBuilder,
-        bubbleStage: widget.bubbleStage,
-        bubbleFocused: widget.bubbleFocused,
-        settingsStore: widget.settingsStore,
-        section: _section,
-        select: _selectSection,
-        child: widget.settingsBuilder!(context),
-      );
-    }
-    if (_section == PtiloTelegramSection.account) {
-      return _siteFrame(
-        context: context,
-        sidebar: widget.sidebar,
-        shellBuilder: widget.shellBuilder,
-        bubbleStage: widget.bubbleStage,
-        bubbleFocused: widget.bubbleFocused,
-        settingsStore: widget.settingsStore,
-        section: _section,
-        select: _selectSection,
-        child: _TelegramAccountPane(
+    final tabIndex = switch (_section) {
+      PtiloTelegramSection.account => 1,
+      PtiloTelegramSection.settings when widget.settingsBuilder != null => 2,
+      _ => 0,
+    };
+    final accountPane = _accountMounted
+        ? _TelegramAccountPane(
+            chats: _chats,
+            defaultViewMode: _defaultViewMode,
+            defaultFilter: _filter,
+            listPaneWidth: _listPaneWidth,
+            onChangeDefaultViewMode: _setDefaultViewMode,
+            onChangeDefaultFilter: _setDefaultFilter,
+            linkAppearance: _linkAppearance,
+            onChangeLinkAppearance: _setLinkAppearance,
+            onResetListPaneWidth: () {
+              setState(() => _listPaneWidth = null);
+              _persistListPaneWidth();
+            },
+            onRefreshChats: () {
+              _selectSection(PtiloTelegramSection.chats, forceReload: true);
+            },
+            onLogout: widget.logout,
+            settingsStore: widget.settingsStore,
+            topBarBubble: widget.topBarBubble,
+            onSync: widget.onSync,
+            onOpenGlobalSettings: openSettings,
+            desktopMoreMenu: widget.desktopMoreMenu,
+          )
+        : const SizedBox.shrink();
+    final settingsPane = (_settingsMounted && widget.settingsBuilder != null)
+        ? widget.settingsBuilder!(context)
+        : const SizedBox.shrink();
+    final chatsBody = LayoutBuilder(
+      builder: (context, constraints) {
+        final isPhone = constraints.maxWidth < 600;
+        final placement = activeWork == null
+            ? null
+            : resolvePtiloDetailPlacement(
+                presentationStyle: _presentationStyle,
+                sidebarSide: _sidebarSide,
+                sidebarPinned: _sidebarPinned,
+                autoAdaptForNarrowWidth: _autoAdaptForNarrowWidth,
+                narrowWidthFallbackStyle: _narrowWidthFallbackStyle,
+                availableWidth: constraints.maxWidth,
+                sidebarWidth: _sidebarWidth,
+                isPhone: isPhone,
+              );
+        final contentWidth = placement != null && placement.isDocked
+            ? (constraints.maxWidth -
+                      _sidebarWidth.clamp(
+                        280.0,
+                        (constraints.maxWidth - 160).clamp(280.0, 820.0),
+                      ))
+                  .clamp(0.0, constraints.maxWidth)
+            : constraints.maxWidth;
+        final wide = contentWidth >= 760;
+        final detailOnly = !wide && chat != null;
+        void closeChat() => setState(() {
+          _works.clear();
+          _activeWorkId = null;
+          _chat = null;
+        });
+
+        final listPane = TelegramChatListPane(
           chats: _chats,
-          defaultViewMode: _defaultViewMode,
-          defaultFilter: _filter,
-          listPaneWidth: _listPaneWidth,
-          onChangeDefaultViewMode: _setDefaultViewMode,
-          onChangeDefaultFilter: _setDefaultFilter,
-          onResetListPaneWidth: () {
-            setState(() => _listPaneWidth = null);
-            _persistListPaneWidth();
+          messageResults: _messageResults,
+          messagesMode: _messages,
+          activeFilter: _filter,
+          selectedChatId: chat?.id,
+          searchController: _search,
+          searchQuery: _query,
+          busy: _busy,
+          sending: _sending,
+          error: _error == null ? null : _errorText(context, _error!),
+          showModeSwitcher:
+              widget.sidebar == null && widget.shellBuilder == null,
+          onSelectMode: _selectMode,
+          onSelectFilter: (f) => setState(() => _filter = f),
+          onSubmitSearch: _load,
+          onRefresh: _load,
+          onSelectChat: _selectChatItem,
+          onOpenMessageWork: (msg, onSearchTag) =>
+              _openWork(msg.raw, onSearchTag),
+          onSaveSearchAsBubble: widget.workspaceController == null
+              ? null
+              : _saveSearchAsBubble,
+          onMarkChatRead: (target) async {
+            try {
+              await widget.client.telegramMarkChatRead(target.id);
+            } catch (_) {}
           },
-          onRefreshChats: () {
-            _selectSection(PtiloTelegramSection.chats);
+          onPinChat: (target, pinned) async {
+            try {
+              await widget.client.telegramPinChat(target.id, pinned: pinned);
+            } catch (_) {}
           },
-          onLogout: widget.logout,
-          settingsStore: widget.settingsStore,
-          topBarBubble: widget.topBarBubble,
-          onSync: widget.onSync,
-          onOpenGlobalSettings: openSettings,
-          desktopMoreMenu: widget.desktopMoreMenu,
-        ),
-      );
-    }
+          onMuteChat: (target, muted) async {
+            try {
+              await widget.client.telegramMuteChat(target.id, muted: muted);
+            } catch (_) {}
+          },
+          siteTitle: widget.siteTitle,
+          onLogout: (widget.sidebar == null && widget.shellBuilder == null)
+              ? widget.logout
+              : null,
+          strings: uiStrings,
+        );
+
+        final scaffold = KeyedSubtree(
+          key: _contentKey,
+          child: ColoredBox(
+            color: scheme.surfaceContainer,
+            child: SafeArea(
+              top: VenireWindowChromeScope.topInsetOf(context) <= 0,
+              child: LayoutBuilder(
+                builder: (context, bodyConstraints) {
+                  const minListWidth = 260.0;
+                  final maxListWidth = (bodyConstraints.maxWidth - 340.0).clamp(
+                    minListWidth,
+                    560.0,
+                  );
+                  final effectiveListWidth = wide
+                      ? (_listPaneWidth ?? (bodyConstraints.maxWidth * 0.36))
+                            .clamp(minListWidth, maxListWidth)
+                      : bodyConstraints.maxWidth;
+                  return Row(
+                    children: [
+                      Offstage(
+                        offstage: detailOnly,
+                        child: SizedBox(
+                          width: effectiveListWidth,
+                          child: ExcludeFocus(
+                            excluding: detailOnly,
+                            child: listPane,
+                          ),
+                        ),
+                      ),
+                      if (wide)
+                        MouseRegion(
+                          cursor: SystemMouseCursors.resizeColumn,
+                          onEnter: (_) =>
+                              setState(() => _hoveringDivider = true),
+                          onExit: (_) =>
+                              setState(() => _hoveringDivider = false),
+                          child: GestureDetector(
+                            key: const ValueKey('telegram-split-divider'),
+                            behavior: HitTestBehavior.opaque,
+                            onHorizontalDragStart: (_) =>
+                                setState(() => _draggingDivider = true),
+                            onHorizontalDragUpdate: (details) => setState(() {
+                              _listPaneWidth =
+                                  (effectiveListWidth + details.delta.dx).clamp(
+                                    minListWidth,
+                                    maxListWidth,
+                                  );
+                            }),
+                            onHorizontalDragEnd: (_) {
+                              setState(() => _draggingDivider = false);
+                              _persistListPaneWidth();
+                            },
+                            onHorizontalDragCancel: () =>
+                                setState(() => _draggingDivider = false),
+                            onDoubleTap: () {
+                              setState(() => _listPaneWidth = null);
+                              _persistListPaneWidth();
+                            },
+                            child: SizedBox(
+                              width: 12,
+                              height: double.infinity,
+                              child: Center(
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 140),
+                                  width: _draggingDivider || _hoveringDivider
+                                      ? 5
+                                      : 4,
+                                  height: _draggingDivider
+                                      ? 64
+                                      : (_hoveringDivider ? 54 : 44),
+                                  decoration: BoxDecoration(
+                                    color: _draggingDivider
+                                        ? scheme.primary
+                                        : (_hoveringDivider
+                                              ? scheme.primary.withValues(
+                                                  alpha: 0.72,
+                                                )
+                                              : scheme.outlineVariant
+                                                    .withValues(alpha: 0.7)),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (wide || chat != null)
+                        Expanded(
+                          key: const ValueKey('telegram-thread-pane'),
+                          child: chat == null
+                              ? Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        12,
+                                        8,
+                                        12,
+                                        8,
+                                      ),
+                                      child: PtiloTopBarPageHost<void>(
+                                        pageId: PtiloTopBarPageIds.telegram,
+                                        settingsStore: widget.settingsStore,
+                                        brandTitle: s.title,
+                                        desktopLeading: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const GlyphIcon(
+                                              AppGlyphs.comment,
+                                              fill: 1.0,
+                                              size: 18,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              s.title,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                        desktopTrailing: widget.desktopMoreMenu,
+                                        topBarBubble: widget.topBarBubble,
+                                        onSync: widget.onSync,
+                                        onOpenSettings: openSettings,
+                                        onRefresh: _load,
+                                        pageActionSpecs: [
+                                          if (_messages &&
+                                              widget.onHandoffWorks != null &&
+                                              _messageResults.any(
+                                                (item) => item.isMediaWork,
+                                              ))
+                                            PtiloHeaderActionSpec(
+                                              id: 'handoff_search_results',
+                                              key: const ValueKey(
+                                                'telegram_global_search_handoff',
+                                              ),
+                                              label:
+                                                  uiStrings.readerHandoffSearch,
+                                              tooltip:
+                                                  uiStrings.readerHandoffSearch,
+                                              icon: const GlyphIcon(
+                                                AppGlyphs.book,
+                                                size: 18,
+                                              ),
+                                              onPressed: () =>
+                                                  widget.onHandoffWorks!(
+                                                    _buildTelegramReaderWorks(
+                                                      context,
+                                                      title: _search.text
+                                                          .trim(),
+                                                      initialItems:
+                                                          _messageResults
+                                                              .where(
+                                                                (item) => item
+                                                                    .isMediaWork,
+                                                              )
+                                                              .map(
+                                                                (item) =>
+                                                                    item.raw,
+                                                              ),
+                                                      client: widget.client,
+                                                      workspaceController: widget
+                                                          .workspaceController,
+                                                    ),
+                                                  ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: VenireContentSheet(
+                                        margin: const EdgeInsets.only(
+                                          right: 8,
+                                          bottom: 8,
+                                        ),
+                                        bottomRadius: 28,
+                                        child: Center(child: Text(s.choose)),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : _Thread(
+                                  key: ValueKey(chat.id),
+                                  chat: chat,
+                                  availableChats: _chats,
+                                  wide: wide,
+                                  client: widget.client,
+                                  workspaceController:
+                                      widget.workspaceController,
+                                  settingsStore: widget.settingsStore,
+                                  topBarBubble: widget.topBarBubble,
+                                  onSync: widget.onSync,
+                                  onOpenSettings: openSettings,
+                                  onOpenLayoutPopover:
+                                      widget.onOpenLayoutPopover,
+                                  desktopMoreMenu: widget.desktopMoreMenu,
+                                  expired: () {
+                                    _closeAllWorks();
+                                    widget.expired();
+                                  },
+                                  onBack: detailOnly ? closeChat : null,
+                                  onSending: (busy) =>
+                                      setState(() => _sending = busy),
+                                  onOpenWork: _openWork,
+                                  onHandoffWorks: widget.onHandoffWorks,
+                                  onOpenLink: _openLink,
+                                  onOpenProfile:
+                                      widget.workspaceController == null
+                                      ? null
+                                      : () => widget.workspaceController!
+                                            .openTelegramProfileBubble(
+                                              chatId: chat.id,
+                                              title: chat.title,
+                                              username: chat.username,
+                                              subtitle: chat.subtitle,
+                                              kind: chat.kind.name,
+                                              verified: chat.verified,
+                                              online: chat.online,
+                                              memberCount: chat.memberCount,
+                                              onlineCount: chat.onlineCount,
+                                            ),
+                                  onSaveSearchAsBubble:
+                                      widget.workspaceController == null
+                                      ? null
+                                      : _saveSearchAsBubble,
+                                  initialSearchQuery:
+                                      widget.initialChannelSearchId == chat.id
+                                      ? widget.initialChannelSearchQuery
+                                      : null,
+                                  autoOpenSearchResultsInBubble:
+                                      widget.autoOpenSearchResultsInBubble,
+                                  initialViewMode: _defaultViewMode,
+                                  linkAppearance: _linkAppearance,
+                                  initialJumpMessageId: _jumpMessageId,
+                                  drafts: _drafts,
+                                ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        final controller = widget.workspaceController;
+        final Widget body;
+        if (activeWork == null || placement == null) {
+          body = scaffold;
+        } else if (controller != null) {
+          final activeId = _workKey(activeWork.item);
+          final activeIndex = _works.indexWhere(
+            (e) => _workKey(e.item) == activeId,
+          );
+          body = PtiloLiveDetailHost(
+            artwork: _telegramWorkToArtwork(context, activeWork.item),
+            controller: controller,
+            settingsStore: widget.settingsStore,
+            detailContextId: PtiloDetailContextIds.other,
+            isPhone: isPhone,
+            initialPage: 0,
+            availableWidth: constraints.maxWidth,
+            background: scaffold,
+            detailStripKey: const ValueKey('telegram_detail_tabs'),
+            detailTabs: [
+              for (final entry in _works)
+                VenireSideDetailTab(
+                  id: _workKey(entry.item),
+                  label: _workTitle(context, entry.item),
+                  leading: VenireSideDetailTabCover(
+                    fallbackIcon: entry.item['video'] is _Data
+                        ? Icons.videocam_rounded
+                        : Icons.image_rounded,
+                    selected: _workKey(entry.item) == activeId,
+                  ),
+                  closable: true,
+                  itemKey: ValueKey(
+                    'telegram_detail_tab_${_workKey(entry.item)}',
+                  ),
+                ),
+            ],
+            activeDetailTabId: activeId,
+            onSelectDetailTab: (tabId) => setState(() => _activeWorkId = tabId),
+            onCloseDetailTab: _closeWorkById,
+            onReorderDetailTabs: _reorderWorks,
+            onCloseAllDetailTabs: _closeAllWorks,
+            onClose: _closeActiveWork,
+            onOpenArtwork: (_, {int page = 0}) {},
+            onOpenTagSearch: activeWork.onSearchTag,
+            onSearchTagFromMenu: activeWork.onSearchTag,
+            onHandoffToRossi: (_, {int page = 0}) =>
+                unawaited(_openWorkInReader(activeWork)),
+            onHandoffNovel: ({
+              required novelId,
+              required title,
+              required contentText,
+              authorName,
+              seriesId,
+              seriesTitle,
+            }) async {},
+            onSwitchPreviousArtwork: activeIndex > 0
+                ? () => setState(
+                    () =>
+                        _activeWorkId = _workKey(_works[activeIndex - 1].item),
+                  )
+                : null,
+            onSwitchNextArtwork:
+                activeIndex >= 0 && activeIndex < _works.length - 1
+                ? () => setState(
+                    () =>
+                        _activeWorkId = _workKey(_works[activeIndex + 1].item),
+                  )
+                : null,
+            mediaPageBuilder: (ctx, _) => _buildTelegramLiveMedia(
+              ctx,
+              item: activeWork.item,
+              client: widget.client,
+              active: !_readerOpen,
+              onOpenReader: () => unawaited(_openWorkInReader(activeWork)),
+              expired: () {
+                _closeAllWorks();
+                widget.expired();
+              },
+            ),
+          );
+        } else {
+          body = PtiloDetailOverlayHost(
+            placement: placement,
+            isPhone: isPhone,
+            sidebarWidth: _sidebarWidth,
+            availableWidth: constraints.maxWidth,
+            onResizeSidebarDelta: (delta) => setState(
+              () => _sidebarWidth = (_sidebarWidth + delta).clamp(280.0, 820.0),
+            ),
+            onResizeSidebarEnd: _persistSidebarWidth,
+            onClose: _closeActiveWork,
+            background: scaffold,
+            detail: _buildDetailShell(context, activeWork),
+          );
+        }
+        return PopScope(
+          canPop: activeWork == null && !detailOnly,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            if (activeWork != null) {
+              _closeActiveWork();
+            } else if (detailOnly && !_sending) {
+              closeChat();
+            }
+          },
+          child: body,
+        );
+      },
+    );
     return _siteFrame(
       context: context,
       sidebar: widget.sidebar,
@@ -887,431 +1480,9 @@ class _ChatsState extends State<_Chats> {
       settingsStore: widget.settingsStore,
       section: _section,
       select: _selectSection,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isPhone = constraints.maxWidth < 600;
-          final placement = activeWork == null
-              ? null
-              : resolvePtiloDetailPlacement(
-                  presentationStyle: _presentationStyle,
-                  sidebarSide: _sidebarSide,
-                  sidebarPinned: _sidebarPinned,
-                  autoAdaptForNarrowWidth: _autoAdaptForNarrowWidth,
-                  narrowWidthFallbackStyle: _narrowWidthFallbackStyle,
-                  availableWidth: constraints.maxWidth,
-                  sidebarWidth: _sidebarWidth,
-                  isPhone: isPhone,
-                );
-          final contentWidth = placement != null && placement.isDocked
-              ? (constraints.maxWidth -
-                        _sidebarWidth.clamp(
-                          280.0,
-                          (constraints.maxWidth - 160).clamp(280.0, 820.0),
-                        ))
-                    .clamp(0.0, constraints.maxWidth)
-              : constraints.maxWidth;
-          final wide = contentWidth >= 760;
-          final detailOnly = !wide && chat != null;
-          void closeChat() => setState(() {
-            _works.clear();
-            _activeWorkId = null;
-            _chat = null;
-          });
-
-          final listPane = TelegramChatListPane(
-            chats: _chats,
-            messageResults: _messageResults,
-            messagesMode: _messages,
-            activeFilter: _filter,
-            selectedChatId: chat?.id,
-            searchController: _search,
-            searchQuery: _query,
-            busy: _busy,
-            sending: _sending,
-            error: _error == null ? null : _errorText(context, _error!),
-            showModeSwitcher:
-                widget.sidebar == null && widget.shellBuilder == null,
-            onSelectMode: _selectMode,
-            onSelectFilter: (f) => setState(() => _filter = f),
-            onSubmitSearch: _load,
-            onRefresh: _load,
-            onSelectChat: _selectChatItem,
-            onOpenMessageWork: (msg, onSearchTag) =>
-                _openWork(msg.raw, onSearchTag),
-            onSaveSearchAsBubble: widget.workspaceController == null
-                ? null
-                : _saveSearchAsBubble,
-            onMarkChatRead: (target) async {
-              try {
-                await widget.client.telegramMarkChatRead(target.id);
-              } catch (_) {}
-            },
-            onPinChat: (target, pinned) async {
-              try {
-                await widget.client.telegramPinChat(target.id, pinned: pinned);
-              } catch (_) {}
-            },
-            onMuteChat: (target, muted) async {
-              try {
-                await widget.client.telegramMuteChat(target.id, muted: muted);
-              } catch (_) {}
-            },
-            siteTitle: widget.siteTitle,
-            onLogout: (widget.sidebar == null && widget.shellBuilder == null)
-                ? widget.logout
-                : null,
-            strings: uiStrings,
-          );
-
-          final scaffold = KeyedSubtree(
-            key: _contentKey,
-            child: ColoredBox(
-              color: scheme.surfaceContainer,
-              child: SafeArea(
-                top: VenireWindowChromeScope.topInsetOf(context) <= 0,
-                child: LayoutBuilder(
-                  builder: (context, bodyConstraints) {
-                    const minListWidth = 260.0;
-                    final maxListWidth = (bodyConstraints.maxWidth - 340.0)
-                        .clamp(minListWidth, 560.0);
-                    final effectiveListWidth = wide
-                        ? (_listPaneWidth ?? (bodyConstraints.maxWidth * 0.36))
-                              .clamp(minListWidth, maxListWidth)
-                        : bodyConstraints.maxWidth;
-                    return Row(
-                      children: [
-                        Offstage(
-                          offstage: detailOnly,
-                          child: SizedBox(
-                            width: effectiveListWidth,
-                            child: ExcludeFocus(
-                              excluding: detailOnly,
-                              child: listPane,
-                            ),
-                          ),
-                        ),
-                        if (wide)
-                          MouseRegion(
-                            cursor: SystemMouseCursors.resizeColumn,
-                            onEnter: (_) =>
-                                setState(() => _hoveringDivider = true),
-                            onExit: (_) =>
-                                setState(() => _hoveringDivider = false),
-                            child: GestureDetector(
-                              key: const ValueKey('telegram-split-divider'),
-                              behavior: HitTestBehavior.opaque,
-                              onHorizontalDragStart: (_) =>
-                                  setState(() => _draggingDivider = true),
-                              onHorizontalDragUpdate: (details) => setState(() {
-                                _listPaneWidth =
-                                    (effectiveListWidth + details.delta.dx)
-                                        .clamp(minListWidth, maxListWidth);
-                              }),
-                              onHorizontalDragEnd: (_) {
-                                setState(() => _draggingDivider = false);
-                                _persistListPaneWidth();
-                              },
-                              onHorizontalDragCancel: () =>
-                                  setState(() => _draggingDivider = false),
-                              onDoubleTap: () {
-                                setState(() => _listPaneWidth = null);
-                                _persistListPaneWidth();
-                              },
-                              child: SizedBox(
-                                width: 12,
-                                height: double.infinity,
-                                child: Center(
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 140),
-                                    width: _draggingDivider || _hoveringDivider
-                                        ? 5
-                                        : 4,
-                                    height: _draggingDivider
-                                        ? 64
-                                        : (_hoveringDivider ? 54 : 44),
-                                    decoration: BoxDecoration(
-                                      color: _draggingDivider
-                                          ? scheme.primary
-                                          : (_hoveringDivider
-                                                ? scheme.primary.withValues(
-                                                    alpha: 0.72,
-                                                  )
-                                                : scheme.outlineVariant
-                                                      .withValues(alpha: 0.7)),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (wide || chat != null)
-                          Expanded(
-                            key: const ValueKey('telegram-thread-pane'),
-                            child: chat == null
-                                ? Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          12,
-                                          8,
-                                          12,
-                                          8,
-                                        ),
-                                        child: PtiloTopBarPageHost<void>(
-                                          pageId: PtiloTopBarPageIds.telegram,
-                                          settingsStore: widget.settingsStore,
-                                          brandTitle: s.title,
-                                          desktopLeading: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const GlyphIcon(
-                                                AppGlyphs.comment,
-                                                fill: 1.0,
-                                                size: 18,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                s.title,
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .titleMedium
-                                                    ?.copyWith(
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                    ),
-                                              ),
-                                            ],
-                                          ),
-                                          desktopTrailing:
-                                              widget.desktopMoreMenu,
-                                          topBarBubble: widget.topBarBubble,
-                                          onSync: widget.onSync,
-                                          onOpenSettings: openSettings,
-                                          onRefresh: _load,
-                                          pageActionSpecs: [
-                                            if (_messages &&
-                                                widget.onHandoffWorks != null &&
-                                                _messageResults.any(
-                                                  (item) => item.isMediaWork,
-                                                ))
-                                              PtiloHeaderActionSpec(
-                                                id: 'handoff_search_results',
-                                                key: const ValueKey(
-                                                  'telegram_global_search_handoff',
-                                                ),
-                                                label: '将搜索结果移交给 Rossi',
-                                                tooltip: '将搜索结果移交给 Rossi',
-                                                icon: const GlyphIcon(
-                                                  AppGlyphs.book,
-                                                  size: 18,
-                                                ),
-                                                onPressed: () =>
-                                                    widget.onHandoffWorks!(
-                                                      PtiloReaderWorks(
-                                                        title: _search.text
-                                                            .trim(),
-                                                        items: _messageResults
-                                                            .where((item) =>
-                                                                item.isMediaWork)
-                                                            .map((item) =>
-                                                                _telegramWorkToArtwork(
-                                                                  context,
-                                                                  item.raw,
-                                                                )),
-                                                      ),
-                                                    ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: VenireContentSheet(
-                                          margin: const EdgeInsets.only(
-                                            right: 8,
-                                            bottom: 8,
-                                          ),
-                                          bottomRadius: 28,
-                                          child: Center(child: Text(s.choose)),
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : _Thread(
-                                    key: ValueKey(chat.id),
-                                    chat: chat,
-                                    availableChats: _chats,
-                                    wide: wide,
-                                    client: widget.client,
-                                    settingsStore: widget.settingsStore,
-                                    topBarBubble: widget.topBarBubble,
-                                    onSync: widget.onSync,
-                                    onOpenSettings: openSettings,
-                                    onOpenLayoutPopover:
-                                        widget.onOpenLayoutPopover,
-                                    desktopMoreMenu: widget.desktopMoreMenu,
-                                    expired: () {
-                                      _closeAllWorks();
-                                      widget.expired();
-                                    },
-                                    onBack: detailOnly ? closeChat : null,
-                                    onSending: (busy) =>
-                                        setState(() => _sending = busy),
-                                    onOpenWork: _openWork,
-                                    onHandoffWorks: widget.onHandoffWorks,
-                                    onOpenLink: _openLink,
-                                    onOpenProfile:
-                                        widget.workspaceController == null
-                                        ? null
-                                        : () => widget.workspaceController!
-                                              .openTelegramProfileBubble(
-                                                chatId: chat.id,
-                                                title: chat.title,
-                                                username: chat.username,
-                                                subtitle: chat.subtitle,
-                                                kind: chat.kind.name,
-                                                verified: chat.verified,
-                                                online: chat.online,
-                                                memberCount: chat.memberCount,
-                                                onlineCount: chat.onlineCount,
-                                              ),
-                                    onSaveSearchAsBubble:
-                                        widget.workspaceController == null ||
-                                            (chat.kind !=
-                                                    TelegramChatKind.channel &&
-                                                chat.kind !=
-                                                    TelegramChatKind.forum)
-                                        ? null
-                                        : _saveSearchAsBubble,
-                                    initialSearchQuery:
-                                        widget.initialChannelSearchId == chat.id
-                                        ? widget.initialChannelSearchQuery
-                                        : null,
-                                    initialViewMode: _defaultViewMode,
-                                    drafts: _drafts,
-                                  ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-          );
-          final controller = widget.workspaceController;
-          final Widget body;
-          if (activeWork == null || placement == null) {
-            body = scaffold;
-          } else if (controller != null) {
-            final activeId = _workKey(activeWork.item);
-            final activeIndex = _works.indexWhere(
-              (e) => _workKey(e.item) == activeId,
-            );
-            body = PtiloLiveDetailHost(
-              artwork: _telegramWorkToArtwork(context, activeWork.item),
-              controller: controller,
-              settingsStore: widget.settingsStore,
-              detailContextId: PtiloDetailContextIds.other,
-              isPhone: isPhone,
-              initialPage: 0,
-              availableWidth: constraints.maxWidth,
-              background: scaffold,
-              detailStripKey: const ValueKey('telegram_detail_tabs'),
-              detailTabs: [
-                for (final entry in _works)
-                  VenireSideDetailTab(
-                    id: _workKey(entry.item),
-                    label: _workTitle(context, entry.item),
-                    leading: VenireSideDetailTabCover(
-                      fallbackIcon: entry.item['video'] is _Data
-                          ? Icons.videocam_rounded
-                          : Icons.image_rounded,
-                      selected: _workKey(entry.item) == activeId,
-                    ),
-                    closable: true,
-                    itemKey: ValueKey(
-                      'telegram_detail_tab_${_workKey(entry.item)}',
-                    ),
-                  ),
-              ],
-              activeDetailTabId: activeId,
-              onSelectDetailTab: (tabId) =>
-                  setState(() => _activeWorkId = tabId),
-              onCloseDetailTab: _closeWorkById,
-              onReorderDetailTabs: _reorderWorks,
-              onCloseAllDetailTabs: _closeAllWorks,
-              onClose: _closeActiveWork,
-              onOpenArtwork: (_, {int page = 0}) {},
-              onOpenTagSearch: activeWork.onSearchTag,
-              onSearchTagFromMenu: activeWork.onSearchTag,
-              onHandoffToRossi: (_, {int page = 0}) =>
-                  unawaited(_openWorkInReader(activeWork)),
-              onHandoffNovel: ({
-                required novelId,
-                required title,
-                required contentText,
-                authorName,
-                seriesId,
-                seriesTitle,
-              }) async {},
-              onSwitchPreviousArtwork: activeIndex > 0
-                  ? () => setState(
-                      () => _activeWorkId = _workKey(
-                        _works[activeIndex - 1].item,
-                      ),
-                    )
-                  : null,
-              onSwitchNextArtwork:
-                  activeIndex >= 0 && activeIndex < _works.length - 1
-                  ? () => setState(
-                      () => _activeWorkId = _workKey(
-                        _works[activeIndex + 1].item,
-                      ),
-                    )
-                  : null,
-              mediaPageBuilder: (ctx, _) => _buildTelegramLiveMedia(
-                ctx,
-                item: activeWork.item,
-                client: widget.client,
-                active: !_readerOpen,
-                onOpenReader: () => unawaited(_openWorkInReader(activeWork)),
-                expired: () {
-                  _closeAllWorks();
-                  widget.expired();
-                },
-              ),
-            );
-          } else {
-            body = PtiloDetailOverlayHost(
-              placement: placement,
-              isPhone: isPhone,
-              sidebarWidth: _sidebarWidth,
-              availableWidth: constraints.maxWidth,
-              onResizeSidebarDelta: (delta) => setState(
-                () =>
-                    _sidebarWidth = (_sidebarWidth + delta).clamp(280.0, 820.0),
-              ),
-              onResizeSidebarEnd: _persistSidebarWidth,
-              onClose: _closeActiveWork,
-              background: scaffold,
-              detail: _buildDetailShell(context, activeWork),
-            );
-          }
-          return PopScope(
-            canPop: activeWork == null && !detailOnly,
-            onPopInvokedWithResult: (didPop, _) {
-              if (didPop) return;
-              if (activeWork != null) {
-                _closeActiveWork();
-              } else if (detailOnly && !_sending) {
-                closeChat();
-              }
-            },
-            child: body,
-          );
-        },
+      child: VenireRetainedTabSwitcher(
+        index: tabIndex,
+        children: [chatsBody, accountPane, settingsPane],
       ),
     );
   }

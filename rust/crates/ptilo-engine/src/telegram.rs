@@ -1,10 +1,14 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use tgcli_embedded::{EmbeddedTelegramClient as Client, MessageSummary, TelegramError};
 use tokio::sync::{Mutex, Semaphore, watch};
+
+use crate::social_cache::media::{MEDIA_KIND_AVATAR, MEDIA_KIND_IMAGE, sniff_image_mime};
+use crate::social_cache::{SITE_TELEGRAM, SocialCacheStore};
 
 mod download;
 #[cfg(test)]
@@ -14,6 +18,7 @@ mod work;
 
 pub(crate) struct TelegramService {
     session_path: Option<PathBuf>,
+    social_cache: Arc<SocialCacheStore>,
     client: Mutex<Option<Client>>,
     images: Semaphore,
     downloads: Semaphore,
@@ -178,12 +183,22 @@ impl<'a> Request<'a> {
 
 impl TelegramService {
     pub(crate) fn new(database: &Path) -> Self {
+        let cache = Arc::new(
+            SocialCacheStore::open_for_ptilo_db(database)
+                .or_else(|_| SocialCacheStore::open_in_memory())
+                .expect("open social cache for telegram"),
+        );
+        Self::new_with_cache(database, cache)
+    }
+
+    pub(crate) fn new_with_cache(database: &Path, social_cache: Arc<SocialCacheStore>) -> Self {
         let session_path = database
             .parent()
             .filter(|dir| dir.is_absolute())
             .map(|dir| dir.join("telegram").join("session.db"));
         Self {
             session_path,
+            social_cache,
             client: Mutex::new(None),
             images: Semaphore::new(3),
             downloads: Semaphore::new(2),
@@ -229,7 +244,12 @@ impl TelegramService {
                     .message_image(chat, id, true)?;
                 // Always resolve the client before locking playback, just as logout does.
                 let mut slot = self.playback.lock().await;
-                let playback = video::Playback::start(source.open_video().await?).await?;
+                let media_key = format!("tg_vid_{chat}_{id}");
+                let playback = video::Playback::start(
+                    source.open_video().await?,
+                    Some((Arc::clone(&self.social_cache), media_key)),
+                )
+                .await?;
                 let result = json!({"ok":true,"data":{"url":playback.url,"id":playback.id}});
                 *slot = Some(playback);
                 Ok(result)
@@ -246,7 +266,20 @@ impl TelegramService {
         }
         if let Request::ChatPhoto(chat) = request {
             let mut logout = self.logout.subscribe();
+            let cache_key = format!("tg:chat_photo:{chat}");
             let load = async {
+                let is_authed = self
+                    .client
+                    .lock()
+                    .await
+                    .as_ref()
+                    .is_some_and(|c| c.pending_step().is_none());
+                if !is_authed {
+                    return Err(TelegramError::NotAuthorized);
+                }
+                if let Ok(Some(hit)) = self.social_cache.get_media(&cache_key) {
+                    return Ok((hit.bytes, hit.path, true));
+                }
                 let _permit = self
                     .images
                     .acquire()
@@ -261,13 +294,28 @@ impl TelegramService {
                     .ok_or(TelegramError::NotAuthorized)?
                     .chat_photo(chat)?
                     .ok_or(TelegramError::Unavailable)?;
-                photo.read().await
+                let bytes = photo.read().await?;
+                let mime = sniff_image_mime(&bytes);
+                let path = self
+                    .social_cache
+                    .put_media(
+                        SITE_TELEGRAM,
+                        None,
+                        MEDIA_KIND_AVATAR,
+                        &cache_key,
+                        mime,
+                        &bytes,
+                        Some(&json!({ "chatId": chat })),
+                    )
+                    .ok()
+                    .flatten();
+                Ok((bytes, path, false))
             };
             return tokio::select! {
                 biased;
                 _ = logout.changed() => error_payload(TelegramError::NotAuthorized, false),
                 result = tokio::time::timeout(Duration::from_secs(20), load) => match result {
-                    Ok(Ok(bytes)) => image_payload(&bytes),
+                    Ok(Ok((bytes, path, cached))) => image_payload_with_meta(&bytes, path.as_deref(), cached),
                     Ok(Err(error)) => error_payload(error, false),
                     Err(_) => failure("TELEGRAM_TIMEOUT", false),
                 }
@@ -275,7 +323,21 @@ impl TelegramService {
         }
         if let Request::Image(chat, id, full) = request {
             let mut logout = self.logout.subscribe();
+            let variant = if full { "full" } else { "thumb" };
+            let cache_key = format!("tg:msg_img:{chat}:{id}:{variant}");
             let read = async {
+                let is_authed = self
+                    .client
+                    .lock()
+                    .await
+                    .as_ref()
+                    .is_some_and(|c| c.pending_step().is_none());
+                if !is_authed {
+                    return Err(TelegramError::NotAuthorized);
+                }
+                if let Ok(Some(hit)) = self.social_cache.get_media(&cache_key) {
+                    return Ok((hit.bytes, hit.path, true));
+                }
                 let _permit = self
                     .images
                     .acquire()
@@ -291,13 +353,28 @@ impl TelegramService {
                     .filter(|c| c.pending_step().is_none())
                     .ok_or(TelegramError::NotAuthorized)?
                     .message_image(chat, id, full)?;
-                request.read().await
+                let bytes = request.read().await?;
+                let mime = sniff_image_mime(&bytes);
+                let path = self
+                    .social_cache
+                    .put_media(
+                        SITE_TELEGRAM,
+                        None,
+                        MEDIA_KIND_IMAGE,
+                        &cache_key,
+                        mime,
+                        &bytes,
+                        Some(&json!({ "chatId": chat, "messageId": id, "full": full })),
+                    )
+                    .ok()
+                    .flatten();
+                Ok((bytes, path, false))
             };
             return tokio::select! {
                 biased;
                 _ = logout.changed() => error_payload(TelegramError::NotAuthorized, false),
                 result = tokio::time::timeout(Duration::from_secs(45), read) => match result {
-                    Ok(Ok(bytes)) => image_payload(&bytes),
+                    Ok(Ok((bytes, path, cached))) => image_payload_with_meta(&bytes, path.as_deref(), cached),
                     Ok(Err(error)) => error_payload(error, false),
                     Err(_) => failure("TELEGRAM_TIMEOUT", false),
                 }
@@ -339,7 +416,10 @@ impl TelegramService {
             if !exists {
                 match request {
                     Status => return Ok(json!({"authenticated":false,"step":null})),
-                    Logout => return Ok(json!({"loggedOut":true})),
+                    Logout => {
+                        let _ = self.social_cache.wipe_site(SITE_TELEGRAM, None);
+                        return Ok(json!({"loggedOut":true}));
+                    }
                     RequestCode(_) => (),
                     _ => return Err(Error::NotAuthorized),
                 }
@@ -351,6 +431,7 @@ impl TelegramService {
         if matches!(request, Logout) {
             self.logout.send_replace(());
             self.playback.lock().await.take();
+            let _ = self.social_cache.wipe_site(SITE_TELEGRAM, None);
             slot.take().ok_or(Error::Storage)?.logout().await?;
             return Ok(json!({"loggedOut":true}));
         }
@@ -367,9 +448,27 @@ impl TelegramService {
             _ if client.pending_step().is_some() || !client.is_authorized().await? => {
                 Err(Error::NotAuthorized)
             }
-            List(limit) => Ok(json!({"items":client.list_dialogs(limit).await?})),
-            Chats(query, limit) => Ok(json!({"items":client.search_chats(query,limit).await?})),
-            ResolveUsername(username) => Ok(json!(client.resolve_username(username).await?)),
+            List(limit) => {
+                let dialogs = client.list_dialogs(limit).await?;
+                let items_val = json!(dialogs);
+                if let Some(arr) = items_val.as_array() {
+                    let _ = self.social_cache.tg_upsert_chats(None, arr);
+                }
+                Ok(json!({"items": items_val}))
+            }
+            Chats(query, limit) => {
+                let dialogs = client.search_chats(query, limit).await?;
+                let items_val = json!(dialogs);
+                if let Some(arr) = items_val.as_array() {
+                    let _ = self.social_cache.tg_upsert_chats(None, arr);
+                }
+                Ok(json!({"items": items_val}))
+            }
+            ResolveUsername(username) => {
+                let resolved = json!(client.resolve_username(username).await?);
+                let _ = self.social_cache.tg_upsert_chats(None, std::slice::from_ref(&resolved));
+                Ok(resolved)
+            }
             MarkRead(chat) => {
                 client.mark_read(chat).await?;
                 Ok(json!({"ok":true}))
@@ -382,26 +481,47 @@ impl TelegramService {
                 client.mute_chat(chat, muted).await?;
                 Ok(json!({"muted":muted}))
             }
-            Search(query, chat, limit) => Ok(
-                json!({"items":client.search_messages(query,chat,limit).await?.into_iter().map(work::project).collect::<Vec<_>>()}),
-            ),
+            Search(query, chat, limit) => {
+                let projected: Vec<Value> = client
+                    .search_messages(query, chat, limit)
+                    .await?
+                    .into_iter()
+                    .map(work::project)
+                    .collect();
+                let _ = self.social_cache.tg_upsert_messages(None, chat, &projected);
+                Ok(json!({"items": projected}))
+            }
             History(chat, before, around, limit) => {
                 let items = if let Some(around_id) = around {
                     client.history_around(chat, around_id, limit + 1).await?
                 } else {
                     client.history(chat, before, limit + 1).await?
                 };
-                Ok(history_page(items, limit))
+                let page = history_page(items, limit);
+                if let Some(arr) = page.get("items").and_then(Value::as_array) {
+                    let _ = self.social_cache.tg_upsert_messages(None, Some(chat), arr);
+                }
+                Ok(page)
             }
-            Send(chat, text, reply_to_id) => Ok(work::project(
-                client.send_text(chat, text, reply_to_id).await?,
-            )),
+            Send(chat, text, reply_to_id) => {
+                let sent = work::project(client.send_text(chat, text, reply_to_id).await?);
+                let _ = self
+                    .social_cache
+                    .tg_upsert_messages(None, Some(chat), std::slice::from_ref(&sent));
+                Ok(sent)
+            }
             Edit(chat, id, text) => {
                 client.edit_message(chat, id, text).await?;
+                let _ = self
+                    .social_cache
+                    .tg_update_message_text(None, chat, i64::from(id), text);
                 Ok(json!({"edited":true}))
             }
             Delete(chat, id) => {
                 client.delete_message(chat, id).await?;
+                let _ = self
+                    .social_cache
+                    .tg_delete_message(None, chat, i64::from(id));
                 Ok(json!({"deleted":true}))
             }
             React(chat, id, emoji) => {
@@ -419,8 +539,22 @@ impl TelegramService {
     }
 }
 
+#[cfg(test)]
 fn image_payload(bytes: &[u8]) -> Value {
     json!({"ok":true,"data":{"bytes":STANDARD.encode(bytes)}})
+}
+
+fn image_payload_with_meta(bytes: &[u8], path: Option<&Path>, cached: bool) -> Value {
+    let mut data = json!({
+        "bytes": STANDARD.encode(bytes),
+        "cached": cached,
+    });
+    if let Some(p) = path
+        && let Some(obj) = data.as_object_mut()
+    {
+        obj.insert("path".into(), json!(p.to_string_lossy()));
+    }
+    json!({"ok":true,"data":data})
 }
 
 fn history_page(mut items: Vec<MessageSummary>, limit: usize) -> Value {

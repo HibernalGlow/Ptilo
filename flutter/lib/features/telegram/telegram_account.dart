@@ -14,6 +14,8 @@ class _TelegramAccountPane extends StatelessWidget {
     required this.onChangeDefaultViewMode,
     required this.onChangeDefaultFilter,
     required this.onResetListPaneWidth,
+    this.linkAppearance = const TelegramLinkAppearance(),
+    this.onChangeLinkAppearance,
     required this.onRefreshChats,
     required this.onLogout,
     this.settingsStore,
@@ -30,6 +32,8 @@ class _TelegramAccountPane extends StatelessWidget {
   final ValueChanged<TelegramConversationViewMode> onChangeDefaultViewMode;
   final ValueChanged<TelegramChatFilter> onChangeDefaultFilter;
   final VoidCallback onResetListPaneWidth;
+  final TelegramLinkAppearance linkAppearance;
+  final ValueChanged<TelegramLinkAppearance>? onChangeLinkAppearance;
   final VoidCallback onRefreshChats;
   final VoidCallback onLogout;
   final PtiloSettingsStore? settingsStore;
@@ -73,8 +77,8 @@ class _TelegramAccountPane extends StatelessWidget {
         pageId: PtiloTopBarPageIds.telegram,
         settingsStore: settingsStore,
         brandTitle: titleText,
-        showBrandBar: topBarBubble != null &&
-            MediaQuery.sizeOf(context).width < 760,
+        showBrandBar:
+            topBarBubble != null && MediaQuery.sizeOf(context).width < 760,
         desktopLeading: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -139,9 +143,7 @@ class _TelegramAccountPane extends StatelessWidget {
                           subtitle: isZh
                               ? '已连接 · Telegram 账号与站点偏好'
                               : 'Connected · Telegram session & preferences',
-                          bio: isZh
-                              ? '管理当前 Telegram 会话、默认浏览模式、默认会话筛选与分栏宽度。'
-                              : 'Manage your Telegram session, default reading mode, chat filters, and split-pane layout.',
+                          bio: isZh ? '管理当前 Telegram 会话、默认浏览模式、默认会话筛选与分栏宽度。' : 'Manage your Telegram session, default reading mode, chat filters, and split-pane layout.',
                           avatar: VenireExpressiveAvatar(
                             label: s.title,
                             kind: VenireAvatarKind.person,
@@ -270,9 +272,7 @@ class _TelegramAccountPane extends StatelessWidget {
                                           ),
                                           const SizedBox(height: 4),
                                           Text(
-                                            isZh
-                                                ? '打开对话或频道时优先使用的视图模式'
-                                                : 'Preferred view mode when opening a chat or channel',
+                                            isZh ? '打开对话或频道时优先使用的视图模式' : 'Preferred view mode when opening a chat or channel',
                                             style: textTheme.bodySmall
                                                 ?.copyWith(
                                                   color:
@@ -415,6 +415,168 @@ class _TelegramAccountPane extends StatelessWidget {
                                         child: Text(isZh ? '重置' : 'Reset'),
                                       ),
                                     ),
+                                    if (onChangeLinkAppearance != null) ...[
+                                      Divider(
+                                        height: 1,
+                                        color: scheme.outlineVariant.withValues(
+                                          alpha: 0.4,
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          16,
+                                          14,
+                                          16,
+                                          14,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              isZh
+                                                  ? '消息链接样式'
+                                                  : 'Message link style',
+                                              style: textTheme.titleSmall
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              isZh ? '自定义消息内超链接的显示样式与网页预览卡片形态' : 'Customize inline link styling and link preview cards',
+                                              style: textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        scheme.onSurfaceVariant,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 10),
+                                            ConnectedButtonGroup.singleSelect<
+                                              TelegramLinkDisplayStyle
+                                            >(
+                                              size: ConnectedButtonSize.s,
+                                              selected:
+                                                  linkAppearance.linkStyle,
+                                              onChanged: (style) =>
+                                                  onChangeLinkAppearance!(
+                                                    linkAppearance.copyWith(
+                                                      linkStyle: style,
+                                                    ),
+                                                  ),
+                                              options: [
+                                                ConnectedButtonOption(
+                                                  value:
+                                                      TelegramLinkDisplayStyle
+                                                          .underline,
+                                                  label: Text(
+                                                    isZh ? '下划线' : 'Underline',
+                                                  ),
+                                                ),
+                                                ConnectedButtonOption(
+                                                  value:
+                                                      TelegramLinkDisplayStyle
+                                                          .pill,
+                                                  label: Text(
+                                                    isZh ? '胶囊' : 'Pill',
+                                                  ),
+                                                ),
+                                                ConnectedButtonOption(
+                                                  value:
+                                                      TelegramLinkDisplayStyle
+                                                          .bold,
+                                                  label: Text(
+                                                    isZh ? '加粗' : 'Bold',
+                                                  ),
+                                                ),
+                                                ConnectedButtonOption(
+                                                  value:
+                                                      TelegramLinkDisplayStyle
+                                                          .subtle,
+                                                  label: Text(
+                                                    isZh ? '虚线' : 'Subtle',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 12),
+                                            Text(
+                                              isZh
+                                                  ? '链接预览卡片'
+                                                  : 'Link preview card',
+                                              style: textTheme.labelLarge
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            ConnectedButtonGroup.singleSelect<
+                                              TelegramLinkPreviewStyle
+                                            >(
+                                              size: ConnectedButtonSize.s,
+                                              selected:
+                                                  linkAppearance.previewStyle,
+                                              onChanged: (preview) =>
+                                                  onChangeLinkAppearance!(
+                                                    linkAppearance.copyWith(
+                                                      previewStyle: preview,
+                                                    ),
+                                                  ),
+                                              options: [
+                                                ConnectedButtonOption(
+                                                  value:
+                                                      TelegramLinkPreviewStyle
+                                                          .card,
+                                                  label: Text(
+                                                    isZh ? '卡片' : 'Card',
+                                                  ),
+                                                ),
+                                                ConnectedButtonOption(
+                                                  value:
+                                                      TelegramLinkPreviewStyle
+                                                          .compact,
+                                                  label: Text(
+                                                    isZh ? '紧凑' : 'Compact',
+                                                  ),
+                                                ),
+                                                ConnectedButtonOption(
+                                                  value:
+                                                      TelegramLinkPreviewStyle
+                                                          .hidden,
+                                                  label: Text(
+                                                    isZh ? '隐藏' : 'Hidden',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      SwitchListTile(
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                            ),
+                                        title: Text(
+                                          isZh
+                                              ? '打开外部链接前二次确认'
+                                              : 'Confirm external links',
+                                        ),
+                                        subtitle: Text(
+                                          isZh
+                                              ? '参考 Pingogram，跳转外部网页前显示完整 URL 确认弹窗'
+                                              : 'Show full URL dialog before leaving the app',
+                                        ),
+                                        value:
+                                            linkAppearance.confirmExternalLinks,
+                                        onChanged: (val) =>
+                                            onChangeLinkAppearance!(
+                                              linkAppearance.copyWith(
+                                                confirmExternalLinks: val,
+                                              ),
+                                            ),
+                                      ),
+                                    ],
                                     if (onOpenGlobalSettings != null) ...[
                                       Divider(
                                         height: 1,
@@ -438,9 +600,7 @@ class _TelegramAccountPane extends StatelessWidget {
                                               : 'Open Ptilo global settings',
                                         ),
                                         subtitle: Text(
-                                          isZh
-                                              ? '外观主题、代理网络、侧边栏与存储配置'
-                                              : 'Theme, network proxy, sidebar, and storage',
+                                          isZh ? '外观主题、代理网络、侧边栏与存储配置' : 'Theme, network proxy, sidebar, and storage',
                                         ),
                                         trailing: const GlyphIcon(
                                           AppGlyphs.chevronForward,
@@ -495,6 +655,7 @@ class PtiloTelegramProfilePage extends StatefulWidget {
     this.onCloseBubble,
     this.onToggleFloating,
     this.isFloatingWindow = false,
+    this.initialMessageId,
   });
 
   final PtiloCoreClient client;
@@ -515,6 +676,7 @@ class PtiloTelegramProfilePage extends StatefulWidget {
   final VoidCallback? onCloseBubble;
   final VoidCallback? onToggleFloating;
   final bool isFloatingWindow;
+  final int? initialMessageId;
 
   @override
   State<PtiloTelegramProfilePage> createState() =>
@@ -524,10 +686,15 @@ class PtiloTelegramProfilePage extends StatefulWidget {
 enum _TelegramProfileTab { media, messages }
 
 class _PtiloTelegramProfilePageState extends State<PtiloTelegramProfilePage> {
+  final _messagesScrollController = ScrollController();
+  final _targetMessageKey = GlobalKey();
   Uint8List? _avatarBytes;
   List<TelegramMessageItem> _items = const [];
+  int? _nextBeforeMessageId;
   bool _loading = true;
-  _TelegramProfileTab _tab = _TelegramProfileTab.media;
+  late _TelegramProfileTab _tab = widget.initialMessageId == null
+      ? _TelegramProfileTab.media
+      : _TelegramProfileTab.messages;
 
   @override
   void initState() {
@@ -544,7 +711,10 @@ class _PtiloTelegramProfilePageState extends State<PtiloTelegramProfilePage> {
                 .telegramChatPhoto(widget.chatId)
                 .catchError((_) => null);
       final historyFuture = widget.client
-          .telegramHistory(widget.chatId)
+          .telegramHistory(
+            widget.chatId,
+            aroundMessageId: widget.initialMessageId,
+          )
           .catchError((_) => <String, Object?>{'items': const []});
       final results = await Future.wait<Object?>([photoFuture, historyFuture]);
       if (!mounted) return;
@@ -554,10 +724,29 @@ class _PtiloTelegramProfilePageState extends State<PtiloTelegramProfilePage> {
       setState(() {
         _avatarBytes = avatar;
         _items = rawItems.map(_toTelegramMessage).toList();
+        _nextBeforeMessageId = history['nextBeforeMessageId'] as int?;
       });
+      if (widget.initialMessageId != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final targetContext = _targetMessageKey.currentContext;
+          if (!mounted || targetContext == null) return;
+          Scrollable.ensureVisible(
+            targetContext,
+            alignment: 0.32,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          );
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  @override
+  void dispose() {
+    _messagesScrollController.dispose();
+    super.dispose();
   }
 
   @override
@@ -588,22 +777,14 @@ class _PtiloTelegramProfilePageState extends State<PtiloTelegramProfilePage> {
         label: isZh
             ? '媒体 (${mediaItems.length})'
             : 'Media (${mediaItems.length})',
-        iconBuilder: (selected) => GlyphIcon(
-          AppGlyphs.photos,
-          fill: selected ? 1.0 : 0.0,
-          size: 16,
-        ),
+        iconBuilder: (selected) =>
+            GlyphIcon(AppGlyphs.photos, fill: selected ? 1.0 : 0.0, size: 16),
       ),
       PtiloHeaderTabOption<_TelegramProfileTab>(
         value: _TelegramProfileTab.messages,
-        label: isZh
-            ? '最近消息 (${_items.length})'
-            : 'Recent (${_items.length})',
-        iconBuilder: (selected) => GlyphIcon(
-          AppGlyphs.comment,
-          fill: selected ? 1.0 : 0.0,
-          size: 16,
-        ),
+        label: isZh ? '最近消息 (${_items.length})' : 'Recent (${_items.length})',
+        iconBuilder: (selected) =>
+            GlyphIcon(AppGlyphs.comment, fill: selected ? 1.0 : 0.0, size: 16),
       ),
     ];
 
@@ -612,16 +793,35 @@ class _PtiloTelegramProfilePageState extends State<PtiloTelegramProfilePage> {
         PtiloHeaderActionSpec(
           id: 'handoff_media',
           key: const ValueKey('telegram_profile_handoff_media'),
-          label: isZh ? '将媒体移交给 Rossi' : 'Open media in Rossi',
-          tooltip: isZh ? '将媒体移交给 Rossi' : 'Open media in Rossi',
+          label: ui.readerHandoffArtist,
+          tooltip: ui.readerHandoffArtist,
           icon: const GlyphIcon(AppGlyphs.book, size: 18),
           onPressed: () => widget.onHandoffWorks!(
-            PtiloReaderWorks(
+            _buildTelegramReaderWorks(
+              context,
               title: widget.title,
-              items: mediaItems.map(
-                (message) => _telegramWorkToArtwork(context, message.raw),
-              ),
-              cursor: 'telegram:${widget.chatId}',
+              initialItems: mediaItems.map((message) => message.raw),
+              client: widget.client,
+              workspaceController: widget.workspaceController,
+              cursor: _nextBeforeMessageId?.toString(),
+              loadPage: _nextBeforeMessageId == null
+                  ? null
+                  : (cursor) async {
+                      final page = await widget.client.telegramHistory(
+                        widget.chatId,
+                        beforeMessageId: int.tryParse(cursor),
+                      );
+                      final rows = (page['items'] as List? ?? const [])
+                          .whereType<Map>()
+                          .map((item) => Map<String, Object?>.from(item))
+                          .where(_isMediaWork)
+                          .toList(growable: false);
+                      return (
+                        items: rows,
+                        nextCursor: (page['nextBeforeMessageId'] as int?)
+                            ?.toString(),
+                      );
+                    },
             ),
           ),
         ),
@@ -705,6 +905,7 @@ class _PtiloTelegramProfilePageState extends State<PtiloTelegramProfilePage> {
           Expanded(
             child: VenireContentSheet(
               child: CustomScrollView(
+                controller: _messagesScrollController,
                 slivers: [
                   SliverToBoxAdapter(
                     child: VenireProfileHeroBanner(
@@ -764,10 +965,7 @@ class _PtiloTelegramProfilePageState extends State<PtiloTelegramProfilePage> {
                             if (widget.username != null &&
                                 widget.username!.trim().isNotEmpty)
                               ConnectedButtonItem(
-                                icon: const GlyphIcon(
-                                  AppGlyphs.copy,
-                                  size: 16,
-                                ),
+                                icon: const GlyphIcon(AppGlyphs.copy, size: 16),
                                 label: Text('@${widget.username!.trim()}'),
                                 tooltip: isZh ? '复制用户名' : 'Copy handle',
                                 onPressed: () {
@@ -798,7 +996,10 @@ class _PtiloTelegramProfilePageState extends State<PtiloTelegramProfilePage> {
                         ),
                       ],
                       metrics: [
-                        VenireProfileMetric(label: kindLabel, highlighted: true),
+                        VenireProfileMetric(
+                          label: kindLabel,
+                          highlighted: true,
+                        ),
                         if (widget.memberCount != null &&
                             widget.memberCount! > 0)
                           VenireProfileMetric(
@@ -925,12 +1126,20 @@ class _PtiloTelegramProfilePageState extends State<PtiloTelegramProfilePage> {
                                   const SizedBox(height: 6),
                               itemBuilder: (context, index) {
                                 final msg = _items[index];
+                                final isTarget =
+                                    msg.id == widget.initialMessageId;
                                 return Material(
-                                  color: scheme.surfaceContainerLow,
+                                  key: isTarget ? _targetMessageKey : null,
+                                  color: isTarget
+                                      ? scheme.secondaryContainer
+                                      : scheme.surfaceContainerLow,
                                   shape: VenireShapeTokens.all(
                                     VenireShapeTokens.medium,
                                   ),
+                                  clipBehavior: Clip.antiAlias,
                                   child: ListTile(
+                                    selected: isTarget,
+                                    selectedColor: scheme.onSecondaryContainer,
                                     title: Text(
                                       msg.text.trim().isNotEmpty
                                           ? msg.text.trim()

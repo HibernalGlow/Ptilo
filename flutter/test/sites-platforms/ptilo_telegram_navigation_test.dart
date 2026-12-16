@@ -159,7 +159,11 @@ void main() {
         'private',
       );
       await select('ptilo');
-      expect(find.byType(PtiloTelegramPage, skipOffstage: false), findsNothing);
+      expect(
+        find.byType(PtiloTelegramPage, skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(find.byType(PtiloTelegramPage), findsNothing);
       expect(registry.activeWorkspaceId, 'ptilo');
       expect(tester.element(find.byType(PtiloNavigationShell)), same(gallery));
       expect(controller.searchQuery, 'gallery');
@@ -169,8 +173,8 @@ void main() {
         rpc.requests.where((r) => r.$1 == 'workspace.upsert'),
         hasLength(1),
       );
-      expect(find.text('private'), findsNothing);
-      expect(rpc.calls, hasLength(2));
+      expect(find.text('private'), findsOneWidget);
+      expect(rpc.calls, hasLength(1));
       await select('pawchive');
       expect(registry.activeWorkspaceId, 'pawchive');
       expect(tester.takeException(), isNull);

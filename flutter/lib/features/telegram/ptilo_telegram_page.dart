@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -209,6 +209,8 @@ class PtiloTelegramPage extends StatefulWidget {
     this.initialChannelSearchId,
     this.initialChannelSearchTitle,
     this.initialChannelSearchQuery,
+    this.autoOpenSearchResultsInBubble = false,
+    this.initialChannelSearchKind,
   });
   final TelegramSidebarBuilder? sidebar;
   final TelegramShellBuilder? shellBuilder;
@@ -232,6 +234,8 @@ class PtiloTelegramPage extends StatefulWidget {
   final int? initialChannelSearchId;
   final String? initialChannelSearchTitle;
   final String? initialChannelSearchQuery;
+  final bool autoOpenSearchResultsInBubble;
+  final String? initialChannelSearchKind;
 
   @override
   State<PtiloTelegramPage> createState() => _PtiloTelegramPageState();
@@ -360,6 +364,8 @@ class _PtiloTelegramPageState extends State<PtiloTelegramPage> {
         initialChannelSearchId: widget.initialChannelSearchId,
         initialChannelSearchTitle: widget.initialChannelSearchTitle,
         initialChannelSearchQuery: widget.initialChannelSearchQuery,
+        autoOpenSearchResultsInBubble: widget.autoOpenSearchResultsInBubble,
+        initialChannelSearchKind: widget.initialChannelSearchKind,
         logout: _logout,
         expired: () => setState(() {
           _step = _Step.phone;

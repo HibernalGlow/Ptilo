@@ -9,6 +9,7 @@ final class TelegramFixture implements PtiloCoreTransport {
   Data? initialWorkspaces;
   final calls = <(String, Data)>[];
   final handlers = <String, FutureOr<Data> Function(Data)>{};
+  final cacheHandlers = <String, FutureOr<Data> Function(Data)>{};
   final fallback = LoopbackPtiloTransport();
   late final client = PtiloCoreClient(transport: this);
 
@@ -33,6 +34,30 @@ final class TelegramFixture implements PtiloCoreTransport {
         ok: true,
         result: <String, Object?>{'ok': true, 'data': initialWorkspaces},
       );
+    }
+    if (method.startsWith('social_cache.')) {
+      final cacheKey = method.substring('social_cache.'.length);
+      final handler = cacheHandlers[cacheKey];
+      if (handler == null) {
+        return PtiloBridgeResponse(
+          id: method,
+          ok: true,
+          result: <String, Object?>{
+            'ok': true,
+            'data': <String, Object?>{'items': const <Data>[], 'cached': true},
+          },
+        );
+      }
+      try {
+        final data = await handler(params);
+        return PtiloBridgeResponse(
+          id: method,
+          ok: true,
+          result: <String, Object?>{'ok': true, 'data': data},
+        );
+      } on PtiloBridgeError catch (error) {
+        return PtiloBridgeResponse(id: method, ok: false, error: error);
+      }
     }
     if (!method.startsWith('telegram.')) return fallback.invoke(method, params);
     final key = method.substring('telegram.'.length);

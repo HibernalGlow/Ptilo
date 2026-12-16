@@ -1,4 +1,4 @@
-//! Per-view, loopback-only playback. No public file URL, disk cache, or chat identifiers.
+//! Per-view, loopback-only playback backed by private sparse chunk caching in `social_cache`.
 use futures_util::{StreamExt, stream};
 use http_body_util::{BodyExt, Empty, StreamBody, combinators::UnsyncBoxBody};
 use hyper::{
@@ -17,6 +17,10 @@ use tokio::{
     time::timeout,
 };
 
+use crate::social_cache::{SITE_TELEGRAM, SocialCacheStore};
+
+pub(super) type VideoChunkCache = (Arc<SocialCacheStore>, String);
+
 pub(super) struct Playback {
     pub id: String,
     pub url: String,
@@ -30,7 +34,10 @@ impl Drop for Playback {
 }
 
 impl Playback {
-    pub async fn start(video: VideoDownload) -> Result<Self, TelegramError> {
+    pub async fn start(
+        video: VideoDownload,
+        cache: Option<VideoChunkCache>,
+    ) -> Result<Self, TelegramError> {
         let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
             .await
             .map_err(|_| TelegramError::Unavailable)?;
@@ -50,10 +57,17 @@ impl Playback {
                     _ = connections.join_next(), if !connections.is_empty() => {},
                     accepted = listener.accept(), if connections.len() < 6 => {
                         let Ok((socket, _)) = accepted else { break };
-                        let (video, host, path) = (video.clone(), host.clone(), path.clone());
+                        let (video, host, path, cache) =
+                            (video.clone(), host.clone(), path.clone(), cache.clone());
                         connections.spawn(async move {
                             let service = service_fn(move |request| {
-                                serve(request, video.clone(), host.clone(), path.clone())
+                                serve(
+                                    request,
+                                    video.clone(),
+                                    host.clone(),
+                                    path.clone(),
+                                    cache.clone(),
+                                )
                             });
                             let mut http = http1::Builder::new();
                             http.keep_alive(false)
@@ -99,6 +113,7 @@ async fn serve(
     video: Arc<VideoDownload>,
     host: String,
     path: String,
+    cache: Option<VideoChunkCache>,
 ) -> Result<Response<Body>, Infallible> {
     let response = Response::builder()
         .header(header::CACHE_CONTROL, "private, no-store")
@@ -140,12 +155,29 @@ async fn serve(
     let chunks = stream::iter(start / CHUNK..=end / CHUNK)
         .map(move |index| {
             let video = video.clone();
+            let cache = cache.clone();
             async move {
-                let bytes = timeout(Duration::from_secs(45), video.chunk(index))
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .ok_or_else(|| io::Error::other("Video unavailable"))?;
+                let bytes = if let Some((ref store, ref media_key)) = cache
+                    && let Ok(Some(hit)) = store.get_video_chunk(SITE_TELEGRAM, media_key, index)
+                {
+                    hit
+                } else {
+                    let fetched = timeout(Duration::from_secs(45), video.chunk(index))
+                        .await
+                        .ok()
+                        .and_then(Result::ok)
+                        .ok_or_else(|| io::Error::other("Video unavailable"))?;
+                    if let Some((ref store, ref media_key)) = cache {
+                        let _ = store.put_video_chunk(
+                            SITE_TELEGRAM,
+                            None,
+                            media_key,
+                            index,
+                            &fetched,
+                        );
+                    }
+                    fetched
+                };
                 let at = index * CHUNK;
                 let from = start.saturating_sub(at) as usize;
                 let to = (end - at + 1).min(bytes.len() as u64) as usize;

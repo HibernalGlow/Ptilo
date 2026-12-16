@@ -6,6 +6,7 @@ class _Thread extends StatefulWidget {
     required this.chat,
     this.availableChats = const <TelegramChatItem>[],
     required this.client,
+    this.workspaceController,
     required this.wide,
     required this.expired,
     required this.onSending,
@@ -15,7 +16,10 @@ class _Thread extends StatefulWidget {
     this.onSaveSearchAsBubble,
     this.onHandoffWorks,
     this.initialSearchQuery,
+    this.autoOpenSearchResultsInBubble = false,
     this.initialViewMode = TelegramConversationViewMode.chat,
+    this.linkAppearance = const TelegramLinkAppearance(),
+    this.initialJumpMessageId,
     required this.drafts,
     this.settingsStore,
     this.topBarBubble,
@@ -29,6 +33,7 @@ class _Thread extends StatefulWidget {
   final TelegramChatItem chat;
   final List<TelegramChatItem> availableChats;
   final PtiloCoreClient client;
+  final PtiloWorkspaceController? workspaceController;
   final PtiloSettingsStore? settingsStore;
   final Widget? topBarBubble;
   final VoidCallback? onSync;
@@ -45,7 +50,10 @@ class _Thread extends StatefulWidget {
   final TelegramSaveSearchAsBubble? onSaveSearchAsBubble;
   final ValueChanged<PtiloReaderWorks>? onHandoffWorks;
   final String? initialSearchQuery;
+  final bool autoOpenSearchResultsInBubble;
   final TelegramConversationViewMode initialViewMode;
+  final TelegramLinkAppearance linkAppearance;
+  final int? initialJumpMessageId;
   final Map<int, String> drafts;
 
   @override
@@ -61,6 +69,7 @@ class _ThreadState extends State<_Thread> {
   final _items = <TelegramMessageItem>[];
   late TelegramConversationViewMode _viewMode = widget.initialViewMode;
   int? _next;
+  int? _highlightedMessageId;
   int _request = 0;
   bool _busy = false;
   bool _sending = false;
@@ -76,8 +85,59 @@ class _ThreadState extends State<_Thread> {
     if (initialQuery.isNotEmpty) {
       _searching = true;
       _search.text = initialQuery;
+      _load();
+    } else if (widget.initialJumpMessageId != null) {
+      _jumpToMessage(widget.initialJumpMessageId!);
+    } else {
+      _load();
     }
-    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _Thread oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final jumpId = widget.initialJumpMessageId;
+    if (jumpId != null && jumpId != oldWidget.initialJumpMessageId) {
+      _jumpToMessage(jumpId);
+    }
+  }
+
+  Future<void> _jumpToMessage(int messageId) async {
+    if (_items.any((m) => m.id == messageId)) {
+      setState(() => _highlightedMessageId = messageId);
+      return;
+    }
+    final request = ++_request;
+    final id = widget.chat.id;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _highlightedMessageId = messageId;
+      _items.clear();
+      _next = null;
+    });
+    try {
+      final result = await widget.client.telegramHistory(
+        id,
+        aroundMessageId: messageId,
+      );
+      if (!mounted || request != _request) return;
+      final page = (result['items'] as List).cast<_Data>();
+      final next = result['nextBeforeMessageId'] as int?;
+      final seen = <int>{};
+      for (final raw in page) {
+        if (raw['chatId'] == id && seen.add(raw['id'] as int)) {
+          _items.add(_toTelegramMessage(raw));
+        }
+      }
+      _next = next;
+    } catch (e) {
+      if (!mounted || request != _request) return;
+      _error = _code(e);
+      if (_error == 'AUTHENTICATION_REQUIRED') widget.expired();
+    } finally {
+      if (mounted && request == _request) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -92,30 +152,89 @@ class _ThreadState extends State<_Thread> {
     if (_sending || (older && (_busy || _next == null))) return;
     final request = ++_request;
     final id = widget.chat.id;
+    final nextQuery = older ? _query : _search.text.trim();
+    final isInitialUnfiltered = !older && nextQuery.isEmpty && _items.isEmpty;
     setState(() {
       _busy = true;
       _error = null;
       if (!older) {
-        _items.clear();
+        if (nextQuery != _query || nextQuery.isNotEmpty) {
+          _items.clear();
+        }
         _next = null;
-        _query = _search.text.trim();
+        _query = nextQuery;
       }
     });
     if (!older && _scroll.hasClients) _scroll.jumpTo(0);
+    var hydratedFromCache = false;
+    if (isInitialUnfiltered) {
+      try {
+        final cached = await widget.client.socialCacheTelegramHistory(id);
+        if (!mounted || request != _request) return;
+        final cachedPage = (cached['items'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => Map<String, Object?>.from(e))
+            .toList(growable: false);
+        if (cachedPage.isNotEmpty) {
+          final seen = <int>{};
+          final parsed = <TelegramMessageItem>[];
+          for (final raw in cachedPage) {
+            if (raw['chatId'] == id &&
+                raw['id'] is int &&
+                seen.add(raw['id'] as int)) {
+              parsed.add(_toTelegramMessage(raw));
+            }
+          }
+          if (parsed.isNotEmpty) {
+            hydratedFromCache = true;
+            setState(() {
+              _items
+                ..clear()
+                ..addAll(parsed);
+              _next = cached['nextBeforeMessageId'] as int?;
+            });
+          }
+        }
+      } catch (_) {
+        // Local cache is best-effort; proceed directly to live fetch.
+      }
+    }
     try {
       final result = _query.isEmpty
-          ? await widget.client.telegramHistory(id, beforeMessageId: _next)
+          ? await widget.client.telegramHistory(
+              id,
+              beforeMessageId: older ? _next : null,
+            )
           : await widget.client.telegramSearchMessages(_query, chatId: id);
       if (!mounted || request != _request) return;
-      final seen = {for (final item in _items) item.id};
       final page = (result['items'] as List).cast<_Data>();
       final next = result['nextBeforeMessageId'] as int?;
-      for (final raw in page) {
-        if (raw['chatId'] == id && seen.add(raw['id'] as int)) {
-          _items.add(_toTelegramMessage(raw));
+      if (!older) {
+        final seen = <int>{};
+        final refreshed = <TelegramMessageItem>[];
+        for (final raw in page) {
+          if (raw['chatId'] == id && seen.add(raw['id'] as int)) {
+            refreshed.add(_toTelegramMessage(raw));
+          }
+        }
+        _items
+          ..clear()
+          ..addAll(refreshed);
+      } else {
+        final seen = {for (final item in _items) item.id};
+        for (final raw in page) {
+          if (raw['chatId'] == id && seen.add(raw['id'] as int)) {
+            _items.add(_toTelegramMessage(raw));
+          }
         }
       }
-      _next = next == _next ? null : next;
+      if (!older &&
+          _query.isNotEmpty &&
+          page.any((raw) => raw['chatId'] == id && raw['id'] is int) &&
+          widget.autoOpenSearchResultsInBubble) {
+        widget.onSaveSearchAsBubble?.call(_query, widget.chat);
+      }
+      _next = older && next == _next ? null : next;
       if (!older && _query.isEmpty && widget.chat.unreadCount > 0) {
         unawaited(
           widget.client
@@ -125,8 +244,13 @@ class _ThreadState extends State<_Thread> {
       }
     } catch (e) {
       if (!mounted || request != _request) return;
-      _error = _code(e);
-      if (_error == 'AUTHENTICATION_REQUIRED') widget.expired();
+      final code = _code(e);
+      if (code == 'AUTHENTICATION_REQUIRED') {
+        _error = code;
+        widget.expired();
+      } else if (!hydratedFromCache && _items.isEmpty) {
+        _error = code;
+      }
     } finally {
       if (mounted && request == _request) setState(() => _busy = false);
     }
@@ -181,11 +305,7 @@ class _ThreadState extends State<_Thread> {
 
   Future<void> _editMessage(TelegramMessageItem item, String newText) async {
     try {
-      await widget.client.telegramEditMessage(
-        widget.chat.id,
-        item.id,
-        newText,
-      );
+      await widget.client.telegramEditMessage(widget.chat.id, item.id, newText);
       if (!mounted) return;
       final idx = _items.indexWhere((m) => m.id == item.id);
       if (idx >= 0) {
@@ -385,11 +505,8 @@ class _ThreadState extends State<_Thread> {
         key: const ValueKey('telegram_mode_chat'),
         value: TelegramConversationViewMode.chat,
         label: uiStrings.chatMode,
-        iconBuilder: (selected) => GlyphIcon(
-          AppGlyphs.comment,
-          fill: selected ? 1.0 : 0.0,
-          size: 16,
-        ),
+        iconBuilder: (selected) =>
+            GlyphIcon(AppGlyphs.comment, fill: selected ? 1.0 : 0.0, size: 16),
       ),
       PtiloHeaderTabOption<TelegramConversationViewMode>(
         key: const ValueKey('telegram_mode_waterfall'),
@@ -415,20 +532,41 @@ class _ThreadState extends State<_Thread> {
 
     final pageActions = <PtiloHeaderActionSpec>[
       if (_searching &&
+          widget.onSaveSearchAsBubble != null &&
+          (_query.isNotEmpty || _search.text.trim().isNotEmpty))
+        PtiloHeaderActionSpec(
+          id: 'save_search_bubble',
+          key: const ValueKey('telegram_thread_save_search_bubble'),
+          label: uiStrings.saveSearchAsBubble,
+          tooltip: uiStrings.saveSearchAsBubble,
+          icon: const GlyphIcon(AppGlyphs.bookmark, size: 18),
+          onPressed: () {
+            final q = _search.text.trim().isNotEmpty
+                ? _search.text.trim()
+                : _query;
+            if (q.isNotEmpty) {
+              widget.onSaveSearchAsBubble!(q, widget.chat);
+            }
+          },
+        ),
+      if (_searching &&
           widget.onHandoffWorks != null &&
           _items.any((item) => item.isMediaWork))
         PtiloHeaderActionSpec(
           id: 'handoff_search_results',
           key: const ValueKey('telegram_channel_search_handoff'),
-          label: '将搜索结果移交给 Rossi',
-          tooltip: '将搜索结果移交给 Rossi',
+          label: uiStrings.readerHandoffSearch,
+          tooltip: uiStrings.readerHandoffSearch,
           icon: const GlyphIcon(AppGlyphs.book, size: 18),
           onPressed: () => widget.onHandoffWorks!(
-            PtiloReaderWorks(
+            _buildTelegramReaderWorks(
+              context,
               title: _query,
-              items: _items
+              initialItems: _items
                   .where((item) => item.isMediaWork)
-                  .map((item) => _telegramWorkToArtwork(context, item.raw)),
+                  .map((item) => item.raw),
+              client: widget.client,
+              workspaceController: widget.workspaceController,
             ),
           ),
         ),
@@ -714,6 +852,8 @@ class _ThreadState extends State<_Thread> {
                     if (item.text.isNotEmpty)
                       TelegramRichText(
                         text: item.text,
+                        entities: item.entities,
+                        linkAppearance: widget.linkAppearance,
                         style:
                             textTheme.bodyMedium ??
                             const TextStyle(fontSize: 14),
@@ -848,8 +988,10 @@ class _ThreadState extends State<_Thread> {
         });
       },
       onOpenLink: widget.onOpenLink,
+      linkAppearance: widget.linkAppearance,
       onOpenProfile: widget.onOpenProfile,
       onSaveSearchAsBubble: widget.onSaveSearchAsBubble,
+      highlightedMessageId: _highlightedMessageId,
       mediaBuilder: _buildMedia,
       strings: uiStrings,
     );

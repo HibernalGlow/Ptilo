@@ -36,10 +36,7 @@ String _timestamp(BuildContext context, _Data item) {
   return '${locale.formatShortDate(time)} · ${locale.formatTimeOfDay(TimeOfDay.fromDateTime(time))}';
 }
 
-typedef _TelegramWorkEntry = ({
-  _Data item,
-  ValueChanged<String> onSearchTag,
-});
+typedef _TelegramWorkEntry = ({_Data item, ValueChanged<String> onSearchTag});
 
 /// 将 Telegram 媒体消息适配为 [PtiloArtworkItem]，直接交由 Pixiv 共享详情组件
 /// [PtiloLiveDetailHost] + [PtiloIllustInspectorPane] 渲染。
@@ -101,6 +98,147 @@ PtiloArtworkItem _telegramWorkToArtwork(BuildContext context, _Data item) {
   );
 }
 
+Future<OpenMediaRequest> _resolveTelegramMediaRequest({
+  required PtiloArtworkItem art,
+  required _Data item,
+  required PtiloCoreClient client,
+  required PtiloWorkspaceController? workspaceController,
+  required MediaReaderCollection collection,
+}) async {
+  if (item['video'] is _Data) {
+    final stream = await client.telegramOpenVideo(
+      item['chatId'] as int,
+      item['id'] as int,
+    );
+    Future<void> closeStream() async {
+      try {
+        await client.telegramCloseVideo(stream.id);
+      } on PtiloBridgeError {
+        // The stream can be revoked when the Telegram session expires.
+      }
+    }
+
+    final uri = Uri.parse(stream.url);
+    final readerUrl = uri
+        .replace(
+          queryParameters: {...uri.queryParameters, 'venire_media': 'video'},
+        )
+        .toString();
+    final sessionDelegate = workspaceController == null
+        ? ReaderSessionDelegate(
+            persistInHostHistory: false,
+            onReaderClosed: closeStream,
+          )
+        : buildPtiloReaderSessionDelegate(
+            workspaceController,
+            art,
+            onReaderClosed: closeStream,
+          );
+    final request = buildPtiloMediaRequest(
+      art: art,
+      client: client,
+      collection: collection,
+      videoUrls: [readerUrl],
+      sessionDelegate: sessionDelegate,
+    );
+    if (request == null) {
+      await closeStream();
+      throw StateError('Telegram video could not be resolved');
+    }
+    return request;
+  }
+
+  final image = item['image'];
+  if (image is! _Data) throw StateError('Telegram message has no media');
+  final bytes = await client.telegramMessageImage(
+    item['chatId'] as int,
+    item['id'] as int,
+    full: true,
+  );
+  final file = File(
+    '${Directory.systemTemp.path}/venire_tg_${item['chatId']}_${item['id']}_${DateTime.now().microsecondsSinceEpoch}.jpg',
+  );
+  await file.writeAsBytes(bytes, flush: true);
+  Future<void> releaseFile() async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+
+  final sessionDelegate = workspaceController == null
+      ? ReaderSessionDelegate(
+          persistInHostHistory: false,
+          onReaderClosed: releaseFile,
+        )
+      : buildPtiloReaderSessionDelegate(
+          workspaceController,
+          art,
+          onReaderClosed: releaseFile,
+        );
+  final request = buildPtiloMediaRequest(
+    art: art,
+    client: client,
+    collection: collection,
+    pageUrlsOverride: ['telegram-image://${item['chatId']}/${item['id']}.jpg'],
+    imageFileResolver: (_) async => file.path,
+    sessionDelegate: sessionDelegate,
+  );
+  if (request == null) {
+    await releaseFile();
+    throw StateError('Telegram image could not be resolved');
+  }
+  return request;
+}
+
+PtiloReaderWorks _buildTelegramReaderWorks(
+  BuildContext context, {
+  required String title,
+  required Iterable<_Data> initialItems,
+  required PtiloCoreClient client,
+  required PtiloWorkspaceController? workspaceController,
+  String? cursor,
+  Future<({List<_Data> items, String? nextCursor})> Function(String cursor)?
+  loadPage,
+}) {
+  final messagesByWorkId = <String, _Data>{};
+  final resolvedRequests = <String, Future<OpenMediaRequest>>{};
+  List<PtiloArtworkItem> mapItems(Iterable<_Data> items) => [
+    for (final item in items.where(_isMediaWork))
+      () {
+        final work = _telegramWorkToArtwork(context, item);
+        messagesByWorkId[work.id] = item;
+        return work;
+      }(),
+  ];
+  return PtiloReaderWorks(
+    title: title,
+    items: mapItems(initialItems),
+    cursor: cursor,
+    loadPage: loadPage == null
+        ? null
+        : (next) async {
+            final page = await loadPage(next);
+            if (!context.mounted) {
+              throw StateError('Telegram profile is no longer available');
+            }
+            return PtiloPagedResult(
+              items: mapItems(page.items),
+              nextCursor: page.nextCursor,
+            );
+          },
+    resolveMedia: (work, {required collection}) => resolvedRequests.putIfAbsent(
+      work.id,
+      () => _resolveTelegramMediaRequest(
+        art: work,
+        item: messagesByWorkId[work.id]!,
+        client: client,
+        workspaceController: workspaceController,
+        collection: collection,
+      ),
+    ),
+  );
+}
+
 Widget? _buildTelegramLiveMedia(
   BuildContext context, {
   required _Data item,
@@ -133,6 +271,7 @@ Widget? _buildTelegramLiveMedia(
       messageId: item['id'] as int,
       image: image,
       expired: expired,
+      open: onOpenReader,
       full: true,
     );
   }
@@ -172,12 +311,14 @@ Future<void> _handoffTelegramWorkToRossi(
       streamId = stream.id;
       if (!context.mounted) return;
       final parsed = Uri.parse(stream.url);
-      final readerUrl = parsed.replace(
-        queryParameters: <String, String>{
-          ...parsed.queryParameters,
-          'venire_media': 'video',
-        },
-      ).toString();
+      final readerUrl = parsed
+          .replace(
+            queryParameters: <String, String>{
+              ...parsed.queryParameters,
+              'venire_media': 'video',
+            },
+          )
+          .toString();
       await handoffIllustToRossi(
         context: context,
         dispatcher: dispatcher,
@@ -214,6 +355,27 @@ Future<void> _handoffTelegramWorkToRossi(
   final image = item['image'];
   if (image is _Data) {
     File? tempFile;
+    var readerOwnsFile = false;
+    Future<void> releaseTempFile() async {
+      final file = tempFile;
+      tempFile = null;
+      if (file == null) return;
+      try {
+        if (await file.exists()) await file.delete();
+      } catch (_) {}
+    }
+
+    final imageSessionDelegate = workspaceController != null
+        ? buildPtiloReaderSessionDelegate(
+            workspaceController,
+            art,
+            onOpenTag: onOpenTag,
+            onReaderClosed: releaseTempFile,
+          )
+        : ReaderSessionDelegate(
+            persistInHostHistory: false,
+            onReaderClosed: releaseTempFile,
+          );
     try {
       final bytes = await client.telegramMessageImage(
         item['chatId'] as int,
@@ -221,13 +383,12 @@ Future<void> _handoffTelegramWorkToRossi(
         full: true,
       );
       if (!context.mounted) return;
-      final file = File(
+      final file = tempFile = File(
         '${Directory.systemTemp.path}/venire_tg_${item['chatId']}_${item['id']}_${DateTime.now().microsecondsSinceEpoch}.jpg',
       );
       await file.writeAsBytes(bytes, flush: true);
-      tempFile = file;
       if (!context.mounted) return;
-      await handoffIllustToRossi(
+      final result = await handoffIllustToRossi(
         context: context,
         dispatcher: dispatcher,
         art: art,
@@ -237,8 +398,9 @@ Future<void> _handoffTelegramWorkToRossi(
           'telegram-image://${item['chatId']}/${item['id']}.jpg',
         ],
         imageFileResolver: (_) async => file.path,
-        sessionDelegate: sessionDelegate,
+        sessionDelegate: imageSessionDelegate,
       );
+      readerOwnsFile = inSwimlane && (result?.success ?? false);
     } catch (error) {
       if (_code(error) == 'AUTHENTICATION_REQUIRED') {
         expired();
@@ -252,11 +414,7 @@ Future<void> _handoffTelegramWorkToRossi(
         );
       }
     } finally {
-      if (tempFile != null) {
-        try {
-          if (await tempFile.exists()) await tempFile.delete();
-        } catch (_) {}
-      }
+      if (!readerOwnsFile) await releaseTempFile();
     }
   }
 }
@@ -269,6 +427,7 @@ class _WorkDetailPane extends StatefulWidget {
     required this.expired,
     required this.onSearchTag,
     required this.onClose,
+    this.onOpenReader,
     required this.presentationStyle,
     required this.sidebarSide,
     required this.sidebarPinned,
@@ -281,6 +440,7 @@ class _WorkDetailPane extends StatefulWidget {
   final VoidCallback expired;
   final ValueChanged<String> onSearchTag;
   final VoidCallback onClose;
+  final VoidCallback? onOpenReader;
   final PtiloDetailPresentationStyle presentationStyle;
   final PtiloDetailSidebarSide sidebarSide;
   final bool sidebarPinned;
@@ -431,6 +591,7 @@ class _WorkDetailPaneState extends State<_WorkDetailPane> {
                     messageId: item['id'] as int,
                     image: media,
                     expired: widget.expired,
+                    open: widget.onOpenReader,
                     full: true,
                   ),
           )

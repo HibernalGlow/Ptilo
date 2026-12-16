@@ -28,6 +28,7 @@ class _MessageImage extends StatefulWidget {
 
 class _MessageImageState extends State<_MessageImage> {
   ImageProvider? _provider;
+  bool _evictOnDispose = true;
   bool _failed = false;
   bool get _hidden => !widget.full && widget.image['spoiler'] == true;
 
@@ -39,22 +40,46 @@ class _MessageImageState extends State<_MessageImage> {
 
   @override
   void dispose() {
-    _provider?.evict();
+    if (_evictOnDispose) {
+      _provider?.evict();
+    }
     super.dispose();
   }
 
   Future<void> _load() async {
     try {
-      final bytes = await widget.client.telegramMessageImage(
+      final media = await widget.client.telegramMessageImageMedia(
         widget.chatId,
         widget.messageId,
         full: widget.full,
       );
       if (!mounted) return;
       final edge = widget.full ? 3072 : 1024;
+      ImageProvider? base;
+      var evictOnDispose = true;
+      final path = media.path;
+      if (!kIsWeb && path != null && path.isNotEmpty) {
+        final file = File(path);
+        if (await file.exists()) {
+          if (!mounted) return;
+          base = FileImage(file);
+          evictOnDispose = false;
+        }
+      }
+      if (base == null) {
+        final bytes = media.bytes;
+        if (bytes == null || bytes.isEmpty) {
+          throw const PtiloBridgeError(
+            code: 'TELEGRAM_INVALID_RESPONSE',
+            message: 'Image unavailable',
+          );
+        }
+        base = MemoryImage(bytes);
+      }
       setState(() {
+        _evictOnDispose = evictOnDispose;
         _provider = ResizeImage(
-          MemoryImage(bytes),
+          base!,
           width: edge,
           height: edge,
           policy: ResizeImagePolicy.fit,
@@ -118,7 +143,12 @@ class _MessageImageState extends State<_MessageImage> {
         if (frame == null) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (widget.full) return InteractiveViewer(maxScale: 6, child: child);
+        if (widget.full) {
+          final viewer = InteractiveViewer(maxScale: 6, child: child);
+          return widget.open == null
+              ? viewer
+              : GestureDetector(onTap: widget.open, child: viewer);
+        }
         return Semantics(
           button: true,
           label: widget.videoPoster ? s.play : s.openPhoto,

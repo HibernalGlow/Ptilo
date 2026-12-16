@@ -17,6 +17,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart' as app_l10n;
 import 'package:ptilo_flutter/features/telegram/ptilo_telegram_page.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_media_player/venire_media_player.dart';
 import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:venire_telegram_ui/venire_telegram_ui.dart';
@@ -97,7 +98,11 @@ void main() {
       'messages.video.close': (_) => {'closed': true},
     });
   });
-  Future<void> open(WidgetTester tester, {double width = 1200}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    double width = 1200,
+    Future<void> Function(Map<String, Object?> item)? onOpenWorkInReader,
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 890);
     addTearDown(tester.view.resetPhysicalSize);
@@ -112,7 +117,10 @@ void main() {
                 ? 'TelegramSample'
                 : null,
           ),
-          home: PtiloTelegramPage(client: rpc.client),
+          home: PtiloTelegramPage(
+            client: rpc.client,
+            onOpenWorkInReader: onOpenWorkInReader,
+          ),
         ),
       ),
     );
@@ -164,8 +172,13 @@ void main() {
       expect(find.byType(PtiloDetailOverlayHost), findsOneWidget);
       expect(find.byType(PtiloDockedDetailRow), findsOneWidget);
       expect(find.byType(VenireSideDetailShell), findsOneWidget);
-      expect(find.byKey(const ValueKey('telegram-thread-pane')), findsOneWidget);
-      final detailPane = find.byKey(const ValueKey('telegram-work-detail-pane'));
+      expect(
+        find.byKey(const ValueKey('telegram-thread-pane')),
+        findsOneWidget,
+      );
+      final detailPane = find.byKey(
+        const ValueKey('telegram-work-detail-pane'),
+      );
       Finder inDetail(Finder child) =>
           find.descendant(of: detailPane, matching: child);
       expect(inDetail(find.text('Me')), findsOneWidget);
@@ -180,7 +193,9 @@ void main() {
       expect(
         tester.getTopLeft(detailPane).dx,
         greaterThan(
-          tester.getTopLeft(find.byKey(const ValueKey('telegram-thread-pane'))).dx,
+          tester
+              .getTopLeft(find.byKey(const ValueKey('telegram-thread-pane')))
+              .dx,
         ),
       );
       await capture(tester, 'synthetic-work');
@@ -189,14 +204,26 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('telegram-details-1')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.byKey(const ValueKey('telegram_detail_tabs')), findsOneWidget);
-      expect(find.byKey(const ValueKey('telegram_detail_tab_42:2')), findsOneWidget);
-      expect(find.byKey(const ValueKey('telegram_detail_tab_42:1')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('telegram_detail_tabs')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('telegram_detail_tab_42:2')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('telegram_detail_tab_42:1')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('telegram_detail_tab_42:2')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       await decode(tester);
-      expect(rpc.calls.where((c) => c.$1 == 'messages.video.close'), isNotEmpty);
+      expect(
+        rpc.calls.where((c) => c.$1 == 'messages.video.close'),
+        isNotEmpty,
+      );
       await tester.tap(inDetail(find.text('#sky')));
       await tester.pumpAndSettle();
       expect(rpc.calls.last.$1, 'messages.search');
@@ -204,6 +231,139 @@ void main() {
       expect(find.text('Field notes'), findsOneWidget);
     },
   );
+  testWidgets(
+    'tapping Telegram detail image opens Reader while pinch remains a zoom gesture',
+    (tester) async {
+      var readerOpens = 0;
+      await open(tester, onOpenWorkInReader: (_) async => readerOpens++);
+      await decode(tester);
+      await tester.tap(find.byKey(const ValueKey('telegram-details-2')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await decode(tester);
+
+      final viewer = find.descendant(
+        of: find.byKey(const ValueKey('telegram-work-detail-pane')),
+        matching: find.byType(InteractiveViewer),
+      );
+      expect(viewer, findsOneWidget);
+      final image = find.descendant(
+        of: viewer,
+        matching: find.byType(RawImage),
+      );
+      double renderedImageScale() => tester
+          .renderObject<RenderBox>(image)
+          .getTransformTo(null)
+          .getMaxScaleOnAxis();
+
+      final initialImageScale = renderedImageScale();
+      await tester.tap(viewer);
+      await tester.pumpAndSettle();
+      expect(readerOpens, 1);
+
+      final center = tester.getCenter(viewer);
+      final first = await tester.startGesture(center, pointer: 1);
+      final second = await tester.startGesture(
+        center + const Offset(40, 0),
+        pointer: 2,
+      );
+      await first.moveBy(const Offset(-30, 0));
+      await second.moveBy(const Offset(30, 0));
+      await first.up();
+      await second.up();
+      await tester.pumpAndSettle();
+      expect(readerOpens, 1);
+      expect(renderedImageScale(), greaterThan(initialImageScale));
+    },
+  );
+
+  testWidgets(
+    'Telegram image Reader handoff keeps temp file valid until Reader closes and cleans up on failure',
+    (tester) async {
+      OpenMediaRequest? captured;
+      CapabilityResult nextResult = const CapabilityResult.ok(
+        handledByModuleId: 'rossi',
+      );
+      final dispatcher = _TestCapabilityDispatcher((request) async {
+        debugPrint('telegram handoff test dispatcher got ${request.runtimeType}');
+        if (request is OpenMediaRequest) captured = request;
+        return nextResult;
+      });
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 890);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        app_l10n.TranslationProvider(
+          child: MaterialApp(
+            home: PtiloTelegramPage(
+              client: rpc.client,
+              dispatcher: dispatcher,
+              embedded: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.saved));
+      await tester.pump();
+      await decode(tester);
+
+      await tester.tap(find.byKey(const ValueKey('telegram-details-2')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await decode(tester);
+
+      final viewer = find.descendant(
+        of: find.byKey(const ValueKey('telegram-work-detail-pane')),
+        matching: find.byType(InteractiveViewer),
+      );
+      expect(viewer, findsOneWidget);
+      Future<void> waitForHandoff() async {
+        await tester.runAsync(() async {
+          for (var attempt = 0; captured == null && attempt < 100; attempt++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        });
+        await tester.pumpAndSettle();
+      }
+
+      // 1. Successful swimlane handoff: resolver returns a valid existing file
+      //    during the session, and onReaderClosed deletes it.
+      await tester.tap(viewer);
+      await waitForHandoff();
+      expect(captured, isNotNull);
+      final resolvedPath = await tester.runAsync(
+        () => captured!.imageFileResolver!(captured!.pageUrls.first),
+      );
+      expect(resolvedPath, isNotNull);
+      expect(File(resolvedPath!).existsSync(), isTrue);
+      expect(File(resolvedPath).readAsBytesSync(), sunset);
+
+      expect(captured!.sessionDelegate?.onReaderClosed, isNotNull);
+      await tester.runAsync(
+        () => Future<void>.value(captured!.sessionDelegate!.onReaderClosed!()),
+      );
+      expect(File(resolvedPath).existsSync(), isFalse);
+
+      // 2. Failed handoff: temp file is deleted immediately with no residue.
+      captured = null;
+      nextResult = const CapabilityResult.failed(
+        handledByModuleId: 'rossi',
+        error: 'reader unavailable',
+      );
+      await tester.tap(viewer);
+      await waitForHandoff();
+      expect(captured, isNotNull);
+      final failedPath = await tester.runAsync(
+        () => captured!.imageFileResolver!(captured!.pageUrls.first),
+      );
+      expect(failedPath, isNotNull);
+      expect(File(failedPath!).existsSync(), isFalse);
+    },
+  );
+
   testWidgets(
     'text-only messages are not treated as works and have no work detail entry',
     (tester) async {
@@ -218,7 +378,10 @@ void main() {
       await tester.tap(find.text('Field notes'));
       await tester.pumpAndSettle();
       expect(find.byType(PtiloDetailOverlayHost), findsNothing);
-      expect(find.byKey(const ValueKey('telegram-work-detail-pane')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('telegram-work-detail-pane')),
+        findsNothing,
+      );
       expect(rpc.calls.last.$1, 'messages.history');
     },
   );
@@ -504,4 +667,14 @@ void main() {
       throwsA(isA<PtiloBridgeError>()),
     );
   });
+}
+
+final class _TestCapabilityDispatcher implements CapabilityDispatcher {
+  _TestCapabilityDispatcher(this._handler);
+
+  final Future<CapabilityResult> Function(CapabilityRequest request) _handler;
+
+  @override
+  Future<CapabilityResult> dispatch(CapabilityRequest request) =>
+      _handler(request);
 }

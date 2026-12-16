@@ -315,4 +315,72 @@ void main() {
       expect(tester.widget<TextField>(compose).controller!.text, isEmpty);
     },
   );
+
+  testWidgets(
+    'switching sections retains loaded chats, active thread, and draft without reloading',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1000, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en', 'US'),
+          supportedLocales: const [Locale('en', 'US'), Locale('zh', 'CN')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: PtiloTelegramPage(
+            client: rpc.client,
+            sidebar: (section, select) => SizedBox(
+              width: 80,
+              child: Column(
+                children: [
+                  TextButton(
+                    key: const ValueKey('nav-chats'),
+                    onPressed: () => select(PtiloTelegramSection.chats),
+                    child: const Text('ChatsTab'),
+                  ),
+                  TextButton(
+                    key: const ValueKey('nav-messages'),
+                    onPressed: () => select(PtiloTelegramSection.messages),
+                    child: const Text('MessagesTab'),
+                  ),
+                  TextButton(
+                    key: const ValueKey('nav-account'),
+                    onPressed: () => select(PtiloTelegramSection.account),
+                    child: const Text('AccountTab'),
+                  ),
+                  TextButton(
+                    key: const ValueKey('nav-settings'),
+                    onPressed: () => select(PtiloTelegramSection.settings),
+                    child: const Text('SettingsTab'),
+                  ),
+                ],
+              ),
+            ),
+            settingsBuilder: (_) => const Center(child: Text('SettingsPane')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(rpc.calls.where((c) => c.$1 == 'chats.list'), hasLength(1));
+      await tap(tester, find.text('Orchid'));
+      expect(rpc.calls.where((c) => c.$1 == 'messages.history'), hasLength(1));
+      expect(find.text('Hello'), findsOneWidget);
+      await tester.enterText(compose, 'draft keep');
+      await tester.pump();
+
+      await tap(tester, find.byKey(const ValueKey('nav-messages')));
+      await tap(tester, find.byKey(const ValueKey('nav-account')));
+      await tap(tester, find.byKey(const ValueKey('nav-settings')));
+      expect(find.text('SettingsPane'), findsOneWidget);
+      await tap(tester, find.byKey(const ValueKey('nav-chats')));
+
+      expect(find.text('Orchid'), findsOneWidget);
+      expect(find.text('Hello'), findsOneWidget);
+      expect(tester.widget<TextField>(compose).controller!.text, 'draft keep');
+      expect(rpc.calls.where((c) => c.$1 == 'chats.list'), hasLength(1));
+      expect(rpc.calls.where((c) => c.$1 == 'messages.history'), hasLength(1));
+    },
+  );
 }
