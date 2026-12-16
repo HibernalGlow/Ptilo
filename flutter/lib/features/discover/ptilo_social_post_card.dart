@@ -18,6 +18,7 @@ import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 part 'ptilo_social_post_flare.dart';
+part 'ptilo_social_post_flare_actions.dart';
 
 /// 对齐原版 CMP `PtiloAdaptiveSocialFeed.kt`：`SocialFeedMaxWidth = 960.dp`。
 const double kPtiloSocialFeedMaxWidth = 960.0;
@@ -154,6 +155,16 @@ class PtiloSocialIllustPost extends StatelessWidget {
     this.repostLabel,
     this.expandTextLabel,
     this.collapseTextLabel,
+    this.extraContent,
+    this.retweeted = false,
+    this.xBookmarked = false,
+    this.actionsEnabled = true,
+    this.onReply,
+    this.onRetweet,
+    this.onQuote,
+    this.onToggleXBookmark,
+    this.onOpenConversation,
+    this.onOpenArticle,
   });
 
   final PtiloArtworkItem artwork;
@@ -199,6 +210,16 @@ class PtiloSocialIllustPost extends StatelessWidget {
   final String? repostLabel;
   final String? expandTextLabel;
   final String? collapseTextLabel;
+  final Widget? extraContent;
+  final bool retweeted;
+  final bool xBookmarked;
+  final bool actionsEnabled;
+  final VoidCallback? onReply;
+  final VoidCallback? onRetweet;
+  final VoidCallback? onQuote;
+  final VoidCallback? onToggleXBookmark;
+  final VoidCallback? onOpenConversation;
+  final VoidCallback? onOpenArticle;
 
   @override
   Widget build(BuildContext context) {
@@ -232,6 +253,16 @@ class PtiloSocialIllustPost extends StatelessWidget {
         expandTextLabel: expandTextLabel,
         collapseTextLabel: collapseTextLabel,
         headerWidget: headerWidget,
+        extraContent: extraContent,
+        retweeted: retweeted,
+        xBookmarked: xBookmarked,
+        actionsEnabled: actionsEnabled,
+        onReply: onReply,
+        onRetweet: onRetweet,
+        onQuote: onQuote,
+        onToggleXBookmark: onToggleXBookmark,
+        onOpenConversation: onOpenConversation,
+        onOpenArticle: onOpenArticle,
       );
     }
     final style = resolvePtiloSocialInfoStyle(context, override: infoStyle);

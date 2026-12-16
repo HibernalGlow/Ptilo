@@ -75,8 +75,21 @@ class _FeedState {
   String? errorDetail;
 }
 
+class _SiteHomeSnapshot {
+  _SiteHomeSnapshot({
+    required this.feeds,
+    required this.selected,
+    required this.positions,
+  });
+
+  final Map<PtiloHomeFeed, _FeedState> feeds;
+  PtiloHomeFeed selected;
+  final PageStorageBucket positions;
+}
+
 class PtiloSiteHomeState extends State<PtiloSiteHome> {
-  final _feeds = <PtiloHomeFeed, _FeedState>{};
+  final _sessionSnapshots = <Record, _SiteHomeSnapshot>{};
+  Map<PtiloHomeFeed, _FeedState> _feeds = <PtiloHomeFeed, _FeedState>{};
   late PtiloHomeFeed _selected;
   late Record _session;
   PageStorageBucket _positions = PageStorageBucket();
@@ -108,6 +121,11 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
     super.initState();
     _session = _currentSession;
     _selected = widget.feeds.first;
+    _sessionSnapshots[_session] = _SiteHomeSnapshot(
+      feeds: _feeds,
+      selected: _selected,
+      positions: _positions,
+    );
     _ensureLoaded();
   }
 
@@ -115,11 +133,35 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
   void didUpdateWidget(PtiloSiteHome oldWidget) {
     super.didUpdateWidget(oldWidget);
     final session = _currentSession;
-    if (_session != session || !widget.feeds.contains(_selected)) {
+    if (_session != session) {
+      // Preserve the outgoing site's loaded feeds, active tab, and scroll positions.
+      _sessionSnapshots[_session] = _SiteHomeSnapshot(
+        feeds: _feeds,
+        selected: _selected,
+        positions: _positions,
+      );
       _session = session;
-      _feeds.clear();
-      _positions = PageStorageBucket();
+      final restored = _sessionSnapshots[session];
+      if (restored != null) {
+        _feeds = restored.feeds;
+        _positions = restored.positions;
+        _selected = widget.feeds.contains(restored.selected)
+            ? restored.selected
+            : widget.feeds.first;
+        restored.selected = _selected;
+      } else {
+        _feeds = <PtiloHomeFeed, _FeedState>{};
+        _positions = PageStorageBucket();
+        _selected = widget.feeds.first;
+        _sessionSnapshots[session] = _SiteHomeSnapshot(
+          feeds: _feeds,
+          selected: _selected,
+          positions: _positions,
+        );
+      }
+    } else if (!widget.feeds.contains(_selected)) {
       _selected = widget.feeds.first;
+      _sessionSnapshots[_session]?.selected = _selected;
     }
     _ensureLoaded();
   }
@@ -453,9 +495,9 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
                                           .textTheme
                                           .bodySmall
                                           ?.copyWith(
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onSurfaceVariant,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
                                           ),
                                     ),
                                   ),

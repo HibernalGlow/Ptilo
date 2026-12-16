@@ -9,11 +9,60 @@ String formatPtiloMediaDuration(int durationMs) {
   return '$minutes:${seconds.toString().padLeft(2, '0')}';
 }
 
-/// 将 ISO/常见时间字符串压缩为信息流紧凑日期展示。
+const Map<String, int> _kTwitterMonthMap = <String, int>{
+  'jan': 1,
+  'feb': 2,
+  'mar': 3,
+  'apr': 4,
+  'may': 5,
+  'jun': 6,
+  'jul': 7,
+  'aug': 8,
+  'sep': 9,
+  'oct': 10,
+  'nov': 11,
+  'dec': 12,
+};
+
+final RegExp _kTwitterRfc2822Pattern = RegExp(
+  r'^[A-Za-z]{3}\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+([+-]\d{4})\s+(\d{4})$',
+);
+
+/// 解析 ISO-8601 或 Twitter/X RFC-2822（如 `Wed Dec 16 13:45:31 +0000 2026`）时间字符串。
+DateTime? _parseFlareTimestamp(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final iso = DateTime.tryParse(trimmed);
+  if (iso != null) return iso;
+  final match = _kTwitterRfc2822Pattern.firstMatch(trimmed);
+  if (match == null) return null;
+  final month = _kTwitterMonthMap[match.group(1)!.toLowerCase()];
+  if (month == null) return null;
+  final day = int.tryParse(match.group(2)!);
+  final hour = int.tryParse(match.group(3)!);
+  final minute = int.tryParse(match.group(4)!);
+  final second = int.tryParse(match.group(5)!);
+  final tzRaw = match.group(6)!;
+  final year = int.tryParse(match.group(7)!);
+  if (day == null ||
+      hour == null ||
+      minute == null ||
+      second == null ||
+      year == null) {
+    return null;
+  }
+  final tzSign = tzRaw.startsWith('-') ? -1 : 1;
+  final tzHours = int.tryParse(tzRaw.substring(1, 3)) ?? 0;
+  final tzMinutes = int.tryParse(tzRaw.substring(3, 5)) ?? 0;
+  final offset = Duration(hours: tzHours, minutes: tzMinutes) * tzSign;
+  return DateTime.utc(year, month, day, hour, minute, second).subtract(offset);
+}
+
+/// 将 ISO / Twitter RFC-2822 时间字符串压缩为信息流紧凑日期展示。
 String _formatFlareTimestamp(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return '';
-  final parsed = DateTime.tryParse(trimmed);
+  final parsed = _parseFlareTimestamp(trimmed);
   if (parsed != null) {
     final local = parsed.toLocal();
     final now = DateTime.now();
@@ -32,6 +81,9 @@ String _formatFlareTimestamp(String raw) {
   if (trimmed.length >= 16 && trimmed.contains('T')) {
     return trimmed.substring(0, 10);
   }
+  if (trimmed.length > 12) {
+    return trimmed.substring(0, 10);
+  }
   return trimmed;
 }
 
@@ -40,7 +92,7 @@ String _formatFlareTimestamp(String raw) {
 /// - 头部展示作者昵称、`@handle`、紧凑时间与可选关注按钮；
 /// - 正文支持长文本折叠与「展开全文 / 收起」；
 /// - 1/2/3/4+ 自适应外圆角媒体拼图（含视频时长/GIF 徽标与逐项点击打开详情页）；
-/// - 底部对齐 Flare `StatusActionButton` 的回复 / 转发 / 点赞互动条。
+/// - 底部对齐 Flare `StatusActionButton` 的回复 / 转发 / 点赞 / 书签 / 更多互动条。
 class _FlareSocialPostCard extends StatelessWidget {
   const _FlareSocialPostCard({
     required this.artwork,
@@ -69,6 +121,16 @@ class _FlareSocialPostCard extends StatelessWidget {
     this.expandTextLabel,
     this.collapseTextLabel,
     this.headerWidget,
+    this.extraContent,
+    this.retweeted = false,
+    this.xBookmarked = false,
+    this.actionsEnabled = true,
+    this.onReply,
+    this.onRetweet,
+    this.onQuote,
+    this.onToggleXBookmark,
+    this.onOpenConversation,
+    this.onOpenArticle,
   });
 
   final PtiloArtworkItem artwork;
@@ -97,6 +159,16 @@ class _FlareSocialPostCard extends StatelessWidget {
   final String? expandTextLabel;
   final String? collapseTextLabel;
   final Widget? headerWidget;
+  final Widget? extraContent;
+  final bool retweeted;
+  final bool xBookmarked;
+  final bool actionsEnabled;
+  final VoidCallback? onReply;
+  final VoidCallback? onRetweet;
+  final VoidCallback? onQuote;
+  final VoidCallback? onToggleXBookmark;
+  final VoidCallback? onOpenConversation;
+  final VoidCallback? onOpenArticle;
 
   @override
   Widget build(BuildContext context) {
@@ -130,7 +202,7 @@ class _FlareSocialPostCard extends StatelessWidget {
       child: InkWell(
         onTap: onOpenDetail,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final useSideAvatar =
@@ -193,6 +265,10 @@ class _FlareSocialPostCard extends StatelessWidget {
                       mediaTileKeyBuilder: mediaTileKeyBuilder,
                     ),
                   ],
+                  if (extraContent != null) ...[
+                    const SizedBox(height: 8),
+                    extraContent!,
+                  ],
                   const SizedBox(height: 6),
                   _FlareActionBar(
                     artwork: artwork,
@@ -205,6 +281,15 @@ class _FlareSocialPostCard extends StatelessWidget {
                     repostLabel: repostLabel,
                     onToggleBookmark: onToggleBookmark,
                     onOpenDetail: onOpenDetail,
+                    retweeted: retweeted,
+                    xBookmarked: xBookmarked,
+                    actionsEnabled: actionsEnabled,
+                    onReply: onReply,
+                    onRetweet: onRetweet,
+                    onQuote: onQuote,
+                    onToggleXBookmark: onToggleXBookmark,
+                    onOpenConversation: onOpenConversation,
+                    onOpenArticle: onOpenArticle,
                   ),
                 ],
               );
@@ -275,44 +360,63 @@ class _FlareStatusHeader extends StatelessWidget {
           child: GestureDetector(
             onTap: onTapAuthor,
             behavior: HitTestBehavior.opaque,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final avail = constraints.maxWidth.isFinite
+                    ? constraints.maxWidth
+                    : 200.0;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Flexible(
-                      child: Text(
-                        displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                    Text(
+                      displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    if (timestamp.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      Text(
-                        '· $timestamp',
-                        maxLines: 1,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                    if (cleanHandle.isNotEmpty || timestamp.isNotEmpty)
+                      Row(
+                        children: [
+                          if (cleanHandle.isNotEmpty)
+                            Flexible(
+                              child: Text(
+                                '@$cleanHandle',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          if (timestamp.isNotEmpty && avail >= 72) ...[
+                            if (cleanHandle.isNotEmpty)
+                              const SizedBox(width: 4),
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: cleanHandle.isNotEmpty
+                                    ? avail * 0.45
+                                    : avail,
+                              ),
+                              child: Text(
+                                cleanHandle.isNotEmpty
+                                    ? '· $timestamp'
+                                    : timestamp,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
                   ],
-                ),
-                if (cleanHandle.isNotEmpty)
-                  Text(
-                    '@$cleanHandle',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-              ],
+                );
+              },
             ),
           ),
         ),
@@ -323,7 +427,7 @@ class _FlareStatusHeader extends StatelessWidget {
             style: TextButton.styleFrom(
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              minimumSize: const Size(0, 32),
+              minimumSize: const Size(0, 30),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               backgroundColor: isFollowed
                   ? scheme.surfaceContainerHigh
@@ -748,146 +852,6 @@ class _FlareMediaCollage extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _FlareActionBar extends StatelessWidget {
-  const _FlareActionBar({
-    required this.artwork,
-    required this.bookmarked,
-    required this.likeEnabled,
-    required this.likeLabel,
-    required this.unlikeLabel,
-    required this.onToggleBookmark,
-    required this.onOpenDetail,
-    this.likeButtonKey,
-    this.replyLabel,
-    this.repostLabel,
-  });
-
-  final PtiloArtworkItem artwork;
-  final bool bookmarked;
-  final bool likeEnabled;
-  final Key? likeButtonKey;
-  final String likeLabel;
-  final String unlikeLabel;
-  final String? replyLabel;
-  final String? repostLabel;
-  final VoidCallback onToggleBookmark;
-  final VoidCallback onOpenDetail;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final muted = scheme.onSurfaceVariant;
-    final activeLikeColor = scheme.error;
-    final replyCount = artwork.replyCount;
-    final repostCount = artwork.repostCount;
-    final likeCount = artwork.bookmarkCount;
-    final mediaCount = artwork.resolvedMediaSlots.length;
-
-    return Row(
-      children: [
-        if (replyCount != null)
-          _FlareStatChip(
-            icon: Icons.chat_bubble_outline_rounded,
-            label: replyLabel != null && replyCount > 0
-                ? '${formatPtiloCompactCount(replyCount)} $replyLabel'
-                : (replyCount > 0 ? formatPtiloCompactCount(replyCount) : '0'),
-            color: muted,
-          ),
-        if (repostCount != null) ...[
-          const SizedBox(width: 14),
-          _FlareStatChip(
-            icon: Icons.repeat_rounded,
-            label: repostCount > 0 ? formatPtiloCompactCount(repostCount) : '0',
-            color: muted,
-          ),
-        ],
-        const Spacer(),
-        if (mediaCount > 1) ...[
-          _FlareStatChip(
-            icon: Icons.collections_outlined,
-            label: '$mediaCount',
-            color: muted,
-          ),
-          const SizedBox(width: 10),
-        ],
-        TextButton.icon(
-          key: likeButtonKey,
-          style: TextButton.styleFrom(
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            minimumSize: const Size(0, 34),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            foregroundColor: bookmarked ? activeLikeColor : muted,
-            backgroundColor: bookmarked
-                ? activeLikeColor.withValues(alpha: 0.12)
-                : Colors.transparent,
-            shape: const StadiumBorder(),
-          ),
-          onPressed: likeEnabled ? onToggleBookmark : null,
-          icon: Icon(
-            bookmarked
-                ? Icons.favorite_rounded
-                : Icons.favorite_border_rounded,
-            size: 17,
-          ),
-          label: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (likeCount > 0) ...[
-                Text(
-                  formatPtiloCompactCount(likeCount),
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: bookmarked ? activeLikeColor : muted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 4),
-              ],
-              Text(
-                bookmarked ? unlikeLabel : likeLabel,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: bookmarked ? activeLikeColor : muted,
-                  fontWeight: bookmarked ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _FlareStatChip extends StatelessWidget {
-  const _FlareStatChip({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: color,
-          ),
-        ),
-      ],
     );
   }
 }
