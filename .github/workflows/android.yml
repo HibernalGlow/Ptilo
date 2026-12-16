@@ -9,11 +9,27 @@ on:
 jobs:
   build-android-debug:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - name: 从 Infisical 拉取签名密钥 (OIDC)
+        uses: Infisical/secrets-action@v1.0.9
+        with:
+          method: "oidc"
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID || 'eecb0a28-d6c3-4daf-b135-ec38f6f30bd1' }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG || 'breeze-android-signing' }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG || 'prod' }}
+          domain: "https://app.infisical.com"
+      - name: 写入 Android 签名材料
+        run: |
+          python3 script/android/prepare_signing_from_infisical.py
+          test -s androidApp/key.properties
+          test -s androidApp/keystore.jks
       - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
@@ -225,11 +241,27 @@ jobs:
     needs: build-android-debug
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - name: 从 Infisical 拉取签名密钥 (OIDC)
+        uses: Infisical/secrets-action@v1.0.9
+        with:
+          method: "oidc"
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID || 'eecb0a28-d6c3-4daf-b135-ec38f6f30bd1' }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG || 'breeze-android-signing' }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG || 'prod' }}
+          domain: "https://app.infisical.com"
+      - name: 写入 Android 签名材料
+        run: |
+          python3 script/android/prepare_signing_from_infisical.py
+          test -s androidApp/key.properties
+          test -s androidApp/keystore.jks
       - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
@@ -238,20 +270,10 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           cache: gradle
 
-      - name: Decode Keystore
-        env:
-          ENCODED_STRING: ${{ secrets.SIGNING_KEY_STORE_BASE64 }}
-          SIGNING_KEY_STORE_PATH: androidApp/keystore.jks
-        run: echo "$ENCODED_STRING" | base64 -d > $SIGNING_KEY_STORE_PATH
-
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Build release apk
-        env:
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
         run: ./gradlew assembleFossRelease
 
       - name: Rename apk
