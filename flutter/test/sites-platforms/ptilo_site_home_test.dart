@@ -45,6 +45,7 @@ class _Host extends FixtureSiteHost {
     required String fnPath,
     required _Data args,
     _Data extern = const {},
+    _Data? siteNetworkProfile,
     String taskGroupKey = '',
   }) async {
     requests.add((sourceId, fnPath, args));
@@ -56,6 +57,7 @@ final class _Rust implements PtiloCoreTransport {
   final searches = <_Data>[];
   final collected = <_Data>[];
   final downloads = <_Data>[];
+  final stateEvents = <_Data>[];
   final follows = <String, _Data>{};
   bool fail = false;
   @override
@@ -71,6 +73,7 @@ final class _Rust implements PtiloCoreTransport {
     String method, [
     _Data params = const {},
   ]) async {
+    if (method == 'state.dispatch') stateEvents.add(params);
     if (method == 'booru.search') {
       searches.add(params);
       if (fail) throw StateError('offline');
@@ -91,6 +94,10 @@ final class _Rust implements PtiloCoreTransport {
       ok: true,
       result: {
         'data': switch (method) {
+          'state.view' => {'revision': 1},
+          'state.dispatch' => {
+            'snapshot': {'revision': 2},
+          },
           'booru.search' => _page(['77']),
           'source_follow.add' || 'source_follow.remove' => {
             'canonicalKey': params['canonicalKey'],
@@ -439,6 +446,7 @@ void main() {
   test(
     'single download resolves a preview before enqueueing the original',
     () async {
+      await controller.stateStore.hydrate();
       host.reply = (_) => {
         'id': '77',
         'nativeId': '77',
@@ -458,6 +466,7 @@ void main() {
       );
       expect(rust.downloads.single['referer'], 'https://gelbooru.com/');
       expect(rust.downloads.single.containsKey('cookieHeader'), isFalse);
+      expect(rust.stateEvents, isEmpty);
     },
   );
 

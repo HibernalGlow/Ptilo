@@ -32,6 +32,7 @@ class FixtureSiteHost implements VenireQjsPluginHost {
     required String fnPath,
     required Map<String, Object?> args,
     Map<String, Object?> extern = const {},
+    Map<String, Object?>? siteNetworkProfile,
     String taskGroupKey = '',
   }) async {
     calls++;
