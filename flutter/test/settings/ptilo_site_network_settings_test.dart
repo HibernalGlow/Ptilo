@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_site_network_editor.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_panes_system.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -50,7 +52,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Danbooru · danbooru').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('site_network_mode')));
+    final modeField = find.byKey(const ValueKey('site_network_mode'));
+    await tester.ensureVisible(modeField);
+    await tester.tap(modeField);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Connect directly and bypass proxies').last);
     await tester.pumpAndSettle();
@@ -81,6 +85,71 @@ void main() {
     expect(finalProfiles['danbooru']['mode'], 'rust_rhttp_direct');
     expect(finalProfiles['gelbooru']['mode'], 'custom_proxy');
     expect(finalProfiles['gelbooru']['proxyUrl'], 'socks5h://127.0.0.1:1080');
+  });
+
+  testWidgets('site management opens a policy editor pinned to that site', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    final controller = PtiloWorkspaceController(
+      client: client,
+      sourceRegistry: ContentSourceRegistry(),
+    );
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(controller.dispose);
+    addTearDown(store.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: VenireTheme.build(
+          brightness: Brightness.light,
+          preset: VenirePalettePreset.ptiloSage,
+        ),
+        home: Scaffold(
+          body: PtiloSystemSettingsDetailPane(
+            section: PtiloSettingSection.booruSources,
+            controller: controller,
+            settingsStore: store,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(ContentSourceCategory.booru.label).first);
+    await tester.pumpAndSettle();
+
+    final networkButton = find.byKey(const ValueKey('booru_network_danbooru'));
+    await tester.ensureVisible(networkButton);
+    if (tester.getTopLeft(networkButton).dy < 0) {
+      await tester.drag(
+        find.byKey(const ValueKey('settings_pane_booruSources')),
+        const Offset(0, 180),
+      );
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(networkButton);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PtiloSiteNetworkEditor), findsOneWidget);
+    expect(find.text('Danbooru · danbooru'), findsOneWidget);
+    expect(find.byKey(const ValueKey('site_network_source')), findsNothing);
+
+    final modeField = find.byKey(const ValueKey('site_network_mode'));
+    await tester.ensureVisible(modeField);
+    await tester.tap(modeField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Connect directly and bypass proxies').last);
+    await tester.pumpAndSettle();
+
+    final savedRaw = await client.getSetting('network.sitePolicies');
+    final savedProfiles = jsonDecode(savedRaw!) as Map<String, dynamic>;
+    expect(savedProfiles['danbooru']['mode'], 'rust_rhttp_direct');
+    expect(savedProfiles.containsKey('gelbooru'), isFalse);
   });
 
   testWidgets('benchmark applies the selected policy and keeps it on failure', (

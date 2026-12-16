@@ -22,6 +22,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_bookmark_novel_do
 import 'package:ptilo_flutter/features/settings/ptilo_settings_mute_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_permission_center_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_site_login_dialog.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_site_network_editor.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_catalog.dart';
@@ -32,6 +33,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_topic_dialogs.dar
 import 'package:ptilo_flutter/features/settings/ptilo_sync_settings_pane.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:ptilo_flutter/workspace/ptilo_external_engine_resolver.dart';
 
 part 'ptilo_settings_panes_system_more.dart';
 part 'ptilo_settings_panes_system_about.dart';
@@ -228,6 +230,14 @@ class _PtiloSystemSettingsDetailPaneState
                     store: widget.settingsStore,
                   ),
                 ),
+                if (ptiloResolveRustEngineForSource(d.id) != null)
+                  IconButton(
+                    key: ValueKey('booru_network_${d.id}'),
+                    tooltip: s.site_network_title,
+                    icon: const GlyphIcon(AppGlyphs.networkCheck, size: 18),
+                    onPressed: () =>
+                        _showSiteNetworkEditor(context, siteId: d.id),
+                  ),
               ],
             ),
             Text(d.description, style: Theme.of(context).textTheme.bodySmall),
@@ -319,6 +329,30 @@ class _PtiloSystemSettingsDetailPaneState
       ),
     ];
   }
+
+  Future<void> _showSiteNetworkEditor(
+    BuildContext context, {
+    required String siteId,
+  }) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => Dialog(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 640,
+          maxHeight: MediaQuery.sizeOf(dialogContext).height * .9,
+        ),
+        child: SingleChildScrollView(
+          child: PtiloSiteNetworkEditor(
+            controller: widget.controller,
+            settingsStore: widget.settingsStore,
+            initialSourceId: siteId,
+            showSourceSelector: false,
+            onClose: () => Navigator.of(dialogContext).pop(),
+          ),
+        ),
+      ),
+    ),
+  );
 
   List<Widget> _buildGesturePane(BuildContext context) {
     final rec = widget.controller.lastGestureResult;
@@ -575,10 +609,17 @@ class _PtiloSystemSettingsDetailPaneState
 
   List<Widget> _buildMutePane(BuildContext context) => [
     VenireSettingsWideSlot(
-      child: PtiloMuteLiveStage(controller: widget.controller, settingsStore: widget.settingsStore),
+      child: PtiloMuteLiveStage(
+        controller: widget.controller,
+        settingsStore: widget.settingsStore,
+      ),
     ),
     VenireSettingsWideSlot(
-      child: PtiloSiteTagPanel(controller: widget.controller, initialMuted: true, showMode: true),
+      child: PtiloSiteTagPanel(
+        controller: widget.controller,
+        initialMuted: true,
+        showMode: true,
+      ),
     ),
   ];
 }

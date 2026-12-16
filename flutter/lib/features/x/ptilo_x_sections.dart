@@ -273,6 +273,53 @@ extension _PtiloXSections on _PtiloXPageState {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                  ListenableBuilder(
+                    listenable: _accountsPresenter,
+                    builder: (context, _) {
+                      final slots = _accountsPresenter.slots;
+                      if (slots.isEmpty) return const SizedBox.shrink();
+                      final activeId = _sessionAccount?['id']?.toString();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: gap * 0.75,
+                        children: [
+                          Text(
+                            '已记录账号 (${slots.length})',
+                            style: tt.labelLarge?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          Wrap(
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: [
+                              for (final slot in slots)
+                                InputChip(
+                                  key: ValueKey('x_account_slot_${slot.handle}'),
+                                  selected: slot.id == activeId,
+                                  label: Text('@${slot.handle}'),
+                                  onPressed: () {
+                                    if (slot.id == activeId) {
+                                      _openUserProfile(
+                                        userId: slot.id,
+                                        handle: slot.handle,
+                                      );
+                                    } else if (_isDesktop &&
+                                        slot.browserProfileId != null) {
+                                      _selectedProfileId = slot.browserProfileId;
+                                      unawaited(_importFromBrowser());
+                                    }
+                                  },
+                                  onDeleted: () => _accountsPresenter.removeSlot(
+                                    slot.id.isNotEmpty ? slot.id : slot.handle,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                   Wrap(
                     spacing: gap,
                     runSpacing: gap,
@@ -524,6 +571,58 @@ extension _PtiloXSections on _PtiloXPageState {
                         _buildViewModeBar(context, s),
                     ],
                   ),
+                  if (_searchMode == _XSearchMode.posts)
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final entry in const [
+                          ('Top', '热门'),
+                          ('Latest', '最新'),
+                          ('Media', '媒体'),
+                        ])
+                          ChoiceChip(
+                            key: ValueKey('x_search_product_${entry.$1}'),
+                            label: Text(entry.$2),
+                            selected: _searchProduct == entry.$1,
+                            onSelected: (_) {
+                              _searchProduct = entry.$1;
+                              if (_queryInput.text.trim().isNotEmpty) {
+                                unawaited(_runQuery());
+                              } else {
+                                setState(() {});
+                              }
+                            },
+                          ),
+                      ],
+                    ),
+                  ListenableBuilder(
+                    listenable: _discoverPresenter,
+                    builder: (context, _) {
+                      final history = _discoverPresenter.history;
+                      if (history.isEmpty) return const SizedBox.shrink();
+                      return Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          for (final h in history)
+                            InputChip(
+                              label: Text(h),
+                              onPressed: () {
+                                _queryInput.text = h;
+                                unawaited(_runQuery());
+                              },
+                              onDeleted: () =>
+                                  _discoverPresenter.removeHistory(h),
+                            ),
+                          TextButton(
+                            onPressed: _discoverPresenter.clearHistory,
+                            child: const Text('清空历史'),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                   TextField(
                     key: const ValueKey('x_search_query_input'),
                     controller: _queryInput,
@@ -641,19 +740,27 @@ extension _PtiloXSections on _PtiloXPageState {
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Text(name, style: tt.titleSmall),
-                if (handle.isNotEmpty)
-                  Text(
-                    '@$handle',
-                    style: tt.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _openUserProfile(
+                userId: id,
+                handle: handle.isEmpty ? null : handle,
+                initialUser: item,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(name, style: tt.titleSmall),
+                  if (handle.isNotEmpty)
+                    Text(
+                      '@$handle',
+                      style: tt.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
           TextButton(

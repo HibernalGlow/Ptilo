@@ -18,10 +18,16 @@ class PtiloSiteNetworkEditor extends StatefulWidget {
     super.key,
     required this.controller,
     required this.settingsStore,
+    this.initialSourceId,
+    this.showSourceSelector = true,
+    this.onClose,
   });
 
   final PtiloWorkspaceController controller;
   final PtiloSettingsStore settingsStore;
+  final String? initialSourceId;
+  final bool showSourceSelector;
+  final VoidCallback? onClose;
 
   @override
   State<PtiloSiteNetworkEditor> createState() => _PtiloSiteNetworkEditorState();
@@ -66,6 +72,10 @@ class _PtiloSiteNetworkEditorState extends State<PtiloSiteNetworkEditor> {
 
   String? get _activeSourceId {
     final sites = _sites;
+    final initial = widget.initialSourceId?.trim().toLowerCase();
+    if (initial != null && initial.isNotEmpty) {
+      return sites.any((site) => site.id == initial) ? initial : null;
+    }
     if (sites.isEmpty) return null;
     final selected = _selectedSourceId;
     return sites.any((site) => site.id == selected) ? selected : sites.first.id;
@@ -404,6 +414,60 @@ class _PtiloSiteNetworkEditorState extends State<PtiloSiteNetworkEditor> {
         .where((site) => site.id == sourceId)
         .map((site) => site.label)
         .firstOrNull;
+    final title = Text(
+      t.ptilo.site_network_title,
+      style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+    );
+    final resetButton = sourceId == null
+        ? null
+        : TextButton.icon(
+            key: const ValueKey('site_network_reset'),
+            onPressed: _benchmarkRunning ? null : _resetProfile,
+            icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
+            label: Text(t.ptilo.site_network_reset),
+          );
+    final closeButton = widget.onClose == null
+        ? null
+        : IconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            onPressed: widget.onClose,
+            icon: const Icon(Icons.close_rounded),
+          );
+    final heading = LayoutBuilder(
+      builder: (context, constraints) {
+        final leading = [
+          GlyphIcon(AppGlyphs.networkCheck, color: scheme.primary),
+          const SizedBox(width: 12),
+        ];
+        if (constraints.maxWidth < 420) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  ...leading,
+                  Expanded(child: title),
+                  ?closeButton,
+                ],
+              ),
+              if (resetButton != null)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: resetButton,
+                ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            ...leading,
+            Expanded(child: title),
+            ?resetButton,
+            ?closeButton,
+          ],
+        );
+      },
+    );
 
     return Card(
       key: const ValueKey('ptilo_site_network_editor'),
@@ -413,27 +477,7 @@ class _PtiloSiteNetworkEditorState extends State<PtiloSiteNetworkEditor> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                GlyphIcon(AppGlyphs.networkCheck, color: scheme.primary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    t.ptilo.site_network_title,
-                    style: textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                if (sourceId != null)
-                  TextButton.icon(
-                    key: const ValueKey('site_network_reset'),
-                    onPressed: _benchmarkRunning ? null : _resetProfile,
-                    icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
-                    label: Text(t.ptilo.site_network_reset),
-                  ),
-              ],
-            ),
+            heading,
             const SizedBox(height: 6),
             Text(
               t.ptilo.site_network_description,
@@ -441,39 +485,51 @@ class _PtiloSiteNetworkEditorState extends State<PtiloSiteNetworkEditor> {
                 color: scheme.onSurfaceVariant,
               ),
             ),
+            if (!widget.showSourceSelector && selectedLabel != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                '$selectedLabel · $sourceId',
+                style: textTheme.labelLarge?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             if (sites.isEmpty)
               Text(t.ptilo.site_network_empty)
             else ...[
-              DropdownButtonFormField<String>(
-                key: const ValueKey('site_network_source'),
-                initialValue: sourceId,
-                decoration: InputDecoration(
-                  labelText: t.ptilo.site_network_source,
-                  border: const OutlineInputBorder(),
+              if (widget.showSourceSelector)
+                DropdownButtonFormField<String>(
+                  key: const ValueKey('site_network_source'),
+                  initialValue: sourceId,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: t.ptilo.site_network_source,
+                    border: const OutlineInputBorder(),
+                  ),
+                  items: [
+                    for (final site in sites)
+                      DropdownMenuItem(
+                        value: site.id,
+                        child: Text('${site.label} · ${site.id}'),
+                      ),
+                  ],
+                  onChanged: _benchmarkRunning
+                      ? null
+                      : (value) {
+                          if (value == null) return;
+                          setState(() {
+                            _loadDraft(value);
+                            _clearBenchmarkResults();
+                          });
+                        },
                 ),
-                items: [
-                  for (final site in sites)
-                    DropdownMenuItem(
-                      value: site.id,
-                      child: Text('${site.label} · ${site.id}'),
-                    ),
-                ],
-                onChanged: _benchmarkRunning
-                    ? null
-                    : (value) {
-                        if (value == null) return;
-                        setState(() {
-                          _loadDraft(value);
-                          _clearBenchmarkResults();
-                        });
-                      },
-              ),
               if (selectedLabel != null) ...[
-                const SizedBox(height: 12),
+                if (widget.showSourceSelector) const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   key: const ValueKey('site_network_mode'),
                   initialValue: _mode,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     labelText: t.ptilo.site_network_mode,
                     border: const OutlineInputBorder(),

@@ -293,6 +293,7 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
         if (res.localDirtyDuringSync) {
           widget.controller.scheduleQuickReviewAutoSync();
         }
+        await widget.controller.refreshPendingSyncCount();
       }
       if (!mounted) return;
       _updateState(() {
