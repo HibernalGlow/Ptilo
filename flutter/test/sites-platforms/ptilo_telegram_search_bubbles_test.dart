@@ -125,6 +125,26 @@ void main() {
     expect(channel.metadata, containsPair('chatTitle', 'Release channel'));
   });
 
+  test('selecting a saved Telegram search bubble opens it as floating', () {
+    final controller = PtiloWorkspaceController(client: rpc.client);
+    addTearDown(controller.dispose);
+
+    controller.openTelegramSearchBubble('release note');
+    final bubble = controller.bubbles.workspaces.singleWhere(
+      (item) => item.customKind == 'telegram_search',
+    );
+    expect(controller.bubbles.windowMode, WorkspaceWindowMode.fullscreen);
+
+    controller.selectTelegramSearchBubble(bubble.workspaceId);
+
+    expect(controller.bubbles.selectedWorkspaceId, bubble.workspaceId);
+    expect(controller.bubbles.windowMode, WorkspaceWindowMode.floating);
+    expect(
+      controller.bubbles.activeWorkspace?.preferredWindowMode,
+      WorkspaceWindowMode.floating,
+    );
+  });
+
   testWidgets('global message search saves a query with global scope', (
     tester,
   ) async {

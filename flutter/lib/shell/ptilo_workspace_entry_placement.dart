@@ -61,3 +61,21 @@ PtiloWorkspaceEntryPlacement resolvePtiloWorkspaceEntryPlacement(
     settingsStore?.stringValue(key, ''),
   );
 }
+
+/// 后台保活站点上限设置键（超出后按 LRU + 内存水位自动墓碑回收）。
+const String kPtiloMaxLiveSitesKey = 'navigation.maxLiveSites';
+const int kPtiloMinLiveSites = 1;
+const int kPtiloMaxLiveSites = 8;
+const int kPtiloDefaultLiveSites = 4;
+
+/// 解析后台保活站点上限（默认 4，范围 1..8）。
+int resolvePtiloMaxLiveSites(PtiloSettingsStore? settingsStore) {
+  final raw = settingsStore?.intValue(
+    kPtiloMaxLiveSitesKey,
+    kPtiloDefaultLiveSites,
+  );
+  return (raw ?? kPtiloDefaultLiveSites).clamp(
+    kPtiloMinLiveSites,
+    kPtiloMaxLiveSites,
+  );
+}

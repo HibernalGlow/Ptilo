@@ -66,6 +66,12 @@ const _settingsEntries = <PtiloSettingSearchEntry>[
     section: PtiloSettingSection.navigation,
   ),
   PtiloSettingSearchEntry(
+    title: '后台保活站点上限',
+    description: '控制同时保持活跃的站点数量（1-8），超出后按 LRU 与内存水位自动墓碑回收并保留快照',
+    keywords: 'live site retention lru tombstone cache memory 后台 保活 站点 上限 墓碑 缓存 内存',
+    section: PtiloSettingSection.navigation,
+  ),
+  PtiloSettingSearchEntry(
     title: '单气泡全屏',
     description: '多气泡减少到单个气泡时默认切换为独占全屏，可改为保持悬浮台',
     keywords: 'single bubble fullscreen floating workspace 单气泡 全屏 悬浮 窗口模式',

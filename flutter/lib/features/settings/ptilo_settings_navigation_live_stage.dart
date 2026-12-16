@@ -145,6 +145,7 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
       kPtiloUseUnifiedSiteGlyphIconsKey,
       true,
     );
+    final maxLiveSites = resolvePtiloMaxLiveSites(_store);
 
     final isSideRail = dockStyle == PtiloDockStyle.sideRail;
     final isDockedBottom = dockStyle == PtiloDockStyle.dockedBottom;
@@ -825,6 +826,39 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
           editorBuilder: (_) => Padding(
             padding: const EdgeInsets.only(top: 6),
             child: _buildWorkspaceEntryOptions(context, mobile: false),
+          ),
+        ),
+        VenireLivePreviewItem(
+          id: 'site_live_retention',
+          label: ptiloL10n(context, '后台保活站点上限', 'Background Live Sites'),
+          importance: 2,
+          bentoWeight: 1.55,
+          visible: true,
+          placement: VenireLivePreviewPlacement.callout,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: PtiloExpressiveScrubPill(
+              key: const ValueKey('stage_max_live_sites_scrub'),
+              label: ptiloL10n(
+                context,
+                '同时保活（超出自动墓碑）',
+                'Live Limit (Auto-Tombstone)',
+              ),
+              valueText: ptiloL10n(context, '$maxLiveSites 个', '$maxLiveSites'),
+              value: maxLiveSites.toDouble(),
+              min: kPtiloMinLiveSites.toDouble(),
+              max: kPtiloMaxLiveSites.toDouble(),
+              divisions: kPtiloMaxLiveSites - kPtiloMinLiveSites,
+              leading: VenireAutoGlyphIcon.fromIconData(
+                Icons.layers_rounded,
+                size: 14,
+                color: scheme.primary,
+              ),
+              accentColor: scheme.primary,
+              onChanged: (v) => unawaited(
+                _store.setValue(kPtiloMaxLiveSitesKey, v.round()),
+              ),
+            ),
           ),
         ),
         VenireLivePreviewItem(

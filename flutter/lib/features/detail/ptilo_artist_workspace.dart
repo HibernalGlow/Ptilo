@@ -402,6 +402,8 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
             key: ValueKey('x_artist_bubble_$_artistId'),
             client: xClient,
             coreClient: _controller.client,
+            settingsStore: widget.settingsStore,
+            embedded: true,
             userId: resolvedUserId,
             handle: resolvedHandle,
             initialUser: initialUser.isEmpty ? null : initialUser,

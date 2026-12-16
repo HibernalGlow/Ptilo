@@ -10,10 +10,12 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/telegram/i18n/strings.g.dart' as l;
 import 'package:ptilo_flutter/i18n/strings.g.dart' as app_l10n;
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/telegram/ptilo_telegram_page.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -102,6 +104,9 @@ void main() {
     WidgetTester tester, {
     double width = 1200,
     Future<void> Function(Map<String, Object?> item)? onOpenWorkInReader,
+    bool embedded = false,
+    ValueChanged<PtiloReaderWorks>? onHandoffWorks,
+    PtiloSettingsStore? settingsStore,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 890);
@@ -119,7 +124,10 @@ void main() {
           ),
           home: PtiloTelegramPage(
             client: rpc.client,
+            embedded: embedded,
             onOpenWorkInReader: onOpenWorkInReader,
+            onHandoffWorks: onHandoffWorks,
+            settingsStore: settingsStore,
           ),
         ),
       ),
@@ -278,6 +286,85 @@ void main() {
   );
 
   testWidgets(
+    'embedded Telegram media tap hands a single work to workspace Reader',
+    (tester) async {
+      PtiloReaderWorks? capturedWorks;
+      final settings = PtiloSettingsStore(client: rpc.client);
+      await settings.setValue('telegram.reader.includeDiscussionMedia', true);
+      rpc.handlers['messages.discussion'] = (_) => {
+        'items': [
+          {...work(7), 'chatId': -17},
+        ],
+        'discussionChatId': -17,
+        'discussionMessageId': 6,
+        'totalCount': 1,
+      };
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 890);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        app_l10n.TranslationProvider(
+          child: MaterialApp(
+            home: PtiloTelegramPage(
+              client: rpc.client,
+              embedded: true,
+              settingsStore: settings,
+              onHandoffWorks: (works) => capturedWorks = works,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.saved));
+      await tester.pump();
+      await decode(tester);
+      await tester.tap(find.byKey(const ValueKey('telegram-details-2')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await decode(tester);
+
+      final viewer = find.descendant(
+        of: find.byKey(const ValueKey('telegram-work-detail-pane')),
+        matching: find.byType(InteractiveViewer),
+      );
+      await tester.tap(viewer);
+      await tester.pumpAndSettle();
+      expect(capturedWorks, isNotNull);
+
+      final artworkItem = await capturedWorks!.at(0);
+      expect(artworkItem, isNotNull);
+      expect(artworkItem!.id, '42:2');
+      expect((await capturedWorks!.at(1))?.id, '-17:7');
+      expect(
+        rpc.calls.where((call) => call.$1 == 'messages.discussion'),
+        hasLength(1),
+      );
+      expect(
+        settings.boolValue('telegram.reader.includeDiscussionMedia', false),
+        isTrue,
+      );
+      settings.dispose();
+      const collection = MediaReaderCollection(
+        title: 'Telegram',
+        chapters: [],
+        loadFailedLabel: 'failed',
+      );
+      await tester.runAsync(() async {
+        final request = await capturedWorks!.resolveMedia!(
+          artworkItem,
+          collection: collection,
+        );
+        final path = await request.imageFileResolver!(request.pageUrls.first);
+        expect(path, isNotNull);
+        expect(File(path!).existsSync(), isTrue);
+        await request.sessionDelegate!.onReaderClosed!();
+        expect(File(path).existsSync(), isFalse);
+      });
+    },
+  );
+
+  testWidgets(
     'Telegram image Reader handoff keeps temp file valid until Reader closes and cleans up on failure',
     (tester) async {
       OpenMediaRequest? captured;
@@ -285,7 +372,6 @@ void main() {
         handledByModuleId: 'rossi',
       );
       final dispatcher = _TestCapabilityDispatcher((request) async {
-        debugPrint('telegram handoff test dispatcher got ${request.runtimeType}');
         if (request is OpenMediaRequest) captured = request;
         return nextResult;
       });
@@ -637,6 +723,7 @@ void main() {
         find.byType(VideoPageSurface),
       );
       expect(player.compactControls, isTrue);
+      expect(player.settings.autoplay, isFalse);
       expect(player.fushiDesktopPlayer, isNull);
       expect(player.participatesInReaderBindings, isFalse);
       expect(player.onFullscreen, isNotNull);
@@ -655,6 +742,117 @@ void main() {
       host.onHandoffToRossi!.call(host.artwork, page: 0);
       await tester.pump();
       expect(readerOpenedIds, [1, 1]);
+    },
+  );
+  testWidgets(
+    'single forwarded multi-video/photo album (shared groupedId) merges into one multi-page work across chat, waterfall, detail, and Reader',
+    (tester) async {
+      final albumItems = [
+        {...work(12, video: true), 'text': '', 'groupedId': 99001},
+        {...work(11, video: true), 'text': '', 'groupedId': 99001},
+        {...work(10), 'groupedId': 99001},
+      ];
+      rpc.handlers['messages.history'] = (_) => {'items': albumItems};
+      rpc.handlers['messages.video'] = (params) {
+        final msgId = params['messageId'];
+        final sid = '${'b' * 46}$msgId';
+        return {'id': sid, 'url': (stream['url']!).replaceFirst(id, sid)};
+      };
+
+      PtiloReaderWorks? capturedWorks;
+      await open(
+        tester,
+        embedded: true,
+        onHandoffWorks: (works) => capturedWorks = works,
+      );
+      await decode(tester);
+
+      // Chat renders a single grouped work bubble (not 3 separate messages).
+      expect(find.byKey(const ValueKey('telegram-details-10')), findsOneWidget);
+      expect(find.byKey(const ValueKey('telegram-details-11')), findsNothing);
+      expect(find.byKey(const ValueKey('telegram-details-12')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('telegram-media-group-10')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('telegram-media-video-carousel-section')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('telegram-media-image-carousel-section')),
+        findsOneWidget,
+      );
+
+      // Waterfall renders a single card with 3P badge.
+      await tester.tap(find.byKey(const ValueKey('telegram_mode_waterfall')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await decode(tester);
+      expect(
+        find.byKey(const ValueKey('telegram-waterfall-card-10')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('telegram-waterfall-card-11')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('telegram-media-group-badge')),
+        findsOneWidget,
+      );
+      final loadedMediaIds = rpc.calls
+          .where((call) => call.$1 == 'messages.image')
+          .map((call) => call.$2['messageId'])
+          .toSet();
+      expect(loadedMediaIds, containsAll([10, 11, 12]));
+
+      // Opening detail shows a multi-page 1/3 work and hands off all 3 pages to Reader.
+      await tester.tap(
+        find.byKey(const ValueKey('telegram-waterfall-card-10')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await decode(tester);
+      expect(find.text('1/3'), findsOneWidget);
+
+      final viewer = find.descendant(
+        of: find.byKey(const ValueKey('telegram-work-detail-pane')),
+        matching: find.byType(InteractiveViewer),
+      );
+      await tester.tap(viewer);
+      await tester.pumpAndSettle();
+      expect(capturedWorks, isNotNull);
+
+      final art = await capturedWorks!.at(0);
+      expect(art, isNotNull);
+      expect(art!.pageCount, 3);
+      const collection = MediaReaderCollection(
+        title: 'Telegram',
+        chapters: [],
+        loadFailedLabel: 'failed',
+      );
+      final request = await capturedWorks!.resolveMedia!(
+        art,
+        collection: collection,
+      );
+      expect(request.pageUrls.length, 3);
+      final page0Path = await request.imageFileResolver!(request.pageUrls[0]);
+      expect(page0Path, isNotNull);
+      expect(File(page0Path!).existsSync(), isTrue);
+      expect(request.pageUrls[1], contains('venire_media=video'));
+      expect(request.pageUrls[2], contains('venire_media=video'));
+      expect(request.pageUrls.first, isNot(contains('venire_media=video')));
+      expect(
+        request.pageUrls.skip(1),
+        everyElement(contains('venire_media=video')),
+      );
+      expect(await request.imageFileResolver!(request.pageUrls[1]), isNull);
+
+      // Closing Reader cleans up both the temp image file and both video streams.
+      await request.sessionDelegate!.onReaderClosed!();
+      expect(File(page0Path).existsSync(), isFalse);
+      expect(rpc.calls.where((c) => c.$1 == 'messages.video.close').length, 2);
     },
   );
   test('refuses a non-local video response', () async {

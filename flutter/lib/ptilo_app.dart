@@ -9,6 +9,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_interactive_workspace.dart';
 import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
+import 'package:venire_window_chrome/venire_window_chrome.dart';
 
 export 'package:ptilo_bridge/ptilo_bridge.dart'
     show
@@ -127,11 +128,16 @@ final class PtiloModule
     BuildContext context,
     CapabilityDispatcher dispatcher,
   ) {
-    return PtiloInteractiveWorkspace(
-      dispatcher: dispatcher,
-      client: _client,
-      settingsStore: settingsStore,
-      embedded: true,
+    return VenireWindowChromeScope(
+      style: VenireTitleBarStyle.native,
+      topInset: 0,
+      trafficLightsArea: Size.zero,
+      child: PtiloInteractiveWorkspace(
+        dispatcher: dispatcher,
+        client: _client,
+        settingsStore: settingsStore,
+        embedded: true,
+      ),
     );
   }
 }

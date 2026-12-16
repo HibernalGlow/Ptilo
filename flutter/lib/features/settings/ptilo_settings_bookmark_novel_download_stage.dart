@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/downloads/ptilo_download_path_planner_card.dart';
+import 'package:ptilo_flutter/features/downloads/ptilo_save_while_reading.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 收藏互动与卡片按钮行为演练舞台（替代原 `bookmark.*` 11 个残留 Kotlin 原始字段）。
 class PtiloBookmarkInteractionStage extends StatefulWidget {
@@ -57,9 +59,12 @@ class _PtiloBookmarkInteractionStageState
         );
       }
       if (haptic) _actionTrace.add(ptiloL10n(context, '触觉反馈', 'Haptic'));
-      if (showRelated) _actionTrace.add(ptiloL10n(context, '插入相关推荐', 'Related'));
-      if (autoFollow) _actionTrace.add(ptiloL10n(context, '自动关注画师', 'Auto Follow'));
-      if (autoDl) _actionTrace.add(ptiloL10n(context, '自动加入下载', 'Auto Download'));
+      if (showRelated)
+        _actionTrace.add(ptiloL10n(context, '插入相关推荐', 'Related'));
+      if (autoFollow)
+        _actionTrace.add(ptiloL10n(context, '自动关注画师', 'Auto Follow'));
+      if (autoDl)
+        _actionTrace.add(ptiloL10n(context, '自动加入下载', 'Auto Download'));
     });
   }
 
@@ -115,7 +120,12 @@ class _PtiloBookmarkInteractionStageState
                             color: Colors.black.withValues(alpha: 0.52),
                             shape: BoxShape.circle,
                           ),
-                          child: const GlyphIcon(AppGlyphs.star, fill: 1.0, size: 13, color: Colors.white),
+                          child: const GlyphIcon(
+                            AppGlyphs.star,
+                            fill: 1.0,
+                            size: 13,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     if (starVisible)
@@ -133,9 +143,13 @@ class _PtiloBookmarkInteractionStageState
                                   : Colors.black.withValues(alpha: 0.56),
                               shape: BoxShape.circle,
                             ),
-                            child: VenireAutoGlyphIcon.fromIconData(_starred
+                            child: VenireAutoGlyphIcon.fromIconData(
+                              _starred
                                   ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded, size: 14, color: _starred ? scheme.onPrimary : Colors.white),
+                                  : Icons.favorite_border_rounded,
+                              size: 14,
+                              color: _starred ? scheme.onPrimary : Colors.white,
+                            ),
                           ),
                         ),
                       ),
@@ -189,7 +203,11 @@ class _PtiloBookmarkInteractionStageState
           index: 0,
           count: 8,
           icon: Icons.lock_outline_rounded,
-          title: ptiloL10n(context, '默认私密收藏 (privateStar)', 'Private Bookmark Default'),
+          title: ptiloL10n(
+            context,
+            '默认私密收藏 (privateStar)',
+            'Private Bookmark Default',
+          ),
           value: privateStar,
           onChanged: (v) => _store.setValue('bookmark.privateStar', v),
         ),
@@ -205,16 +223,23 @@ class _PtiloBookmarkInteractionStageState
           index: 2,
           count: 8,
           icon: Icons.done_all_rounded,
-          title: ptiloL10n(context, '标签弹窗默认全选作品标签', 'Select All Tags in Dialog'),
+          title: ptiloL10n(
+            context,
+            '标签弹窗默认全选作品标签',
+            'Select All Tags in Dialog',
+          ),
           value: selectAllTags,
-          onChanged: (v) =>
-              _store.setValue('bookmark.starWithTagSelectAll', v),
+          onChanged: (v) => _store.setValue('bookmark.starWithTagSelectAll', v),
         ),
         PtiloSegmentedSwitchTile(
           index: 3,
           count: 8,
           icon: Icons.favorite_border_rounded,
-          title: ptiloL10n(context, '插画卡片显示收藏与点赞按钮', 'Show Card Bookmark & Like'),
+          title: ptiloL10n(
+            context,
+            '插画卡片显示收藏与点赞按钮',
+            'Show Card Bookmark & Like',
+          ),
           value: showCardStar && showLike,
           onChanged: (v) => _store.setValues({
             'bookmark.showIllustCardBookmarkButton': v,
@@ -225,7 +250,11 @@ class _PtiloBookmarkInteractionStageState
           index: 4,
           count: 8,
           icon: Icons.visibility_off_outlined,
-          title: ptiloL10n(context, '「我的收藏」内隐藏卡片爱心', 'Hide Star in My Collection'),
+          title: ptiloL10n(
+            context,
+            '「我的收藏」内隐藏卡片爱心',
+            'Hide Star in My Collection',
+          ),
           value: hideInCollection,
           onChanged: (v) =>
               _store.setValue('bookmark.hideStarButtonAtMyCollection', v),
@@ -242,7 +271,11 @@ class _PtiloBookmarkInteractionStageState
           index: 6,
           count: 8,
           icon: Icons.person_add_alt_1_outlined,
-          title: ptiloL10n(context, '收藏后自动关注画师 · 插入相关推荐', 'Auto-Follow & Related on Star'),
+          title: ptiloL10n(
+            context,
+            '收藏后自动关注画师 · 插入相关推荐',
+            'Auto-Follow & Related on Star',
+          ),
           value: autoFollow || showRelated,
           onChanged: (v) => _store.setValues({
             'bookmark.autoFollowAfterStar': v,
@@ -316,31 +349,27 @@ class PtiloNovelCardAndFilterStage extends StatefulWidget {
 
 class _PtiloNovelCardAndFilterStageState
     extends State<PtiloNovelCardAndFilterStage> {
-  static const _novels = <({
-    String title,
-    int chars,
-    List<String> tags,
-    List<String> zhTags,
-  })>[
-    (
-      title: '晨雾中的短篇手记',
-      chars: 850,
-      tags: ['Arknights', 'Ptilopsis'],
-      zhTags: ['明日方舟', '白面鸮'],
-    ),
-    (
-      title: '抚云间外传 · 中篇',
-      chars: 4600,
-      tags: ['Original', 'SciFi', 'Healing'],
-      zhTags: ['原创', '科幻', '治愈'],
-    ),
-    (
-      title: '星轨长卷 · 终章',
-      chars: 22400,
-      tags: ['LongFormStoryCollectionTag'],
-      zhTags: ['长篇合集超长标签'],
-    ),
-  ];
+  static const _novels =
+      <({String title, int chars, List<String> tags, List<String> zhTags})>[
+        (
+          title: '晨雾中的短篇手记',
+          chars: 850,
+          tags: ['Arknights', 'Ptilopsis'],
+          zhTags: ['明日方舟', '白面鸮'],
+        ),
+        (
+          title: '抚云间外传 · 中篇',
+          chars: 4600,
+          tags: ['Original', 'SciFi', 'Healing'],
+          zhTags: ['原创', '科幻', '治愈'],
+        ),
+        (
+          title: '星轨长卷 · 终章',
+          chars: 22400,
+          tags: ['LongFormStoryCollectionTag'],
+          zhTags: ['长篇合集超长标签'],
+        ),
+      ];
 
   String? _tapTrace;
 
@@ -409,7 +438,8 @@ class _PtiloNovelCardAndFilterStageState
               icon: Icons.touch_app_rounded,
             ),
             VenireStageStatusChip(
-              label: '${ptiloL10n(context, '导出', 'Export')}: ${exportFmt.isEmpty ? 'TXT' : exportFmt}',
+              label:
+                  '${ptiloL10n(context, '导出', 'Export')}: ${exportFmt.isEmpty ? 'TXT' : exportFmt}',
               icon: Icons.file_download_outlined,
             ),
           ],
@@ -573,7 +603,9 @@ class _PtiloNovelCardAndFilterStageState
         ),
         PtiloLabeledSliderRow(
           label: ptiloL10n(context, '单标签最大字符数（0 为不限）', 'Max Tag Name Length'),
-          valueText: maxTagLen == 0 ? ptiloL10n(context, '不限', 'Off') : '$maxTagLen',
+          valueText: maxTagLen == 0
+              ? ptiloL10n(context, '不限', 'Off')
+              : '$maxTagLen',
           value: maxTagLen.toDouble(),
           min: 0,
           max: 30,
@@ -629,9 +661,16 @@ String resolvePtiloPreviewDownloadPath(PtiloSettingsStore store) {
 
 /// 下载管线、日期分组、自动快照与缓存配额工坊（替代原 `download.*` 39 个残留 Kotlin 原始字段）。
 class PtiloDownloadPipelineStage extends StatefulWidget {
-  const PtiloDownloadPipelineStage({super.key, required this.settingsStore});
+  const PtiloDownloadPipelineStage({
+    super.key,
+    required this.settingsStore,
+    this.siteIds = const [],
+    this.workspaceController,
+  });
 
   final PtiloSettingsStore settingsStore;
+  final List<String> siteIds;
+  final PtiloWorkspaceController? workspaceController;
 
   @override
   State<PtiloDownloadPipelineStage> createState() =>
@@ -734,12 +773,16 @@ class _PtiloDownloadPipelineStageState
           runSpacing: 6,
           children: [
             VenireStageStatusChip(
-              label: '${ptiloL10n(context, '总缓存预算', 'Total Budget')}: ${totalBudgetMb}MB',
+              label:
+                  '${ptiloL10n(context, '总缓存预算', 'Total Budget')}: ${totalBudgetMb}MB',
               icon: Icons.storage_rounded,
               emphasized: true,
             ),
             if (writeExif)
-              const VenireStageStatusChip(label: 'EXIF Tags', icon: Icons.sell_rounded),
+              const VenireStageStatusChip(
+                label: 'EXIF Tags',
+                icon: Icons.sell_rounded,
+              ),
             if (snapshotBookmark)
               VenireStageStatusChip(
                 label: ptiloL10n(context, '收藏自动快照', 'Bookmark Snapshot'),
@@ -776,8 +819,16 @@ class _PtiloDownloadPipelineStageState
           selectedValue: dateMode,
           onSelected: (v) => _store.setValue('download.dateGroupingMode', v),
           options: [
-            (value: 'NONE', label: ptiloL10n(context, '不分组', 'None'), icon: null),
-            (value: 'YEAR', label: ptiloL10n(context, '按年', 'Year'), icon: null),
+            (
+              value: 'NONE',
+              label: ptiloL10n(context, '不分组', 'None'),
+              icon: null,
+            ),
+            (
+              value: 'YEAR',
+              label: ptiloL10n(context, '按年', 'Year'),
+              icon: null,
+            ),
             (
               value: 'YEAR_MONTH',
               label: ptiloL10n(context, '按年月', 'Year/Mo'),
@@ -817,7 +868,11 @@ class _PtiloDownloadPipelineStageState
           index: 0,
           count: 7,
           icon: Icons.create_new_folder_outlined,
-          title: ptiloL10n(context, '多图作品独立建子目录', 'Create Per-Artwork Subfolder'),
+          title: ptiloL10n(
+            context,
+            '多图作品独立建子目录',
+            'Create Per-Artwork Subfolder',
+          ),
           value: subfolder,
           onChanged: (v) =>
               _store.setValue('download.createIllustSubfolder', v),
@@ -835,16 +890,23 @@ class _PtiloDownloadPipelineStageState
           index: 2,
           count: 7,
           icon: Icons.sell_outlined,
-          title: ptiloL10n(context, '写入作品标签到图片 EXIF', 'Write Tags to Image EXIF'),
+          title: ptiloL10n(
+            context,
+            '写入作品标签到图片 EXIF',
+            'Write Tags to Image EXIF',
+          ),
           value: writeExif,
-          onChanged: (v) =>
-              _store.setValue('download.writeTagsToImageExif', v),
+          onChanged: (v) => _store.setValue('download.writeTagsToImageExif', v),
         ),
         PtiloSegmentedSwitchTile(
           index: 3,
           count: 7,
           icon: Icons.description_outlined,
-          title: ptiloL10n(context, '同步导出作品简介文本', 'Auto-Export Artwork Caption'),
+          title: ptiloL10n(
+            context,
+            '同步导出作品简介文本',
+            'Auto-Export Artwork Caption',
+          ),
           value: exportCaption,
           onChanged: (v) =>
               _store.setValue('download.autoExportIllustCaption', v),
@@ -853,7 +915,11 @@ class _PtiloDownloadPipelineStageState
           index: 4,
           count: 7,
           icon: Icons.notifications_off_outlined,
-          title: ptiloL10n(context, '静默下载 · 长按插画快捷下载', 'Silent & Long-Press Download'),
+          title: ptiloL10n(
+            context,
+            '静默下载 · 长按插画快捷下载',
+            'Silent & Long-Press Download',
+          ),
           value: silentDl || longPressDl,
           onChanged: (v) => _store.setValues({
             'download.silentDownload': v,
@@ -877,6 +943,19 @@ class _PtiloDownloadPipelineStageState
           value: snapshotBookmark,
           onChanged: (v) =>
               _store.setValue('download.autoSnapshotOnBookmark', v),
+        ),
+        const SizedBox(height: 12),
+        PtiloSaveWhileReadingSettingsSection(
+          settingsStore: _store,
+          siteIds: widget.siteIds,
+          onToggle: widget.workspaceController == null
+              ? null
+              : (sourceId, enabled) =>
+                    widget.workspaceController!.setSaveWhileReadingEnabled(
+                      sourceId,
+                      enabled,
+                      settingsStore: _store,
+                    ),
         ),
         const SizedBox(height: 8),
         PtiloLabeledSliderRow(

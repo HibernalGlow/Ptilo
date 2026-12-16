@@ -118,6 +118,22 @@ void main() {
     expect(request!.pageUrls, [_coverUrl, _videoUrl]);
     expect(request.initialPage, 1);
     expect(request.headers['Referer'], _headers['Referer']);
+
+    final mixedRequest = buildPtiloMediaRequest(
+      art: artwork,
+      pageUrlsOverride: [_videoUrl, _coverUrl],
+      videoUrls: [_videoUrl],
+    );
+    expect(mixedRequest, isNotNull);
+    expect(mixedRequest!.pageUrls, [_coverUrl, _videoUrl]);
+
+    final singleVideoRequest = buildPtiloMediaRequest(
+      art: artwork,
+      pageUrlsOverride: [_videoUrl],
+      videoUrls: [_videoUrl],
+    );
+    expect(singleVideoRequest, isNotNull);
+    expect(singleVideoRequest!.pageUrls, [_videoUrl]);
   });
 
   test('request falls back to the artwork video set when detail is absent', () {

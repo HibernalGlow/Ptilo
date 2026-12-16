@@ -46,6 +46,7 @@ List<VenireSidebarWorkspaceItem> _directSiteSwitcherItems({
   required List<PtiloDirectSiteEntry> entries,
   required PtiloWorkspaceRegistryController registry,
   required PtiloWorkspaceController workspaceController,
+  PtiloSettingsStore? settingsStore,
   double logoSize = 24,
 }) {
   final windowService = VenireShellScope.maybeOf(context)?.windowService;
@@ -54,6 +55,24 @@ List<VenireSidebarWorkspaceItem> _directSiteSwitcherItems({
       entry.toSidebarItem(
         context: context,
         logoSize: logoSize,
+        onToggle: entry.isCustomMultiSource
+            ? null
+            : () => unawaited(
+                workspaceController.setSaveWhileReadingEnabled(
+                  entry.canonicalKey,
+                  !workspaceController.isSaveWhileReadingEnabled(
+                    entry.canonicalKey,
+                  ),
+                  settingsStore: settingsStore,
+                ),
+              ),
+        toggleActive: workspaceController.isSaveWhileReadingEnabled(
+          entry.canonicalKey,
+        ),
+        toggleTooltip:
+            workspaceController.isSaveWhileReadingEnabled(entry.canonicalKey)
+            ? '关闭边看边存'
+            : '开启边看边存',
         onEditNetwork: entry.siteNetworkSourceId == null
             ? null
             : () => unawaited(
@@ -167,6 +186,7 @@ VenireSidebarWorkspaceConfig buildPtiloSidebarWorkspaceConfig({
   required PtiloWorkspaceRegistryController registry,
   required PtiloWorkspaceController workspaceController,
   required Future<void> Function(String targetWorkspaceId) onSwitchWorkspace,
+  PtiloSettingsStore? settingsStore,
   bool showQuickSwitchStrip = true,
   bool showHeader = true,
 }) {
@@ -182,6 +202,7 @@ VenireSidebarWorkspaceConfig buildPtiloSidebarWorkspaceConfig({
         entries: directEntries,
         registry: registry,
         workspaceController: workspaceController,
+        settingsStore: settingsStore,
         logoSize: 22,
       ),
     ],
@@ -315,6 +336,8 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
       entries: directEntries,
       registry: registry,
       workspaceController: workspaceController,
+      settingsStore: PtiloWorkspaceSwitcherScope.maybeOf(context)
+          ?.settingsStore,
     );
     final isPhone = MediaQuery.sizeOf(context).width < 600;
     final result = isPhone
@@ -410,12 +433,14 @@ class PtiloWorkspaceSwitcherScope extends InheritedWidget {
     required this.workspaceController,
     required this.onSwitchWorkspace,
     required this.onWorkspaceSwitched,
+    this.settingsStore,
     this.onCrossSiteReSearch,
     required super.child,
   });
 
   final PtiloWorkspaceRegistryController registry;
   final PtiloWorkspaceController workspaceController;
+  final PtiloSettingsStore? settingsStore;
   final Future<void> Function(String targetWorkspaceId) onSwitchWorkspace;
   final Future<void> Function(PtiloWorkspaceDef active) onWorkspaceSwitched;
   final Future<void> Function(String targetWorkspaceId, String query)?
@@ -427,7 +452,8 @@ class PtiloWorkspaceSwitcherScope extends InheritedWidget {
   @override
   bool updateShouldNotify(PtiloWorkspaceSwitcherScope oldWidget) =>
       registry != oldWidget.registry ||
-      workspaceController != oldWidget.workspaceController;
+      workspaceController != oldWidget.workspaceController ||
+      settingsStore != oldWidget.settingsStore;
 }
 
 /// 工作空间入口摆位作用域：让页面标题锚点跟随设置开关，
@@ -553,6 +579,7 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                           entries: directEntries,
                           registry: scope.registry,
                           workspaceController: scope.workspaceController,
+                          settingsStore: scope.settingsStore,
                         ),
                       ],
                       activeWorkspaceId: resolvedActiveId,
@@ -658,6 +685,7 @@ class PtiloWorkspaceSwitcherWidget extends StatelessWidget {
               entries: directEntries,
               registry: scope.registry,
               workspaceController: scope.workspaceController,
+              settingsStore: scope.settingsStore,
               logoSize: 22,
             ),
           ],

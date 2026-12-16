@@ -75,6 +75,9 @@ final class PtiloDirectSiteEntry {
     String? editNetworkTooltip,
     VoidCallback? onOpenInNewWindow,
     String? openInNewWindowTooltip,
+    VoidCallback? onToggle,
+    bool toggleActive = false,
+    String? toggleTooltip,
   }) => VenireSidebarWorkspaceItem(
     id: targetId,
     name: name,
@@ -92,6 +95,9 @@ final class PtiloDirectSiteEntry {
     editTooltip: siteNetworkSourceId == null ? null : editNetworkTooltip,
     onOpenInNewWindow: isCustomMultiSource ? null : onOpenInNewWindow,
     openInNewWindowTooltip: isCustomMultiSource ? null : openInNewWindowTooltip,
+    onToggle: isCustomMultiSource ? null : onToggle,
+    toggleActive: toggleActive,
+    toggleTooltip: toggleTooltip,
   );
 
   /// 将虚拟直达站点物化为单站 [PtiloWorkspaceDef]。

@@ -67,7 +67,13 @@ extension _PtiloSystemDownloadAboutPanes
           ),
         ],
       ),
-      PtiloDownloadPipelineStage(settingsStore: store),
+      PtiloDownloadPipelineStage(
+        settingsStore: store,
+        workspaceController: widget.controller,
+        siteIds: widget.controller.inheritedExternalSources
+            .map((source) => source.descriptor.id)
+            .toList(growable: false),
+      ),
       KeyedSubtree(
         key: _jumpKeys[1],
         child: PtiloSettingsSectionHeading(

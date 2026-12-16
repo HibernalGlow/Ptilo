@@ -7,6 +7,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/downloads/ptilo_save_while_reading.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_creator_index.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -199,15 +200,12 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
     final tierRaw = read('appearance.motionTier');
     final reducedRaw = read('appearance.reducedMotion');
     final refreshStyleRaw = read('appearance.refreshStyle');
-    final legacyReduced =
-        reducedRaw?.trim().toLowerCase() ==
-        'true';
+    final legacyReduced = reducedRaw?.trim().toLowerCase() == 'true';
     final resolvedPreset = resolveVenirePalettePreset(
       presetRaw ?? local.presetId,
       fallback: fallbackPreset,
     );
-    final resolvedPackRaw =
-        packRaw ?? local.themePackId;
+    final resolvedPackRaw = packRaw ?? local.themePackId;
     final resolvedBlackRaw = blackRaw;
     final resolvedDynamicRaw = dynamicRaw;
     return (
@@ -539,11 +537,24 @@ void applyHydratedSettingsToController({
     'download.padPageNumber',
     false,
   );
+  controller.saveWhileReadingSites
+    ..clear()
+    ..addAll(
+      readPtiloSaveWhileReadingSites(
+        settingsStore,
+        extraSiteIds: controller.inheritedExternalSources.map(
+          (source) => source.descriptor.id,
+        ),
+      ),
+    );
   controller.setRestoreBubblesOnStartup(
     settingsStore.boolValue('navigation.restoreBubblesOnStartup', true),
   );
   controller.setSingleBubbleWindowMode(
-    settingsStore.stringValue('navigation.singleBubbleWindowMode', 'FULLSCREEN'),
+    settingsStore.stringValue(
+      'navigation.singleBubbleWindowMode',
+      'FULLSCREEN',
+    ),
   );
   PtiloQuickReviewControlConfigStore.instance.syncFromSettingsStore(
     settingsStore,
