@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:module_prisma/module_prisma.dart' show PawchiveAccountError;
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_service.dart'
+    show PawchiveAccountError;
 import 'package:venire_design_system/venire_design_system.dart';
 
 import '../../core/ptilo_async_image.dart';

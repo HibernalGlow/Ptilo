@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
-import 'package:module_prisma/module_prisma.dart' show PawchiveAccountError;
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_service.dart'
+    show PawchiveAccountError;
 
 import 'pawchive_i18n/strings.g.dart' as pawchive;
 import 'ptilo_pawchive_account_controller.dart' show PtiloPawchiveWorkImport;

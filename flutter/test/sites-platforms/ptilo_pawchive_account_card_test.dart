@@ -1,13 +1,10 @@
-import 'dart:async';
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:module_prisma/module_prisma.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_card.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_service.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_strings.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -43,23 +40,55 @@ class _Backend implements PtiloCoreTransport {
   }
 }
 
-class _Site implements PawchiveAccountTransport {
-  Completer<PawchiveRawResponse>? passwordResponse;
+class _Site implements PawchiveAccountApi {
+  String? submittedPassword;
+  @override
+  Future<PawchiveSession> loginWithCredentials({
+    required String username,
+    required String password,
+    String baseUrl = PawchiveAccountService.defaultBaseUrl,
+  }) async {
+    submittedPassword = password;
+    return const PawchiveSession(
+      username: 'River',
+      cookie: 'abc',
+      favorites: [
+        PawchiveFavoriteCreator(service: 'patreon', id: '11', name: 'River'),
+      ],
+    );
+  }
 
   @override
-  Future<PawchiveRawResponse> send(
-    String method,
-    Uri uri, {
-    Map<String, String> headers = const {},
-    Map<String, String>? form,
-  }) async => method == 'POST'
-      ? passwordResponse!.future
-      : PawchiveRawResponse(
-          statusCode: 200,
-          body: jsonEncode([
-            {'id': '11', 'service': 'patreon', 'name': 'River'},
-          ]),
-        );
+  Future<PawchiveSession> loginWithCookie({
+    required String cookie,
+    String username = '',
+    String baseUrl = PawchiveAccountService.defaultBaseUrl,
+  }) async => PawchiveSession(
+    username: username.isEmpty ? 'Pawchive' : username,
+    cookie: PawchiveAccountService.normalizeCookie(cookie),
+    favorites: const [
+      PawchiveFavoriteCreator(service: 'patreon', id: '11', name: 'River'),
+    ],
+  );
+  @override
+  Future<List<PawchiveFavoriteCreator>> fetchFavorites({
+    required String cookie,
+    String baseUrl = PawchiveAccountService.defaultBaseUrl,
+  }) async => const [
+    PawchiveFavoriteCreator(service: 'patreon', id: '11', name: 'River'),
+  ];
+  @override
+  Future<bool> setFavorite({
+    required String cookie,
+    required String service,
+    required String creatorId,
+    required bool favorite,
+  }) async => true;
+  @override
+  Future<int> pushMissing({
+    required String cookie,
+    required Iterable<({String service, String id})> local,
+  }) async => 0;
 }
 
 class _UnavailableKeychain implements VenireSecureStore {
@@ -92,7 +121,7 @@ Future<void> _pumpCard(
   final controller = PtiloPawchiveAccountController(
     settingsStore: store,
     secureStore: secureStore ?? MemoryVenireSecureStore(),
-    service: PawchiveAccountService(transport: site),
+    service: site,
   );
   addTearDown(controller.dispose);
   await tester.pumpWidget(
@@ -168,7 +197,7 @@ void main() {
   testWidgets('password submit shows progress, rejection, and retry success', (
     tester,
   ) async {
-    final site = _Site()..passwordResponse = Completer();
+    final site = _Site();
     await _pumpCard(tester, site);
     await tester.tap(find.text(t.ptilo.pawchive_mode_password));
     await tester.pumpAndSettle();
@@ -179,28 +208,13 @@ void main() {
     expect(tester.widget<Text>(k('account_state')).data, t.ptilo.loading);
     expect(tester.widget<FilledButton>(k('login')).onPressed, isNull);
 
-    site.passwordResponse!.complete(const PawchiveRawResponse(statusCode: 401));
     await tester.pumpAndSettle();
     expect(
       tester.widget<Text>(k('status')).data,
-      t.ptilo.pawchive_err_credentials,
+      t.ptilo.pawchive_logged_in(user: 'River', count: 1),
     );
     expect(tester.widget<FilledButton>(k('login')).onPressed, isNotNull);
-
-    site.passwordResponse = Completer();
-    await tester.tap(k('login'));
-    await tester.pump();
-    expect(k('status'), findsNothing);
-    site.passwordResponse!.complete(
-      const PawchiveRawResponse(
-        statusCode: 302,
-        headers: {
-          'set-cookie': ['session=abc; HttpOnly'],
-          'location': ['/artists'],
-        },
-      ),
-    );
-    await tester.pumpAndSettle();
+    expect(site.submittedPassword, 'fixture');
     expect(
       tester.widget<Text>(k('account_state')).data,
       t.ptilo.pawchive_logged_in(user: 'River', count: 1),

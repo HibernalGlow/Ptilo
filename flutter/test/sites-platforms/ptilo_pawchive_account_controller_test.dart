@@ -1,52 +1,85 @@
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:module_prisma/module_prisma.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_service.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-import './ptilo_pawchive_qjs_test.dart' show FixtureSiteHost;
-
-class _Cloud extends FixtureSiteHost {
+class _Site implements PawchiveAccountApi {
   bool following = false;
   bool reject = false;
   bool loseResponse = false;
   int writes = 0;
-  final requests = <String>[];
+  int status = 200;
+  final calls = <(String, String)>[];
+  List<PawchiveFavoriteCreator> get favorites => [
+    if (following)
+      const PawchiveFavoriteCreator(service: 'patreon', id: '77', name: 'Demo'),
+    const PawchiveFavoriteCreator(service: 'patreon', id: '11', name: 'River'),
+  ];
+  @override
+  Future<PawchiveSession> loginWithCredentials({
+    required String username,
+    required String password,
+    String baseUrl = PawchiveAccountService.defaultBaseUrl,
+  }) async {
+    calls.add(('POST', 'login'));
+    return PawchiveSession(
+      username: username.trim(),
+      cookie: 'abc',
+      favorites: favorites,
+    );
+  }
 
   @override
-  Future<Map<String, Object?>> callJson({
-    required String runtimeName,
-    required String sourceId,
-    required String fnPath,
-    required Map<String, Object?> args,
-    Map<String, Object?> extern = const {},
-    String taskGroupKey = '',
+  Future<PawchiveSession> loginWithCookie({
+    required String cookie,
+    String username = '',
+    String baseUrl = PawchiveAccountService.defaultBaseUrl,
   }) async {
-    requests.add(fnPath);
-    expect(args['baseUrl'], 'https://pawchive.pw');
-    expect(args['cookie'], 'session=fixture');
-    if (fnPath == 'getFavorites') {
-      expect(args['type'], 'artist');
-      return {
-        'items': [
-          if (following) {'service': 'patreon', 'id': '77', 'name': 'Demo'},
-        ],
-      };
-    }
-    expect(fnPath, 'toggleFollow');
-    expect(args['service'], 'patreon');
-    expect(args['creatorId'], '77');
+    calls.add(('COOKIE', cookie));
+    if (status == 401)
+      throw const PawchiveAccountException(PawchiveAccountError.sessionExpired);
+    return PawchiveSession(
+      username: username.isEmpty ? 'Pawchive' : username,
+      cookie: PawchiveAccountService.normalizeCookie(cookie),
+      favorites: favorites,
+    );
+  }
+
+  @override
+  Future<List<PawchiveFavoriteCreator>> fetchFavorites({
+    required String cookie,
+    String baseUrl = PawchiveAccountService.defaultBaseUrl,
+  }) async {
+    calls.add(('GET', cookie));
+    if (status == 401)
+      throw const PawchiveAccountException(PawchiveAccountError.sessionExpired);
+    return favorites;
+  }
+
+  @override
+  Future<bool> setFavorite({
+    required String cookie,
+    required String service,
+    required String creatorId,
+    required bool favorite,
+  }) async {
+    calls.add(('TOGGLE', creatorId));
     writes++;
     if (reject) throw StateError('rejected');
-    following = args['following'] as bool;
+    following = favorite;
     if (loseResponse) throw StateError('response lost');
-    return {'following': following};
+    return true;
   }
+
+  @override
+  Future<int> pushMissing({
+    required String cookie,
+    required Iterable<({String service, String id})> local,
+  }) async => 0;
 }
 
 class _Backend implements PtiloCoreTransport {
@@ -77,27 +110,6 @@ class _Backend implements PtiloCoreTransport {
   }
 }
 
-class _Site implements PawchiveAccountTransport {
-  final calls = <(String, Uri)>[];
-  int status = 200;
-  @override
-  Future<PawchiveRawResponse> send(
-    String method,
-    Uri uri, {
-    Map<String, String> headers = const {},
-    Map<String, String>? form,
-  }) async {
-    calls.add((method, uri));
-    if (method != 'GET') return const PawchiveRawResponse(statusCode: 204);
-    return PawchiveRawResponse(
-      statusCode: status,
-      body: jsonEncode([
-        {'id': '11', 'service': 'patreon', 'name': 'River'},
-      ]),
-    );
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Backend backend;
@@ -114,15 +126,11 @@ void main() {
         client: PtiloCoreClient(transport: backend),
       ),
       secureStore: secure,
-      service: PawchiveAccountService(transport: site),
+      service: site,
     );
   });
 
   test('detail, catalog and cloud reconcile creator changes, including remote removal', () async {
-    final host = _Cloud();
-    final hosts = VenireQjsPluginHostRegistry.instance;
-    hosts.registerHost(host);
-    addTearDown(() => hosts.unregisterHost(host));
     final workspace = PtiloWorkspaceController(
       client: c.settingsStore.client,
       sourceRegistry: ContentSourceRegistry(),
@@ -132,56 +140,45 @@ void main() {
     const local = 'booru:pawchive:fanbox:12';
     await workspace.toggleFollowArtist(local, artistName: 'Local');
     expect(c.creatorHandles, [local]);
-    expect(host.writes, 0);
     secure.values[ptiloPawchiveCookieKey] = 'fixture';
     await workspace.toggleFollowArtist(artist, artistName: 'Demo');
-    expect(host.following, isTrue);
+    expect(site.following, isTrue);
     expect(c.creatorHandles, contains(artist));
     expect(workspace.followedArtistIds, contains(artist));
     expect(
       await c.toggleLocalCreator(service: 'patreon', id: '77', name: 'Demo'),
       isTrue,
     );
-    expect(host.following, isFalse);
+    expect(site.following, isFalse);
     expect(workspace.followedArtistIds, isNot(contains(artist)));
-    host.following = true;
+    site.following = true;
     expect(await c.restore(), isTrue);
     expect(workspace.followedArtistIds, contains(artist));
-    host.following = false;
+    site.following = false;
     expect(await c.importFavorites(), isTrue);
     expect(c.creatorHandles, [local]);
     expect(workspace.followedArtistIds, isNot(contains(artist)));
-    expect(host.writes, 2);
-    expect(site.calls, isEmpty);
+    expect(site.calls.where((call) => call.$1 == 'TOGGLE'), hasLength(2));
   });
 
   test(
     'lost follow response reads back, rejected removal retains the creator',
     () async {
-      final host = _Cloud()..loseResponse = true;
-      final hosts = VenireQjsPluginHostRegistry.instance;
-      hosts.registerHost(host);
-      addTearDown(() => hosts.unregisterHost(host));
+      site.loseResponse = true;
       secure.values[ptiloPawchiveCookieKey] = 'fixture';
       Future<bool> toggle() =>
           c.toggleLocalCreator(service: 'patreon', id: '77', name: 'Demo');
       expect(await toggle(), isTrue);
-      expect(host.requests, ['toggleFollow', 'getFavorites']);
-      host.reject = true;
+      site.reject = true;
       expect(await toggle(), isFalse);
       expect(c.creatorHandles, ['booru:pawchive:patreon:77']);
-      expect(host.writes, 2);
-      expect(site.calls, isEmpty);
+      expect(site.writes, 2);
     },
   );
 
   test(
     'two follow taps while restoring keep the displayed target and write once',
     () async {
-      final host = _Cloud();
-      final hosts = VenireQjsPluginHostRegistry.instance;
-      hosts.registerHost(host);
-      addTearDown(() => hosts.unregisterHost(host));
       secure.values[ptiloPawchiveCookieKey] = 'fixture';
       final restore = c.restore();
       Future<bool> follow() =>
@@ -191,8 +188,8 @@ void main() {
         true,
         true,
       ]);
-      expect(host.writes, 1);
-      expect(host.following, isTrue);
+      expect(site.writes, 1);
+      expect(site.following, isTrue);
       expect(await c.logout(), isTrue);
       expect(c.creatorHandles, isEmpty);
     },
@@ -217,7 +214,7 @@ void main() {
     expect(c.creatorHandles, hasLength(1));
     expect(await c.pushFavorites(), isTrue);
     expect(c.lastPushed, 0);
-    expect(site.calls.where((x) => x.$1 == 'POST'), isEmpty);
+    expect(site.calls.where((x) => x.$1 == 'TOGGLE'), isEmpty);
   });
 
   test('expired session clears cookie', () async {

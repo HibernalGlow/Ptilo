@@ -8,12 +8,10 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:module_prisma/module_prisma.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
-import 'package:venire_source_contracts/venire_source_contracts.dart';
-import 'package:ptilo_flutter/workspace/ptilo_qjs_site_bridge.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_creator_index.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_service.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
 typedef PtiloPawchiveWorkImport = ({int added, int existing, int skipped});
@@ -36,15 +34,16 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
   PtiloPawchiveAccountController({
     required this.settingsStore,
     VenireSecureStore? secureStore,
-    PawchiveAccountService? service,
+    PawchiveAccountApi? service,
   }) : secureStore =
            secureStore ??
            FlutterVenireSecureStore.withMacOsLoginKeychainFallback(),
-       service = service ?? PawchiveAccountService();
+       service =
+           service ?? PawchiveAccountService(client: settingsStore.client);
 
   final PtiloSettingsStore settingsStore;
   final VenireSecureStore secureStore;
-  final PawchiveAccountService service;
+  final PawchiveAccountApi service;
 
   Completer<void>? _active;
   bool get busy => _active != null;
@@ -232,39 +231,8 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
     await _merge(await _fetchCreators(cookie));
   });
 
-  // The account card authenticates at the official origin. Its session must
-  // never be forwarded to a separately configured browsing mirror.
-  Future<Map<String, Object?>?> _invoke(
-    String cookie,
-    String method,
-    Map<String, Object?> arguments,
-  ) => PtiloQjsSiteBridge.invokeCapability(
-    sourceId: 'pawchive',
-    credentials: SourceSiteCredentials(
-      cookie: 'session=${PawchiveAccountService.normalizeCookie(cookie)}',
-    ),
-    baseUrl: PawchiveAccountService.defaultBaseUrl,
-    method: method,
-    arguments: arguments,
-  );
-
   Future<List<PawchiveFavoriteCreator>> _fetchCreators(String cookie) async {
-    final result = await _invoke(cookie, 'getFavorites', {'type': 'artist'});
-    if (result == null) return service.fetchFavorites(cookie: cookie);
-    final rows = result['items'];
-    if (rows is! List ||
-        result['hasNext'] == true ||
-        result['hasNextPage'] == true) {
-      throw const PawchiveAccountException(PawchiveAccountError.server);
-    }
-    final remote = PawchiveAccountService.parseFavorites(
-      jsonEncode(rows),
-      PawchiveAccountService.defaultBaseUrl,
-    );
-    if (remote.length != rows.length) {
-      throw const PawchiveAccountException(PawchiveAccountError.server);
-    }
-    return remote;
+    return service.fetchFavorites(cookie: cookie);
   }
 
   Future<void> _setRemote(
@@ -274,19 +242,12 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
     bool target,
   ) async {
     try {
-      final reply = await _invoke(cookie, 'toggleFollow', {
-        'service': serviceId,
-        'creatorId': id,
-        'following': target,
-      });
-      final ok = reply != null
-          ? reply['following'] == target
-          : await service.setFavorite(
-              cookie: cookie,
-              service: serviceId,
-              creatorId: id,
-              favorite: target,
-            );
+      final ok = await service.setFavorite(
+        cookie: cookie,
+        service: serviceId,
+        creatorId: id,
+        favorite: target,
+      );
       if (ok) return;
     } on PawchiveAccountException catch (e) {
       if (e.kind == PawchiveAccountError.sessionExpired) rethrow;
