@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/ptilo_async_image.dart';
 import '../detail/translation/ptilo_detail_translation_scope.dart';
+import '../search/ptilo_search_translation_scope.dart';
 
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -124,6 +125,7 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
   Future<void> _clearAllCaches() async {
     try {
       PtiloDetailTranslationScope.clearCache(widget.client);
+      PtiloSearchDictionaryCache.clearCache(widget.client);
       PtiloImageCacheCoordinator.instance.clearPaths();
       await Future.wait([
         widget.client.clearImageCacheRust(),

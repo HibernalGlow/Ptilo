@@ -1,43 +1,27 @@
+mod client_pool;
+mod host_limiter;
+mod segmented;
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use ptilo_contracts::PtiloError;
+use reqwest::Client;
 use reqwest::header::{
-    ACCEPT, ACCEPT_ENCODING, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, COOKIE, ETAG,
-    HeaderMap, HeaderValue, IF_RANGE, LAST_MODIFIED, RANGE, REFERER, RETRY_AFTER, USER_AGENT,
+    ACCEPT, ACCEPT_ENCODING, ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, COOKIE,
+    ETAG, HeaderMap, HeaderValue, IF_RANGE, LAST_MODIFIED, RANGE, REFERER, RETRY_AFTER, USER_AGENT,
 };
 use tokio::io::AsyncWriteExt;
 
+use self::client_pool::get_download_client;
+use self::host_limiter::limiter_for_url;
 use super::DEFAULT_UA;
 
 const MAX_DOWNLOAD_ATTEMPTS: usize = 3;
-const CONNECT_TIMEOUT_SECS: u64 = 30;
-const READ_TIMEOUT_SECS: u64 = 120;
 
-/// Builds a streaming media HTTP client with connect + per-chunk read timeouts
-/// (never a total request timeout, which kills large original PNGs/videos mid-stream).
-fn build_download_client(
-    proxy_url: Option<&str>,
-    force_http1: bool,
-) -> Result<reqwest::Client, PtiloError> {
-    let mut builder = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
-        .read_timeout(Duration::from_secs(READ_TIMEOUT_SECS));
-    if force_http1 {
-        builder = builder.http1_only();
-    }
-    if let Some(p) = proxy_url.filter(|s| !s.trim().is_empty()) {
-        let proxy = reqwest::Proxy::all(p).map_err(|e| PtiloError::InvalidArgument {
-            message: format!("invalid proxy url: {e}"),
-        })?;
-        builder = builder.proxy(proxy);
-    }
-    builder.build().map_err(|e| PtiloError::Internal {
-        message: format!("failed to build download http client: {e}"),
-    })
-}
+const PARALLEL_RANGE_THRESHOLD_BYTES: u64 = 8 * 1024 * 1024;
 
 /// Executes a resilient, HTTP Range-resumable download for a single persisted task.
 ///
@@ -58,6 +42,47 @@ pub async fn execute_range_download(
     user_agent: Option<&str>,
     proxy_url: Option<&str>,
 ) -> Result<(u64, u64, bool), PtiloError> {
+    execute_range_download_inner(
+        media_url,
+        dest_file_path,
+        referer,
+        cookie,
+        user_agent,
+        |force_http1| get_download_client(proxy_url, force_http1),
+    )
+    .await
+}
+
+pub async fn execute_range_download_with_credentials(
+    media_url: &str,
+    dest_file_path: &str,
+    referer: Option<&str>,
+    cookie: Option<&str>,
+    user_agent: Option<&str>,
+    credentials: &crate::external_sites::ExternalSiteCredentials,
+) -> Result<(u64, u64, bool), PtiloError> {
+    execute_range_download_inner(
+        media_url,
+        dest_file_path,
+        referer,
+        cookie,
+        user_agent,
+        |force_http1| crate::external_sites::build_download_http_client(credentials, force_http1),
+    )
+    .await
+}
+
+async fn execute_range_download_inner<F>(
+    media_url: &str,
+    dest_file_path: &str,
+    referer: Option<&str>,
+    cookie: Option<&str>,
+    user_agent: Option<&str>,
+    mut build_client: F,
+) -> Result<(u64, u64, bool), PtiloError>
+where
+    F: FnMut(bool) -> Result<Client, PtiloError>,
+{
     let dest = PathBuf::from(dest_file_path);
     if let Some(parent) = dest.parent() {
         tokio::fs::create_dir_all(parent).await.map_err(io_err)?;
@@ -78,7 +103,7 @@ pub async fn execute_range_download(
             .await
             .map(|m| m.len())
             .unwrap_or(0);
-        let client = build_download_client(proxy_url, force_http1)?;
+        let client = build_client(force_http1)?;
         let mut headers = HeaderMap::new();
         let ua = user_agent
             .filter(|s| !s.trim().is_empty())
@@ -109,9 +134,12 @@ pub async fn execute_range_download(
             }
         }
 
-        let mut resp = match client.get(media_url).headers(headers).send().await {
+        let limiter = limiter_for_url(media_url);
+        let request_permit = limiter.acquire().await;
+        let mut resp = match client.get(media_url).headers(headers.clone()).send().await {
             Ok(r) => r,
             Err(e) => {
+                drop(request_permit);
                 let err = PtiloError::Internal {
                     message: format!("download request failed: {e}"),
                 };
@@ -131,6 +159,7 @@ pub async fn execute_range_download(
                 && total > 0
                 && existing == total
             {
+                drop(request_permit);
                 if dest.exists() {
                     let _ = tokio::fs::remove_file(&dest).await;
                 }
@@ -145,35 +174,104 @@ pub async fn execute_range_download(
             let _ = tokio::fs::remove_file(&part).await;
             validator = None;
             if attempt < MAX_DOWNLOAD_ATTEMPTS {
+                drop(request_permit);
                 continue;
             }
+            drop(request_permit);
             return Err(PtiloError::Internal {
                 message: "下载失败（HTTP 416：断点文件范围不匹配）".into(),
             });
         }
 
-        if matches!(status, 408 | 429 | 500 | 502 | 503 | 504) && attempt < MAX_DOWNLOAD_ATTEMPTS {
+        if matches!(status, 408 | 429 | 500 | 502 | 503 | 504) {
             let retry_after = parse_retry_after_secs(resp.headers());
+            if status == 429 {
+                limiter
+                    .rate_limited(Duration::from_secs(retry_after.unwrap_or(1)))
+                    .await;
+            }
+            drop(request_permit);
             last_err = Some(PtiloError::Internal {
                 message: format!("下载失败（HTTP {status}）"),
             });
-            tokio::time::sleep(retry_backoff(attempt, retry_after)).await;
-            continue;
+            if attempt < MAX_DOWNLOAD_ATTEMPTS {
+                tokio::time::sleep(retry_backoff(attempt, retry_after)).await;
+                continue;
+            }
+            break;
         }
 
         if !(200..=299).contains(&status) {
+            drop(request_permit);
             return Err(PtiloError::Internal {
                 message: format!("下载失败（HTTP {status}）"),
             });
         }
 
         if is_unexpected_html_response(resp.headers(), &dest) {
+            drop(request_permit);
             return Err(PtiloError::Internal {
-                message: "下载失败：上游返回了网页或过盾页面（text/html），请检查站点登录态或重新过盾".into(),
+                message:
+                    "下载失败：上游返回了网页或过盾页面（text/html），请检查站点登录态或重新过盾"
+                        .into(),
             });
         }
 
         let resp_validator = extract_validator(resp.headers());
+        let response_len = resp
+            .headers()
+            .get(CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u64>().ok())
+            .or_else(|| resp.content_length());
+        let supports_ranges = resp
+            .headers()
+            .get(ACCEPT_RANGES)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| {
+                value
+                    .split(',')
+                    .any(|part| part.trim().eq_ignore_ascii_case("bytes"))
+            });
+        if status == 200
+            && existing == 0
+            && response_len.is_some_and(|len| len >= PARALLEL_RANGE_THRESHOLD_BYTES)
+            && supports_ranges
+            && let Some(validator) = resp_validator.clone()
+        {
+            match segmented::download_segmented(
+                resp,
+                client,
+                media_url.to_owned(),
+                part.to_string_lossy().into_owned(),
+                response_len.expect("eligible response has a content length"),
+                validator,
+                headers,
+                limiter.clone(),
+                request_permit,
+            )
+            .await
+            {
+                Ok(size) => {
+                    limiter.succeeded().await;
+                    if dest.exists() {
+                        let _ = tokio::fs::remove_file(&dest).await;
+                    }
+                    tokio::fs::rename(&part, &dest).await.map_err(io_err)?;
+                    return Ok((size, size, false));
+                }
+                Err(error) => {
+                    let _ = tokio::fs::remove_file(&part).await;
+                    if attempt < MAX_DOWNLOAD_ATTEMPTS {
+                        force_http1 = true;
+                        last_err = Some(error);
+                        tokio::time::sleep(retry_backoff(attempt, None)).await;
+                        continue;
+                    }
+                    return Err(error);
+                }
+            }
+        }
         let valid_partial = status == 206
             && existing > 0
             && is_valid_partial_range(resp.headers(), existing)
@@ -183,8 +281,10 @@ pub async fn execute_range_download(
             let _ = tokio::fs::remove_file(&part).await;
             validator = None;
             if attempt < MAX_DOWNLOAD_ATTEMPTS {
+                drop(request_permit);
                 continue;
             }
+            drop(request_permit);
             return Err(PtiloError::Internal {
                 message: "下载失败：断点续传区间校验不匹配".into(),
             });
@@ -198,12 +298,7 @@ pub async fn execute_range_download(
         if is_partial && initial_existing > 0 {
             resumed_any = true;
         }
-        let content_len = resp
-            .headers()
-            .get(CONTENT_LENGTH)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<u64>().ok())
-            .or_else(|| resp.content_length());
+        let content_len = response_len;
         let start_offset = if is_partial { existing } else { 0 };
         let expected_total = content_len.and_then(|n| n.checked_add(start_offset));
 
@@ -237,6 +332,7 @@ pub async fn execute_range_download(
         drop(file);
 
         if let Some(msg) = stream_err {
+            drop(request_permit);
             let err = PtiloError::Internal {
                 message: format!("download stream failed: {msg}"),
             };
@@ -253,6 +349,8 @@ pub async fn execute_range_download(
         if let Some(expected) = expected_total
             && downloaded < expected
         {
+            drop(request_permit);
+            let _ = tokio::fs::remove_file(&part).await;
             let err = PtiloError::Internal {
                 message: format!(
                     "download stream truncated: received {downloaded} of {expected} bytes"
@@ -268,6 +366,7 @@ pub async fn execute_range_download(
         }
 
         if downloaded == 0 {
+            drop(request_permit);
             let _ = tokio::fs::remove_file(&part).await;
             return Err(PtiloError::Internal {
                 message: "下载失败：上游返回了空文件（0 字节）".into(),
@@ -277,6 +376,8 @@ pub async fn execute_range_download(
         if dest.exists() {
             let _ = tokio::fs::remove_file(&dest).await;
         }
+        drop(request_permit);
+        limiter.succeeded().await;
         tokio::fs::rename(&part, &dest).await.map_err(io_err)?;
         let final_size = tokio::fs::metadata(&dest)
             .await
@@ -301,6 +402,50 @@ fn extract_validator(headers: &HeaderMap) -> Option<String> {
         .filter(|v| !v.starts_with("W/"))
         .or_else(|| headers.get(LAST_MODIFIED).and_then(|v| v.to_str().ok()))
         .map(str::to_owned)
+}
+
+fn io_err(err: std::io::Error) -> PtiloError {
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
+}
+
+fn is_unexpected_html_response(headers: &HeaderMap, dest: &Path) -> bool {
+    let ext = dest
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if matches!(ext.as_str(), "html" | "htm") {
+        return false;
+    }
+    headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|content_type| content_type.to_ascii_lowercase().contains("text/html"))
+}
+
+fn parse_retry_after_secs(headers: &HeaderMap) -> Option<u64> {
+    let value = headers
+        .get(RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)?;
+    value.parse::<u64>().ok().or_else(|| {
+        chrono::DateTime::parse_from_rfc2822(value)
+            .ok()
+            .map(|retry_at| {
+                (retry_at.with_timezone(&chrono::Utc) - chrono::Utc::now())
+                    .num_seconds()
+                    .max(0) as u64
+            })
+    })
+}
+
+fn retry_backoff(attempt: usize, retry_after_secs: Option<u64>) -> Duration {
+    if let Some(seconds) = retry_after_secs {
+        return Duration::from_secs(seconds);
+    }
+    Duration::from_millis(300 * (1_u64 << attempt.saturating_sub(1)))
 }
 
 fn is_valid_partial_range(headers: &HeaderMap, expected_start: u64) -> bool {
@@ -342,42 +487,6 @@ fn parse_unsatisfiable_total(headers: &HeaderMap) -> Option<u64> {
         .and_then(|v| v.trim().parse::<u64>().ok())
 }
 
-fn is_unexpected_html_response(headers: &HeaderMap, dest: &Path) -> bool {
-    let ext = dest
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if matches!(ext.as_str(), "html" | "htm") {
-        return false;
-    }
-    headers
-        .get(CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|ct| ct.to_ascii_lowercase().contains("text/html"))
-}
-
-fn parse_retry_after_secs(headers: &HeaderMap) -> Option<u64> {
-    headers
-        .get(RETRY_AFTER)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .map(|s| s.min(10))
-}
-
-fn retry_backoff(attempt: usize, retry_after_secs: Option<u64>) -> Duration {
-    if let Some(secs) = retry_after_secs {
-        return Duration::from_secs(secs);
-    }
-    Duration::from_millis(300 * (1_u64 << attempt.saturating_sub(1)))
-}
-
-fn io_err(err: std::io::Error) -> PtiloError {
-    PtiloError::Storage {
-        message: err.to_string(),
-    }
-}
-
 pub fn part_file_for(dest_path: &str) -> PathBuf {
     let dest = Path::new(dest_path);
     let fname = dest
@@ -408,6 +517,24 @@ pub fn plan_http_range_resume(dest_file_path: &str) -> Value {
 mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn retry_after_keeps_the_server_requested_delay() {
+        let mut headers = HeaderMap::new();
+        headers.insert(RETRY_AFTER, HeaderValue::from_static("30"));
+        assert_eq!(parse_retry_after_secs(&headers), Some(30));
+    }
+
+    #[test]
+    fn retry_after_accepts_http_date_values() {
+        let retry_at = (chrono::Utc::now() + chrono::Duration::seconds(60))
+            .format("%a, %d %b %Y %H:%M:%S GMT")
+            .to_string();
+        let mut headers = HeaderMap::new();
+        headers.insert(RETRY_AFTER, HeaderValue::from_str(&retry_at).unwrap());
+        let seconds = parse_retry_after_secs(&headers).unwrap();
+        assert!((55..=60).contains(&seconds));
+    }
 
     #[tokio::test]
     async fn retries_and_resumes_after_mid_stream_truncation() {
@@ -516,5 +643,75 @@ mod tests {
         server.await.unwrap();
         assert!(err.to_string().contains("text/html"));
         assert!(!dest.exists());
+    }
+
+    #[tokio::test]
+    async fn segments_large_range_capable_media_and_reassembles_exact_bytes() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let addr = listener.local_addr().unwrap();
+        let payload: Vec<u8> = (0..PARALLEL_RANGE_THRESHOLD_BYTES as usize)
+            .map(|index| (index % 239) as u8)
+            .collect();
+        let server_payload = payload.clone();
+        let server = tokio::spawn(async move {
+            for _ in 0..5 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let body = server_payload.clone();
+                tokio::spawn(async move {
+                    let mut request = Vec::new();
+                    let mut byte = [0_u8; 1];
+                    while !request.ends_with(b"\r\n\r\n") {
+                        if socket.read(&mut byte).await.unwrap_or(0) == 0 {
+                            return;
+                        }
+                        request.push(byte[0]);
+                    }
+                    let request = String::from_utf8_lossy(&request).to_ascii_lowercase();
+                    let range = request
+                        .lines()
+                        .find_map(|line| line.strip_prefix("range: bytes="));
+                    if let Some(range) = range {
+                        let (start, end) = range.split_once('-').unwrap();
+                        let start: usize = start.parse().unwrap();
+                        let end: usize = end.parse().unwrap();
+                        let part = &body[start..=end];
+                        let headers = format!(
+                            "HTTP/1.1 206 Partial Content\r\nContent-Type: image/png\r\nETag: \"stable\"\r\nContent-Range: bytes {start}-{end}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len(),
+                            part.len()
+                        );
+                        let _ = socket.write_all(headers.as_bytes()).await;
+                        let _ = socket.write_all(part).await;
+                    } else {
+                        let headers = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nAccept-Ranges: bytes\r\nETag: \"stable\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = socket.write_all(headers.as_bytes()).await;
+                        let _ = socket.write_all(&body[..64 * 1024]).await;
+                    }
+                });
+            }
+        });
+
+        let directory = tempfile::tempdir().unwrap();
+        let dest = directory.path().join("archive.zip");
+        let (size, total, resumed) = execute_range_download(
+            &format!("http://{addr}/archive.zip"),
+            dest.to_str().unwrap(),
+            None,
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        server.await.unwrap();
+        assert_eq!(size, payload.len() as u64);
+        assert_eq!(total, size);
+        assert!(!resumed);
+        assert_eq!(std::fs::read(dest).unwrap(), payload);
     }
 }

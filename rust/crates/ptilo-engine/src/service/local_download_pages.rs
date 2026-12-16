@@ -384,14 +384,8 @@ impl VendorPixivService {
                         .and_then(Value::as_str),
                     params.get("userAgent").and_then(Value::as_str),
                 );
-                let effective_proxy = params
-                    .get("proxyUrl")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToOwned::to_owned)
-                    .or_else(|| self.local.load_effective_network_config().active_proxy_url());
-                let proxy = effective_proxy.as_deref();
+                let credentials = self.external_site_credentials(params, source_id);
+                let cache_path = params.get("existingCachePath").and_then(Value::as_str);
                 let canonical_key = params
                     .get("canonicalKey")
                     .and_then(Value::as_str)
@@ -432,15 +426,28 @@ impl VendorPixivService {
                         return Err(storage_error("Video download is already running"));
                     }
                 }
-                let dl_res = crate::booru_download_and_diag::execute_range_download(
-                    media_url,
-                    dest,
-                    policy.referer.as_deref(),
-                    policy.cookie.as_deref(),
-                    policy.user_agent.as_deref(),
-                    proxy,
-                )
-                .await;
+                let cache_reused = if let Some(cache_path) = cache_path {
+                    super::external_cache::copy_external_image_cache(cache_path, dest).await?
+                } else {
+                    false
+                };
+                let dl_res = if cache_reused {
+                    let size = tokio::fs::metadata(dest)
+                        .await
+                        .map(|metadata| metadata.len())
+                        .unwrap_or(0);
+                    Ok((size, size, false))
+                } else {
+                    crate::booru_download_and_diag::execute_range_download_with_credentials(
+                        media_url,
+                        dest,
+                        policy.referer.as_deref(),
+                        policy.cookie.as_deref(),
+                        policy.user_agent.as_deref(),
+                        &credentials,
+                    )
+                    .await
+                };
                 let (downloaded, total, resumed) = match dl_res {
                     Ok(ok) => ok,
                     Err(err) => {
@@ -520,6 +527,7 @@ impl VendorPixivService {
                     "downloadedBytes": downloaded,
                     "totalBytes": total,
                     "resumedFromPart": resumed,
+                    "cacheReused": cache_reused,
                     "state": "COMPLETED",
                 })))
             }

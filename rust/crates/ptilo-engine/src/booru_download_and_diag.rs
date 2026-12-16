@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
@@ -10,7 +10,10 @@ use serde_json::{Value, json};
 mod transfer;
 mod video_attachment;
 
-pub use transfer::{execute_range_download, part_file_for, plan_http_range_resume};
+pub use transfer::{
+    execute_range_download, execute_range_download_with_credentials, part_file_for,
+    plan_http_range_resume,
+};
 pub(crate) use video_attachment::video_attachment_slot;
 
 /// SQLite schema for persisted Booru download tasks (aligned with Ptilo `51d5aa4a1`).
@@ -322,7 +325,10 @@ pub fn try_dispatch_booru_download_local(
 }
 
 /// Async live site connectivity diagnostics (`booru.diagnose_site`).
-pub async fn diagnose_booru_site(params: &Value) -> Result<Value, PtiloError> {
+pub async fn diagnose_booru_site(
+    params: &Value,
+    credentials: &crate::external_sites::ExternalSiteCredentials,
+) -> Result<Value, PtiloError> {
     let source_id = params
         .get("sourceId")
         .and_then(Value::as_str)
@@ -336,10 +342,9 @@ pub async fn diagnose_booru_site(params: &Value) -> Result<Value, PtiloError> {
         .and_then(Value::as_str)
         .unwrap_or("DANBOORU_V2");
     let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
-    let proxy = params.get("proxyUrl").and_then(Value::as_str);
     let probe_url = build_probe_url(engine, base_url, params);
 
-    let client = build_http_client(proxy, 15)?;
+    let client = crate::external_sites::build_http_client(credentials, 15)?;
     let headers = build_site_headers(engine, base_url, params);
     let start = Instant::now();
     match client.get(&probe_url).headers(headers).send().await {
@@ -375,7 +380,10 @@ pub async fn diagnose_booru_site(params: &Value) -> Result<Value, PtiloError> {
 }
 
 /// Async live 6-engine account credential verification (`booru.verify_account`).
-pub async fn verify_booru_account(params: &Value) -> Result<Value, PtiloError> {
+pub async fn verify_booru_account(
+    params: &Value,
+    credentials: &crate::external_sites::ExternalSiteCredentials,
+) -> Result<Value, PtiloError> {
     let source_id = params
         .get("sourceId")
         .and_then(Value::as_str)
@@ -391,7 +399,6 @@ pub async fn verify_booru_account(params: &Value) -> Result<Value, PtiloError> {
         .unwrap_or("")
         .trim()
         .trim_end_matches('/');
-    let proxy = params.get("proxyUrl").and_then(Value::as_str);
     let api_key = params
         .get("apiKey")
         .and_then(Value::as_str)
@@ -414,7 +421,7 @@ pub async fn verify_booru_account(params: &Value) -> Result<Value, PtiloError> {
         _ => build_probe_url(&engine, base_url, params),
     };
 
-    let client = build_http_client(proxy, 15)?;
+    let client = crate::external_sites::build_http_client(credentials, 15)?;
     let headers = build_site_headers(&engine, base_url, params);
     let start = Instant::now();
     match client.get(&url).headers(headers).send().await {
@@ -487,22 +494,6 @@ pub async fn verify_booru_account(params: &Value) -> Result<Value, PtiloError> {
             "message": format!("验证失败（网络异常）：{err}"),
         })),
     }
-}
-
-fn build_http_client(
-    proxy_url: Option<&str>,
-    timeout_secs: u64,
-) -> Result<reqwest::Client, PtiloError> {
-    let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(timeout_secs));
-    if let Some(p) = proxy_url.filter(|s| !s.trim().is_empty()) {
-        let proxy = reqwest::Proxy::all(p).map_err(|e| PtiloError::InvalidArgument {
-            message: format!("invalid proxy url: {e}"),
-        })?;
-        builder = builder.proxy(proxy);
-    }
-    builder.build().map_err(|e| PtiloError::Internal {
-        message: format!("failed to build http client: {e}"),
-    })
 }
 
 fn build_site_headers(engine: &str, base_url: &str, params: &Value) -> HeaderMap {

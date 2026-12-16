@@ -176,6 +176,17 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
           message: '未找到可下载的原图地址',
         );
       }
+      final effectiveHeaders = PtiloAsyncImage.effectiveNetworkHeadersFor(
+        mediaUrl,
+        headers: original == null ? null : publicMediaHeaders(original),
+      );
+      final cacheKey = PtiloImageCacheCoordinator.externalKey(
+        mediaUrl,
+        effectiveHeaders,
+      );
+      final cachedPath = await PtiloImageCacheCoordinator.instance.existingPath(
+        cacheKey,
+      );
       final extResult = await client.enqueueAndExecuteExternalDownload(
         sourceId: art.sourceId,
         nativeId: art.id,
@@ -184,6 +195,7 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
         mediaHeaders: original == null
             ? const {}
             : publicMediaHeaders(original),
+        existingCachePath: cachedPath,
         rootDir: baseDir.isNotEmpty ? baseDir : null,
       );
       if (_disposed) return;

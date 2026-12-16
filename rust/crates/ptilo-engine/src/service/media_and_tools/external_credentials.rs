@@ -13,13 +13,25 @@ impl VendorPixivService {
             );
             Ok(())
         });
-        if creds.proxy_url.trim().is_empty() {
-            creds.proxy_url = self
-                .local
-                .load_effective_network_config()
-                .explicit_proxy_url()
-                .unwrap_or_default();
-        }
+        let network = self.local.load_effective_network_config();
+        let source_key = ptilo_network::normalize_source_id(source_id);
+        let policy = network.site_network_policy(&source_key);
+        // Every external-site request receives an effective profile. Unconfigured
+        // sites resolve to their compatibility default, while saved profiles stay
+        // isolated by normalized source ID.
+        creds.proxy_url = match policy.mode {
+            ptilo_network::DirectTransportMode::SystemProxy
+            | ptilo_network::DirectTransportMode::LegacyJvmFallback => {
+                if creds.proxy_url.trim().is_empty() {
+                    network.explicit_proxy_url().unwrap_or_default()
+                } else {
+                    creds.proxy_url
+                }
+            }
+            ptilo_network::DirectTransportMode::RustRhttpDirect
+            | ptilo_network::DirectTransportMode::CustomProxy => String::new(),
+        };
+        creds.network_policy = Some(policy);
         creds
     }
 }

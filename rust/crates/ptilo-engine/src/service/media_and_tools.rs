@@ -9,6 +9,34 @@ impl VendorPixivService {
         params: &Value,
     ) -> Result<Value, PtiloError> {
         match method {
+            "pawchive.account_login" | "pawchive.account_validate" => {
+                let source_id = params.get("sourceId").and_then(Value::as_str).unwrap_or("pawchive");
+                let engine_raw = params.get("engine").and_then(Value::as_str).unwrap_or("pawchive");
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                if engine != crate::external_sites::ExternalSiteEngine::Pawchive {
+                    return Err(PtiloError::InvalidArgument { message: "Pawchive account RPC requires the pawchive engine".into() });
+                }
+                // Account credentials are only sent to Pawchive's official origin.
+                // Browsing mirrors must never receive a pasted cookie or password.
+                let base_url = crate::external_sites::pawchive::pawchive_default_base();
+                let creds = self.external_site_credentials(params, source_id);
+                let result = if method == "pawchive.account_login" {
+                    crate::external_sites::pawchive::account::login(
+                        &base_url,
+                        params.get("username").and_then(Value::as_str).unwrap_or(""),
+                        params.get("password").and_then(Value::as_str).unwrap_or(""),
+                        &creds,
+                    ).await
+                } else {
+                    crate::external_sites::pawchive::account::validate(
+                        &base_url,
+                        params.get("cookie").and_then(Value::as_str).unwrap_or(""),
+                        params.get("username").and_then(Value::as_str).unwrap_or(""),
+                        &creds,
+                    ).await
+                };
+                Ok(envelope(result))
+            }
             "media.fetch_image" => {
                 let url = required_str(params, "url")?;
                 let cache_dir = params
@@ -302,17 +330,73 @@ impl VendorPixivService {
                 })))
             }
             "booru.diagnose_site" => {
-                let data = crate::booru_download_and_diag::diagnose_booru_site(params).await?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("booru");
+                let credentials = self.external_site_credentials(params, source_id);
+                let data = crate::booru_download_and_diag::diagnose_booru_site(
+                    params,
+                    &credentials,
+                )
+                .await?;
                 Ok(envelope(data))
             }
+            "booru.network_benchmark" => {
+                let engine_raw = params
+                    .get("engine")
+                    .or_else(|| params.get("sourceId"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("danbooru");
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or(engine_raw);
+                let credentials = self.external_site_credentials(params, source_id);
+                let base_url = credentials.effective_base(
+                    engine,
+                    source_id,
+                    params.get("baseUrl").and_then(Value::as_str).unwrap_or(""),
+                );
+                let system_proxy_url = self
+                    .local
+                    .load_effective_network_config()
+                    .explicit_proxy_url()
+                    .unwrap_or_default();
+                let results = crate::external_sites::benchmark_site_network(
+                    &credentials,
+                    source_id,
+                    &base_url,
+                    &system_proxy_url,
+                )
+                .await;
+                let selected_index = ptilo_network::select_best_network_benchmark(&results);
+                Ok(envelope(json!({
+                    "sourceId": ptilo_network::normalize_source_id(source_id),
+                    "results": results,
+                    "selectedIndex": selected_index,
+                    "selectedPolicy": selected_index.and_then(|index| results.get(index)).map(|result| result.policy.clone()),
+                })))
+            }
             "booru.verify_account" => {
-                let data = crate::booru_download_and_diag::verify_booru_account(params).await?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("booru");
+                let credentials = self.external_site_credentials(params, source_id);
+                let data = crate::booru_download_and_diag::verify_booru_account(
+                    params,
+                    &credentials,
+                )
+                .await?;
                 Ok(envelope(data))
             }
             "booru_download.execute_batch" => {
                 let out = crate::external_sites::bulk_and_challenge::execute_bulk_download_batch(
                     &self.local,
                     params,
+                    |params, source_id| self.external_site_credentials(params, source_id),
                 )
                 .await?;
                 Ok(envelope(out))
@@ -458,7 +542,7 @@ impl VendorPixivService {
                     .and_then(Value::as_str)
                     .unwrap_or(engine_raw);
                 let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let creds = self.external_site_credentials(params, source_id);
                 let post_id = required_str(params, "postId")?;
                 let comments =
                     crate::external_sites::capabilities_and_discovery::fetch_unified_post_comments(
@@ -559,7 +643,7 @@ impl VendorPixivService {
                     .unwrap_or(engine_raw);
                 let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
                 let post_id = required_str(params, "postId")?;
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let creds = self.external_site_credentials(params, source_id);
                 let notes = crate::external_sites::capabilities_and_discovery::fetch_post_notes(
                     engine, source_id, base_url, post_id, &creds,
                 )
@@ -590,7 +674,7 @@ impl VendorPixivService {
                     })
                     .unwrap_or_default();
                 let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(18) as u32;
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let creds = self.external_site_credentials(params, source_id);
                 let posts = crate::external_sites::capabilities_and_discovery::fetch_related_posts(
                     engine, source_id, base_url, post_id, &seed_tags, limit, &creds,
                 )
@@ -637,16 +721,9 @@ impl VendorPixivService {
             }
             "booru.fanout_search" => {
                 let mut req = crate::external_sites::fanout::parse_fanout_rpc_params(params)?;
-                if let Some(proxy) = self
-                    .local
-                    .load_effective_network_config()
-                    .explicit_proxy_url()
-                {
-                    for target in &mut req.sources {
-                        if target.credentials.proxy_url.trim().is_empty() {
-                            target.credentials.proxy_url.clone_from(&proxy);
-                        }
-                    }
+                for target in &mut req.sources {
+                    let raw = serde_json::to_value(&target.credentials).unwrap_or_default();
+                    target.credentials = self.external_site_credentials(&raw, &target.source_id);
                 }
                 let res = crate::external_sites::fanout::fanout_search(&req).await?;
                 Ok(envelope(
@@ -666,7 +743,7 @@ impl VendorPixivService {
                     .unwrap_or(engine_raw);
                 let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
                 let post_id = required_str(params, "postId")?;
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let creds = self.external_site_credentials(params, source_id);
                 let commentary =
                     crate::external_sites::commentary_and_wiki::fetch_artist_commentary(
                         engine, source_id, base_url, post_id, &creds,
@@ -738,7 +815,10 @@ impl VendorPixivService {
             }
             "pawchive.import_post_favorites" => {
                 let session = required_str(params, "session")?;
-                match crate::external_sites::pawchive::favorites::fetch(session).await? {
+                let credentials = self.external_site_credentials(params, "pawchive");
+                match crate::external_sites::pawchive::favorites::fetch(session, &credentials)
+                    .await?
+                {
                     Some((items, skipped)) => self.local.with_conn(|conn| {
                         let added = crate::source_and_search::insert_new_source_bookmarks(
                             conn, &items, self.local.clock_now_ms(),
@@ -1034,7 +1114,7 @@ impl VendorPixivService {
                     .get("sourceId")
                     .and_then(Value::as_str)
                     .unwrap_or("pawchive");
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let creds = self.external_site_credentials(params, source_id);
                 let base = creds.effective_base(
                     engine,
                     source_id,
@@ -1061,7 +1141,7 @@ impl VendorPixivService {
                     .get("sourceId")
                     .and_then(Value::as_str)
                     .unwrap_or("pawchive");
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let creds = self.external_site_credentials(params, source_id);
                 let base = creds.effective_base(
                     engine,
                     source_id,
@@ -1099,7 +1179,7 @@ impl VendorPixivService {
                     .get("sourceId")
                     .and_then(Value::as_str)
                     .unwrap_or("pawchive");
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let creds = self.external_site_credentials(params, source_id);
                 let base = creds.effective_base(
                     engine,
                     source_id,
@@ -1129,7 +1209,7 @@ impl VendorPixivService {
                     .get("sourceId")
                     .and_then(Value::as_str)
                     .unwrap_or("pawchive");
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let creds = self.external_site_credentials(params, source_id);
                 let base = creds.effective_base(
                     engine,
                     source_id,
@@ -1171,7 +1251,7 @@ impl VendorPixivService {
                     .get("limitPerPage")
                     .and_then(Value::as_u64)
                     .unwrap_or(40) as u32;
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let creds = self.external_site_credentials(params, source_id);
                 let mut total_collected = 0usize;
                 let mut cursor: Option<String> = None;
                 for page in 1..=max_pages {
