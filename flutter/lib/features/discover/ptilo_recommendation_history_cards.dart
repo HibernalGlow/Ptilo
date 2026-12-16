@@ -44,49 +44,11 @@ class _HistoryToolbar extends StatelessWidget {
   final VoidCallback? back;
 
   @override
-  Widget build(BuildContext context) => VenireSurfaceCard(
-    borderRadius: BorderRadius.circular(28),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final inline = constraints.maxWidth >= 900;
-        final controls = Wrap(spacing: 4, runSpacing: 2, children: actions);
-        final identity = Row(
-          children: [
-            if (back != null) ...[
-              IconButton.filledTonal(
-                onPressed: back,
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                icon: const BackButtonIcon(),
-              ),
-              const SizedBox(width: 8),
-            ],
-            Flexible(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(child: _HistoryPill(label: count)),
-          ],
-        );
-        return inline
-            ? Row(
-                children: [
-                  Expanded(child: identity),
-                  controls,
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [identity, if (actions.isNotEmpty) controls],
-              );
-      },
-    ),
+  Widget build(BuildContext context) => VenireRecommendationHistoryToolbar(
+    title: title,
+    countLabel: count,
+    actions: actions,
+    onBack: back,
   );
 }
 
@@ -103,20 +65,12 @@ class _HistoryTool extends StatelessWidget {
   final bool destructive;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return IconButton.filledTonal(
-      tooltip: label,
-      onPressed: onPressed,
-      style: destructive
-          ? IconButton.styleFrom(
-              backgroundColor: scheme.errorContainer,
-              foregroundColor: scheme.onErrorContainer,
-            )
-          : null,
-      icon: VenireAutoGlyphIcon.fromIconData(icon, size: 18),
-    );
-  }
+  Widget build(BuildContext context) => VenireRecommendationHistoryToolButton(
+    icon: icon,
+    label: label,
+    onPressed: onPressed,
+    destructive: destructive,
+  );
 }
 
 class _HistoryPill extends StatelessWidget {
@@ -132,20 +86,12 @@ class _HistoryPill extends StatelessWidget {
   final Color? foreground;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tint = foreground ?? theme.colorScheme.onSecondaryContainer;
-    return Chip(
-      avatar: icon == null ? null : VenireAutoGlyphIcon.fromIconData(icon, size: 14, color: tint),
-      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      labelStyle: theme.textTheme.labelMedium?.copyWith(color: tint),
-      shape: const StadiumBorder(),
-      side: BorderSide.none,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
-      backgroundColor: background ?? theme.colorScheme.secondaryContainer,
-    );
-  }
+  Widget build(BuildContext context) => VenireRecommendationHistoryPill(
+    label: label,
+    icon: icon,
+    background: background,
+    foreground: foreground,
+  );
 }
 
 class _HistoryBatchCard extends StatelessWidget {

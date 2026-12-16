@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -21,7 +22,11 @@ enum QuickReviewDialAction {
   endBatch('end_batch', '结束批次', Icons.stop_rounded),
   toggleLayout('toggle_layout', '切换布局', Icons.view_quilt_rounded),
   openSettings('open_settings', '回顾设置', Icons.tune_rounded),
-  openEmojiReaction('open_emoji_reaction', 'Emoji 评价', Icons.add_reaction_rounded),
+  openEmojiReaction(
+    'open_emoji_reaction',
+    'Emoji 评价',
+    Icons.add_reaction_rounded,
+  ),
   none('none', '无操作', Icons.block_rounded);
 
   const QuickReviewDialAction(this.storageKey, this.label, this.icon);
@@ -190,6 +195,8 @@ class PtiloQuickReviewControlConfigStore extends ChangeNotifier {
   static const _feedLayoutKey = 'ptilo.quick_review.feed_layout.v1';
 
   PtiloSettingsStore? _settingsStore;
+  final _settingsStoreOwners =
+      LinkedHashMap<PtiloSettingsStore, Set<Object>>.identity();
   PtiloQuickReviewControlConfig _config =
       PtiloQuickReviewControlConfig.defaults;
   bool? _savedAutoAdvance;
@@ -206,18 +213,25 @@ class PtiloQuickReviewControlConfigStore extends ChangeNotifier {
       _config.isDial(isPhone: true) &&
       _config.placement.isRightAnchored(isPhone: true);
 
-  void attachSettingsStore(PtiloSettingsStore store) {
-    if (identical(_settingsStore, store)) {
-      syncFromSettingsStore(store);
-      return;
-    }
+  void attachSettingsStore(PtiloSettingsStore store, {Object? owner}) {
+    _settingsStoreOwners
+        .putIfAbsent(store, () => <Object>{})
+        .add(owner ?? store);
     _settingsStore = store;
     syncFromSettingsStore(store);
   }
 
-  void detachSettingsStore(PtiloSettingsStore store) {
-    if (identical(_settingsStore, store)) {
-      _settingsStore = null;
+  void detachSettingsStore(PtiloSettingsStore store, {Object? owner}) {
+    final registrations = _settingsStoreOwners[store];
+    registrations?.remove(owner ?? store);
+    if (registrations?.isEmpty ?? false) _settingsStoreOwners.remove(store);
+    if (identical(_settingsStore, store) &&
+        !_settingsStoreOwners.containsKey(store)) {
+      _settingsStore = _settingsStoreOwners.isEmpty
+          ? null
+          : _settingsStoreOwners.keys.last;
+      final remaining = _settingsStore;
+      if (remaining != null) syncFromSettingsStore(remaining);
     }
   }
 
@@ -531,7 +545,8 @@ Future<void> showPtiloQuickReviewOptionsSheet({
           onDismiss: () => Navigator.of(sheetContext).pop(),
           onSave: (next) async {
             final saved = await onSave(next);
-            if (saved && sheetContext.mounted &&
+            if (saved &&
+                sheetContext.mounted &&
                 ModalRoute.of(sheetContext)?.isCurrent == true) {
               Navigator.of(sheetContext).pop();
             }

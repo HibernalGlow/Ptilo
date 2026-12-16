@@ -100,9 +100,8 @@ class _PtiloArtistHeroBanner extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 720;
-        final bannerHeight = wide ? 214.0 : 176.0;
 
-        Widget backdrop;
+        Widget? backdrop;
         if (hasRealBackground) {
           backdrop = PtiloAsyncImage(
             url: bgUrl,
@@ -125,20 +124,6 @@ class _PtiloArtistHeroBanner extends StatelessWidget {
               ),
             ),
           );
-        } else {
-          backdrop = DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  scheme.primaryContainer.withValues(alpha: 0.55),
-                  scheme.tertiaryContainer.withValues(alpha: 0.35),
-                  scheme.surfaceContainerHigh,
-                ],
-              ),
-            ),
-          );
         }
 
         final subtitleParts = <String>[
@@ -147,332 +132,113 @@ class _PtiloArtistHeroBanner extends StatelessWidget {
           if (p != null && p.region.trim().isNotEmpty) p.region.trim(),
         ];
 
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-          child: ClipRSuperellipse(
-            borderRadius: BorderRadius.circular(24),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow,
-                border: Border.all(
-                  color: scheme.outlineVariant.withValues(alpha: 0.35),
-                ),
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Stack(
-                children: [
-                  // 背景图层（支持点击查看高清背景图）
-                  Positioned.fill(
-                    child: GestureDetector(
-                      key: const ValueKey('ptilo_artist_hero_bg_tap'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: hasRealBackground ? openBackgroundViewer : null,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          backdrop,
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                stops: const [0.0, 0.38, 0.72, 1.0],
-                                colors: [
-                                  Colors.black.withValues(
-                                    alpha: hasRealBackground ? 0.14 : 0.08,
-                                  ),
-                                  scheme.surface.withValues(alpha: 0.24),
-                                  scheme.surface.withValues(alpha: 0.86),
-                                  scheme.surface.withValues(alpha: 0.97),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+        return VenireProfileHeroBanner(
+          name: name,
+          subtitle: subtitleParts.join(' · '),
+          bio: bio,
+          backdrop: backdrop,
+          hasRealBackdrop: hasRealBackground,
+          onTapBackdrop: hasRealBackground ? openBackgroundViewer : null,
+          viewBackdropLabel: '查看背景图',
+          onTapAvatar: effectiveAvatar.isNotEmpty ? openAvatarViewer : null,
+          onTapBio: onOpenInfoTab,
+          backdropTapKey: const ValueKey('ptilo_artist_hero_bg_tap'),
+          viewBackdropButtonKey: const ValueKey('ptilo_artist_hero_view_bg_btn'),
+          avatarTapKey: const ValueKey('ptilo_artist_hero_avatar_tap'),
+          avatar: PtiloAvatarImage(
+            url: effectiveAvatar,
+            name: name,
+            client: controller.client,
+            size: wide ? 58 : 50,
+          ),
+          badge: p?.isPremium == true
+              ? Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
                   ),
-                  // 右上角高清背景图查看浮标
-                  if (hasRealBackground)
-                    Positioned(
-                      top: 10,
-                      right: 10,
-                      child: Material(
-                        color: Colors.black.withValues(alpha: 0.48),
-                        shape: const StadiumBorder(),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          key: const ValueKey('ptilo_artist_hero_view_bg_btn'),
-                          onTap: openBackgroundViewer,
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: wide ? 11 : 9,
-                              vertical: 6,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 5,
-                              children: [
-                                const GlyphIcon(
-                                  AppGlyphs.fullscreen,
-                                  size: 14,
-                                  color: Colors.white,
-                                ),
-                                Text(
-                                  '查看背景图',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 2,
+                    children: [
+                      GlyphIcon(
+                        AppGlyphs.star,
+                        fill: 1.0,
+                        size: 11,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                      Text(
+                        'PRO',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onPrimaryContainer,
                         ),
                       ),
-                    ),
-                  // 前景内容：预留上方可视背景高度，底部排布头像、信息与统计
-                  ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: bannerHeight),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        14,
-                        hasRealBackground
-                            ? (wide ? 96 : 74)
-                            : (wide ? 54 : 40),
-                        14,
-                        12,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 8,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            spacing: 12,
-                            children: [
-                              GestureDetector(
-                                key: const ValueKey(
-                                  'ptilo_artist_hero_avatar_tap',
-                                ),
-                                onTap: effectiveAvatar.isNotEmpty
-                                    ? openAvatarViewer
-                                    : null,
-                                child: Container(
-                                  padding: const EdgeInsets.all(2.5),
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: scheme.surface,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.18,
-                                        ),
-                                        blurRadius: 8,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                  child: PtiloAvatarImage(
-                                    url: effectiveAvatar,
-                                    name: name,
-                                    client: controller.client,
-                                    size: wide ? 58 : 50,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  spacing: 2,
-                                  children: [
-                                    Row(
-                                      spacing: 6,
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style:
-                                                (wide
-                                                        ? theme
-                                                              .textTheme
-                                                              .titleLarge
-                                                        : theme
-                                                              .textTheme
-                                                              .titleMedium)
-                                                    ?.copyWith(
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                    ),
-                                          ),
-                                        ),
-                                        if (p?.isPremium == true)
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: scheme.primaryContainer,
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              spacing: 2,
-                                              children: [
-                                                GlyphIcon(
-                                                  AppGlyphs.star,
-                                                  fill: 1.0,
-                                                  size: 11,
-                                                  color:
-                                                      scheme.onPrimaryContainer,
-                                                ),
-                                                Text(
-                                                  'PRO',
-                                                  style: theme
-                                                      .textTheme
-                                                      .labelSmall
-                                                      ?.copyWith(
-                                                        fontSize: 10,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                        color: scheme
-                                                            .onPrimaryContainer,
-                                                      ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    if (subtitleParts.isNotEmpty)
-                                      Text(
-                                        subtitleParts.join(' · '),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              color: scheme.onSurfaceVariant,
-                                            ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              if (isExternal && onOpenPixiv != null) ...[
-                                PtiloPixivJumpButton(
-                                  key: const ValueKey(
-                                    'ptilo_artist_hero_pixiv_btn',
-                                  ),
-                                  pixivUserId: resolvedPixivUserId,
-                                  compact: true,
-                                  onPressed: onOpenPixiv!,
-                                ),
-                                const SizedBox(width: 6),
-                              ],
-                              if ((!isExternal && p != null) ||
-                                  (isExternal && onToggleFollow != null))
-                                FilledButton.tonalIcon(
-                                  key: const ValueKey(
-                                    'ptilo_artist_hero_follow_btn',
-                                  ),
-                                  style: FilledButton.styleFrom(
-                                    shape: const StadiumBorder(),
-                                    visualDensity: VisualDensity.compact,
-                                    backgroundColor: followed
-                                        ? scheme.surfaceContainerHighest
-                                        : scheme.primaryContainer,
-                                    foregroundColor: followed
-                                        ? scheme.onSurface
-                                        : scheme.onPrimaryContainer,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                  ),
-                                  onPressed: followBusy ? null : onToggleFollow,
-                                  icon: VenireAutoGlyphIcon.fromIconData(
-                                    followed
-                                        ? Icons.check_rounded
-                                        : Icons.person_add_rounded,
-                                    size: 15,
-                                  ),
-                                  label: Text(
-                                    followed
-                                        ? labels.following
-                                        : labels.artist_workspace_follow,
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          if (bio.isNotEmpty)
-                            GestureDetector(
-                              onTap: onOpenInfoTab,
-                              child: Text(
-                                bio,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                  height: 1.35,
-                                ),
-                              ),
-                            ),
-                          if (identity != null &&
-                              identity!.platformIds.isNotEmpty)
-                            PtiloArtistPlatformIdentityStrip(
-                              controller: controller,
-                              platformIds: identity!.platformIds,
-                            ),
-                          if (metrics.isNotEmpty)
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              primary: false,
-                              child: Row(
-                                spacing: 6,
-                                children: [
-                                  for (final (label, count) in metrics)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 9,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: scheme.surfaceContainerHigh
-                                            .withValues(alpha: 0.85),
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        labels.artist_workspace_count(
-                                          label: label,
-                                          count: count,
-                                        ),
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w600,
-                                              color: scheme.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                    ],
                   ),
-                ],
+                )
+              : null,
+          actions: [
+            if (isExternal && onOpenPixiv != null)
+              PtiloPixivJumpButton(
+                key: const ValueKey('ptilo_artist_hero_pixiv_btn'),
+                pixivUserId: resolvedPixivUserId,
+                compact: true,
+                onPressed: onOpenPixiv!,
               ),
-            ),
-          ),
+            if ((!isExternal && p != null) ||
+                (isExternal && onToggleFollow != null))
+              FilledButton.tonalIcon(
+                key: const ValueKey('ptilo_artist_hero_follow_btn'),
+                style: FilledButton.styleFrom(
+                  shape: const StadiumBorder(),
+                  visualDensity: VisualDensity.compact,
+                  backgroundColor: followed
+                      ? scheme.surfaceContainerHighest
+                      : scheme.primaryContainer,
+                  foregroundColor: followed
+                      ? scheme.onSurface
+                      : scheme.onPrimaryContainer,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                ),
+                onPressed: followBusy ? null : onToggleFollow,
+                icon: VenireAutoGlyphIcon.fromIconData(
+                  followed ? Icons.check_rounded : Icons.person_add_rounded,
+                  size: 15,
+                ),
+                label: Text(
+                  followed
+                      ? labels.following
+                      : labels.artist_workspace_follow,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+          ],
+          extraStrip: identity != null && identity!.platformIds.isNotEmpty
+              ? PtiloArtistPlatformIdentityStrip(
+                  controller: controller,
+                  platformIds: identity!.platformIds,
+                )
+              : null,
+          metrics: [
+            for (final (label, count) in metrics)
+              VenireProfileMetric(
+                label: labels.artist_workspace_count(
+                  label: label,
+                  count: count,
+                ),
+              ),
+          ],
         );
       },
     );

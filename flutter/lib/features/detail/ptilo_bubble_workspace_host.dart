@@ -160,6 +160,60 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
       );
     }
     if (current.kind == WorkspaceBubbleKind.custom &&
+        current.customKind == 'telegram_search') {
+      final query = current.metadata['query']?.trim() ?? '';
+      final isChannelSearch = current.metadata['scope'] == 'channel';
+      final channelId = int.tryParse(current.metadata['chatId'] ?? '');
+      if (query.isEmpty || (isChannelSearch && channelId == null)) {
+        return Center(child: Text(telegramStrings(context).noChat));
+      }
+      return PtiloTelegramPage(
+        key: ValueKey(current.workspaceId),
+        client: c.client,
+        workspaceController: c,
+        onHandoffWorks: widget.onHandoffWorks,
+        embedded: true,
+        settingsStore: widget.settingsStore,
+        siteTitle: Text(current.displayTitle),
+        initialGlobalSearchQuery: isChannelSearch ? null : query,
+        initialChannelSearchId: isChannelSearch ? channelId : null,
+        initialChannelSearchTitle: current.metadata['chatTitle'],
+        initialChannelSearchQuery: isChannelSearch ? query : null,
+      );
+    }
+    if (current.kind == WorkspaceBubbleKind.custom &&
+        current.customKind == 'telegram_profile') {
+      final chatId = int.tryParse(current.metadata['chatId'] ?? '');
+      if (chatId == null) {
+        return Center(child: Text(telegramStrings(context).noChat));
+      }
+      final isFloatingWindow =
+          c.bubbles.windowMode == WorkspaceWindowMode.floating;
+      return PtiloTelegramProfilePage(
+        key: ValueKey(current.workspaceId),
+        client: c.client,
+        chatId: chatId,
+        title: current.metadata['title']?.trim().isNotEmpty == true
+            ? current.metadata['title']!.trim()
+            : current.displayTitle,
+        username: current.metadata['username'],
+        subtitle: current.metadata['subtitle'],
+        kind: TelegramChatKind.fromWire(current.metadata['kind']),
+        verified: current.metadata['verified'] == 'true',
+        online: current.metadata['online'] == 'true',
+        memberCount: int.tryParse(current.metadata['memberCount'] ?? ''),
+        onlineCount: int.tryParse(current.metadata['onlineCount'] ?? ''),
+        workspaceController: c,
+        onHandoffWorks: widget.onHandoffWorks,
+        settingsStore: widget.settingsStore,
+        onBack: c.bubbles.navigateBackInWorkspace,
+        onMinimizeBubble: c.bubbles.collapseToFeed,
+        onCloseBubble: () => c.bubbles.dismissWorkspace(current.workspaceId),
+        onToggleFloating: c.bubbles.toggleFloatingMode,
+        isFloatingWindow: isFloatingWindow,
+      );
+    }
+    if (current.kind == WorkspaceBubbleKind.custom &&
         current.customKind == ptiloPawchiveCatalogWorkspaceKind) {
       final catalog = PtiloSearchPawchiveCatalog(
         key: ObjectKey(widget.settingsStore ?? c.client),
@@ -351,10 +405,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
     final localDetailId = current.activeLocalDetailId;
     final guardedBackground = localDetailId == null
         ? background
-        : PtiloCoveredSurfaceBackScope(
-            covered: true,
-            child: background,
-          );
+        : PtiloCoveredSurfaceBackScope(covered: true, child: background);
     final isPhone = VenireViewportScope.isCompactOf(context);
     final viewportWidth = VenireViewportScope.widthOf(context);
     final isTablet = !isPhone && viewportWidth < 1024;

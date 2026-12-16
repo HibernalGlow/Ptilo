@@ -396,8 +396,11 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         c.artistBookmarksCache[_artistId] ?? const <PtiloArtworkItem>[],
       _ => const <PtiloArtworkItem>[],
     };
-    final mixVisible = mixed ? c.artistMixVisible(_artistId) : const <PtiloArtworkItem>[];
-    final useMix = mixed &&
+    final mixVisible = mixed
+        ? c.artistMixVisible(_artistId)
+        : const <PtiloArtworkItem>[];
+    final useMix =
+        mixed &&
         (mixVisible.isNotEmpty ||
             mix.items.isNotEmpty ||
             mix.loading ||
@@ -465,9 +468,11 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
 
     return Stack(
       children: [
-        Column(
-          children: [
-            _header(
+        Positioned.fill(
+          child: VenireCreatorProfileWorkspace(
+            wrapInScaffold: false,
+            safeArea: false,
+            topBar: _header(
               context,
               tab: tab,
               externalSource: external,
@@ -476,34 +481,126 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
               totalCount: rawItems.length,
               tagFacets: facets ?? const [],
             ),
-            Expanded(
-              child: PtiloRecommendationPaging(
-                enabled:
-                    mixed &&
-                    c.artistMix(_artistId).focused == null &&
-                    c.artistMix(_artistId).cursor != null &&
-                    !c.artistMix(_artistId).loading,
-                onMore: () => c.loadArtistMix(_artistId, more: true),
-                child: CustomScrollView(
-                  key: PageStorageKey('ptilo_artist_${_id}_${tab.name}'),
-                  restorationId: 'artist_${tab.name}_scroll',
-                  slivers: [
-                    if (loading && (works.isNotEmpty || novels.isNotEmpty))
-                      const SliverToBoxAdapter(
-                        child: M3EProgressIndicator.linear(),
+            tabs: const SizedBox.shrink(),
+            content: PtiloRecommendationPaging(
+              enabled:
+                  mixed &&
+                  c.artistMix(_artistId).focused == null &&
+                  c.artistMix(_artistId).cursor != null &&
+                  !c.artistMix(_artistId).loading,
+              onMore: () => c.loadArtistMix(_artistId, more: true),
+              child: CustomScrollView(
+                key: PageStorageKey('ptilo_artist_${_id}_${tab.name}'),
+                restorationId: 'artist_${tab.name}_scroll',
+                slivers: [
+                  if (loading && (works.isNotEmpty || novels.isNotEmpty))
+                    const SliverToBoxAdapter(
+                      child: M3EProgressIndicator.linear(),
+                    ),
+                  SliverToBoxAdapter(
+                    child: _PtiloArtistHeroBanner(
+                      key: ValueKey('ptilo_artist_hero_$_artistId'),
+                      controller: c,
+                      artistId: _artistId,
+                      displayName: widget.workspace.displayTitle,
+                      profile: _profile,
+                      avatarUrl: widget.workspace.avatarUrl ?? '',
+                      followed: c.followedArtistIds.contains(_artistId),
+                      followBusy: _followBusy,
+                      isExternal: external != null,
+                      identity: c.artistIdentity(_artistId),
+                      resolvedPixivUserId: external != null
+                          ? c.resolvedPixivUserIdForArtist(_artistId)
+                          : null,
+                      onOpenPixiv: external != null
+                          ? () => c.openPixivForExternalArtist(
+                              _artistId,
+                              displayName: widget.workspace.displayTitle,
+                            )
+                          : null,
+                      fallbackArtworkUrl: widget.illustrations.isNotEmpty
+                          ? widget.illustrations.first.cardThumbnailUrl
+                          : (rawWorks.isNotEmpty
+                                ? rawWorks.first.cardThumbnailUrl
+                                : null),
+                      onToggleFollow: (_profile == null && external == null)
+                          ? null
+                          : _toggleFollow,
+                      onOpenInfoTab: tab != _ArtistWorkspaceTab.info
+                          ? () => _selectTab(_ArtistWorkspaceTab.info)
+                          : null,
+                    ),
+                  ),
+                  if (PtiloReactionScope.maybeOf(context) != null)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+                      sliver: SliverToBoxAdapter(
+                        child: PtiloReactionInlineRow.artist(
+                          key: ValueKey('ptilo_artist_reaction_row_$_artistId'),
+                          artistId: _artistId,
+                          identity: c.artistIdentity(_artistId),
+                          trailing: PtiloArtistApplyAllReactionsButton(
+                            artistId: _artistId,
+                            identity: c.artistIdentity(_artistId),
+                            artworks: rawWorks.isNotEmpty ? rawWorks : works,
+                          ),
+                        ),
                       ),
+                    ),
+                  if (tab.showsArtwork &&
+                      c.artistMix(_artistId).handles.length > 1)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                      sliver: SliverToBoxAdapter(
+                        child: _PtiloArtistMixSourceBar(
+                          controller: c,
+                          artistId: _artistId,
+                        ),
+                      ),
+                    ),
+                  if (mixed)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      sliver: SliverToBoxAdapter(
+                        child: _PtiloArtistMixToolbar(
+                          key: ValueKey('ptilo_artist_mix_toolbar_$_artistId'),
+                          controller: c,
+                          artistId: _artistId,
+                        ),
+                      ),
+                    ),
+                  if (canFilter &&
+                      c.collectionFilterFor('artist:$_id').isActive)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      sliver: SliverToBoxAdapter(
+                        child: PtiloCollectionActiveFilterChips(
+                          controller: c,
+                          scopeKey: 'artist:$_id',
+                          totalCount: rawItems.length,
+                          filteredCount: filteredItems.length,
+                          onChanged: () => setState(_selected.clear),
+                        ),
+                      ),
+                    ),
+                  if (_selecting && tab.supportsSelection)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+                      sliver: SliverToBoxAdapter(
+                        child: _selectionBar(filteredItems, selectedWorks),
+                      ),
+                    ),
+                  if (tab == _ArtistWorkspaceTab.info &&
+                      (_profile != null || external != null))
                     SliverToBoxAdapter(
-                      child: _PtiloArtistHeroBanner(
-                        key: ValueKey('ptilo_artist_hero_$_artistId'),
+                      child: _PtiloArtistWorkspaceProfile(
+                        key: ValueKey(_id),
+                        profile: _profile,
                         controller: c,
                         artistId: _artistId,
                         displayName: widget.workspace.displayTitle,
-                        profile: _profile,
-                        avatarUrl: widget.workspace.avatarUrl ?? '',
-                        followed: c.followedArtistIds.contains(_artistId),
-                        followBusy: _followBusy,
-                        isExternal: external != null,
                         identity: c.artistIdentity(_artistId),
+                        identityLoading: c.isArtistIdentityLoading(_artistId),
                         resolvedPixivUserId: external != null
                             ? c.resolvedPixivUserIdForArtist(_artistId)
                             : null,
@@ -513,190 +610,94 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                                 displayName: widget.workspace.displayTitle,
                               )
                             : null,
-                        fallbackArtworkUrl: widget.illustrations.isNotEmpty
-                            ? widget.illustrations.first.cardThumbnailUrl
-                            : (rawWorks.isNotEmpty
-                                  ? rawWorks.first.cardThumbnailUrl
-                                  : null),
-                        onToggleFollow:
-                            (_profile == null && external == null)
-                            ? null
-                            : _toggleFollow,
-                        onOpenInfoTab: tab != _ArtistWorkspaceTab.info
-                            ? () => _selectTab(_ArtistWorkspaceTab.info)
-                            : null,
+                        showHeaderCard: false,
                       ),
                     ),
-                    if (PtiloReactionScope.maybeOf(context) != null)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-                        sliver: SliverToBoxAdapter(
-                          child: PtiloReactionInlineRow.artist(
-                            key: ValueKey('ptilo_artist_reaction_row_$_artistId'),
-                            artistId: _artistId,
-                            identity: c.artistIdentity(_artistId),
-                            trailing: PtiloArtistApplyAllReactionsButton(
-                              artistId: _artistId,
-                              identity: c.artistIdentity(_artistId),
-                              artworks: rawWorks.isNotEmpty ? rawWorks : works,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (tab.showsArtwork &&
-                        c.artistMix(_artistId).handles.length > 1)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
-                        sliver: SliverToBoxAdapter(
-                          child: _PtiloArtistMixSourceBar(
-                            controller: c,
-                            artistId: _artistId,
-                          ),
-                        ),
-                      ),
-                    if (mixed)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        sliver: SliverToBoxAdapter(
-                          child: _PtiloArtistMixToolbar(
-                            key: ValueKey(
-                              'ptilo_artist_mix_toolbar_$_artistId',
-                            ),
-                            controller: c,
-                            artistId: _artistId,
-                          ),
-                        ),
-                      ),
-                    if (canFilter &&
-                        c.collectionFilterFor('artist:$_id').isActive)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        sliver: SliverToBoxAdapter(
-                          child: PtiloCollectionActiveFilterChips(
-                            controller: c,
-                            scopeKey: 'artist:$_id',
-                            totalCount: rawItems.length,
-                            filteredCount: filteredItems.length,
-                            onChanged: () => setState(_selected.clear),
-                          ),
-                        ),
-                      ),
-                    if (_selecting && tab.supportsSelection)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-                        sliver: SliverToBoxAdapter(
-                          child: _selectionBar(filteredItems, selectedWorks),
-                        ),
-                      ),
-                    if (tab == _ArtistWorkspaceTab.info &&
-                        (_profile != null || external != null))
-                      SliverToBoxAdapter(
-                        child: _PtiloArtistWorkspaceProfile(
-                          key: ValueKey(_id),
-                          profile: _profile,
+                  if ((isAll || tab == _ArtistWorkspaceTab.manga) &&
+                      works.isNotEmpty)
+                    ...buildPtiloArtistMangaSeriesSlivers(
+                      context,
+                      controller: c,
+                      workspaceId: _id,
+                      artistId: _artistId,
+                      authorName: _profile?.name.isNotEmpty == true
+                          ? _profile!.name
+                          : widget.workspace.displayTitle,
+                      works: works,
+                      onHandoffWorks: widget.onHandoffWorks,
+                    ),
+                  if (works.isNotEmpty)
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      sliver: _workGrid(works),
+                    ),
+                  if (mixed)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+                      sliver: SliverToBoxAdapter(
+                        child: _PtiloArtistMixFooter(
                           controller: c,
                           artistId: _artistId,
-                          displayName: widget.workspace.displayTitle,
-                          identity: c.artistIdentity(_artistId),
-                          identityLoading: c.isArtistIdentityLoading(_artistId),
-                          resolvedPixivUserId: external != null
-                              ? c.resolvedPixivUserIdForArtist(_artistId)
-                              : null,
-                          onOpenPixiv: external != null
-                              ? () => c.openPixivForExternalArtist(
-                                  _artistId,
-                                  displayName: widget.workspace.displayTitle,
-                                )
-                              : null,
-                          showHeaderCard: false,
                         ),
                       ),
-                    if ((isAll || tab == _ArtistWorkspaceTab.manga) &&
-                        works.isNotEmpty)
-                      ...buildPtiloArtistMangaSeriesSlivers(
+                    ),
+                  if (sectionItems.isNotEmpty)
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      sliver: SliverList.separated(
+                        itemCount: sectionItems.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
+                        itemBuilder: (_, index) =>
+                            _sectionTile(tab, sectionItems[index], index),
+                      ),
+                    ),
+                  if (novels.isNotEmpty) ...[
+                    if (!_selecting)
+                      ...buildPtiloArtistNovelSeriesSlivers(
                         context,
                         controller: c,
-                        workspaceId: _id,
                         artistId: _artistId,
                         authorName: _profile?.name.isNotEmpty == true
                             ? _profile!.name
                             : widget.workspace.displayTitle,
-                        works: works,
-                        onHandoffWorks: widget.onHandoffWorks,
+                        novels: novels,
                       ),
-                    if (works.isNotEmpty)
+                    if (isAll)
                       SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        sliver: _workGrid(works),
-                      ),
-                    if (mixed)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+                        padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
                         sliver: SliverToBoxAdapter(
-                          child: _PtiloArtistMixFooter(
-                            controller: c,
-                            artistId: _artistId,
+                          child: DetailBentoSectionHeader(
+                            title: context.t.ptilo.novels,
+                            trailing: [
+                              DetailMiniPill(label: '${novels.length} 篇'),
+                            ],
                           ),
                         ),
                       ),
-                    if (sectionItems.isNotEmpty)
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        sliver: SliverList.separated(
-                          itemCount: sectionItems.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 6),
-                          itemBuilder: (_, index) =>
-                              _sectionTile(tab, sectionItems[index], index),
-                        ),
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      sliver: SliverList.separated(
+                        itemCount: novels.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
+                        itemBuilder: (_, index) =>
+                            _novelTile(novels[index], novels),
                       ),
-                    if (novels.isNotEmpty) ...[
-                      if (!_selecting)
-                        ...buildPtiloArtistNovelSeriesSlivers(
-                          context,
-                          controller: c,
-                          artistId: _artistId,
-                          authorName: _profile?.name.isNotEmpty == true
-                              ? _profile!.name
-                              : widget.workspace.displayTitle,
-                          novels: novels,
-                        ),
-                      if (isAll)
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
-                          sliver: SliverToBoxAdapter(
-                            child: DetailBentoSectionHeader(
-                              title: context.t.ptilo.novels,
-                              trailing: [
-                                DetailMiniPill(label: '${novels.length} 篇'),
-                              ],
-                            ),
-                          ),
-                        ),
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        sliver: SliverList.separated(
-                          itemCount: novels.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 6),
-                          itemBuilder: (_, index) =>
-                              _novelTile(novels[index], novels),
-                        ),
-                      ),
-                    ],
-                    if (failed ||
-                        (works.isEmpty &&
-                            novels.isEmpty &&
-                            sectionItems.isEmpty &&
-                            (tab != _ArtistWorkspaceTab.info ||
-                                (external == null && _profile == null))))
-                      SliverToBoxAdapter(
-                        child: _status(loading: loading, failed: failed),
-                      ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 96)),
+                    ),
                   ],
-                ),
+                  if (failed ||
+                      (works.isEmpty &&
+                          novels.isEmpty &&
+                          sectionItems.isEmpty &&
+                          (tab != _ArtistWorkspaceTab.info ||
+                              (external == null && _profile == null))))
+                    SliverToBoxAdapter(
+                      child: _status(loading: loading, failed: failed),
+                    ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 96)),
+                ],
               ),
             ),
-          ],
+          ),
         ),
         Positioned(
           left: 0,
