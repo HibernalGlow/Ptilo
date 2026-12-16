@@ -75,6 +75,12 @@ fn count_changes_inner(
                 }
                 let child_in_collections = key == "collections";
                 total += match base.get(key) {
+                    Some(previous) if key == "settings" => count_settings_changes(
+                        value,
+                        previous,
+                        current.get("settingsUpdatedAt"),
+                        base.get("timestamp").and_then(Value::as_i64),
+                    ),
                     Some(previous) => count_changes_inner(
                         value,
                         previous,
@@ -98,6 +104,37 @@ fn count_changes_inner(
         (Value::Array(current), Value::Array(base)) => count_array_changes(current, base),
         _ => i64::from(current != base),
     }
+}
+
+/// Older remote baselines can omit local-only settings that were already present
+/// when that baseline was captured. Count an absent key only when its recorded
+/// update time is newer than the baseline. Missing timestamps remain pending so
+/// this compatibility rule cannot hide an untracked write.
+fn count_settings_changes(
+    current: &Value,
+    base: &Value,
+    current_updated_at: Option<&Value>,
+    base_timestamp: Option<i64>,
+) -> i64 {
+    let (Some(current), Some(base)) = (current.as_object(), base.as_object()) else {
+        return i64::from(current != base);
+    };
+    let updated_at = current_updated_at.and_then(Value::as_object);
+    let mut total = 0;
+    for (key, value) in current {
+        match base.get(key) {
+            Some(previous) => total += i64::from(value != previous),
+            None => {
+                let timestamp = updated_at
+                    .and_then(|map| map.get(key))
+                    .and_then(Value::as_i64);
+                if base_timestamp.zip(timestamp).is_none_or(|(base, changed)| changed > base) {
+                    total += 1;
+                }
+            }
+        }
+    }
+    total + base.keys().filter(|key| !current.contains_key(*key)).count() as i64
 }
 
 fn count_array_changes(current: &[Value], base: &[Value]) -> i64 {
