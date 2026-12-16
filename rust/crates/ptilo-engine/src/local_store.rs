@@ -51,6 +51,7 @@ const SUPPORTED_METHODS: &[&str] = &[
     "telegram.messages.image",
     "telegram.messages.video",
     "telegram.messages.video.close",
+    "telegram.messages.download",
     "telegram.messages.send",
     "system.ping",
     "system.capabilities",

@@ -90,7 +90,10 @@ pub async fn dispatch_telegram(method: String, params_json: String) -> String {
         let Ok(service) = service() else {
             return telegram_error("STORAGE_UNAVAILABLE");
         };
-        service.telegram.dispatch(operation, &params).await
+        service
+            .telegram
+            .dispatch_with_local(operation, &params, Some(&service.local))
+            .await
     });
     serialize_payload(task.await.unwrap_or_else(|_| {
         telegram_error(if sending {

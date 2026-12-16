@@ -69,7 +69,8 @@ fn count_changes_inner(
         (Value::Object(current), Value::Object(base)) => {
             let mut total = 0;
             for (key, value) in current {
-                if skipped(key) || (in_collections && has_preset_collections && key == "presetWorks")
+                if skipped(key)
+                    || (in_collections && has_preset_collections && key == "presetWorks")
                 {
                     continue;
                 }
@@ -128,13 +129,20 @@ fn count_settings_changes(
                 let timestamp = updated_at
                     .and_then(|map| map.get(key))
                     .and_then(Value::as_i64);
-                if base_timestamp.zip(timestamp).is_none_or(|(base, changed)| changed > base) {
+                if base_timestamp
+                    .zip(timestamp)
+                    .is_none_or(|(base, changed)| changed > base)
+                {
                     total += 1;
                 }
             }
         }
     }
-    total + base.keys().filter(|key| !current.contains_key(*key)).count() as i64
+    total
+        + base
+            .keys()
+            .filter(|key| !current.contains_key(*key))
+            .count() as i64
 }
 
 fn count_array_changes(current: &[Value], base: &[Value]) -> i64 {

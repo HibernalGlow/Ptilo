@@ -304,6 +304,66 @@ fn sync_status_reports_pending_changes_against_last_sync_base() {
 }
 
 #[test]
+fn sync_status_ignores_prebaseline_legacy_settings_but_counts_newer_settings() {
+    let conn = mem_conn();
+    try_dispatch_extended(
+        &conn,
+        "settings.set",
+        &json!({ "key": "AIDivideSave", "value": "true" }),
+        1000,
+    )
+    .unwrap()
+    .unwrap();
+
+    let mut base: Value =
+        serde_json::from_str(&build_cloud_sync_snapshot_json(&conn, 2000).unwrap()).unwrap();
+    base["timestamp"] = json!(2000);
+    base["settings"]
+        .as_object_mut()
+        .unwrap()
+        .remove("AIDivideSave");
+    super::sync_snapshot::save_sync_base_snapshot(&conn, &base.to_string(), 2000).unwrap();
+
+    let status = try_dispatch_extended(&conn, "sync.status", &json!({}), 2500)
+        .unwrap()
+        .unwrap();
+    assert_eq!(status["data"]["pendingChanges"], json!(0));
+
+    try_dispatch_extended(
+        &conn,
+        "settings.set",
+        &json!({ "key": "appApiProxy", "value": "https://proxy.invalid" }),
+        3000,
+    )
+    .unwrap()
+    .unwrap();
+    let status = try_dispatch_extended(&conn, "sync.status", &json!({}), 3500)
+        .unwrap()
+        .unwrap();
+    assert_eq!(status["data"]["pendingChanges"], json!(1));
+}
+
+#[test]
+fn sync_status_counts_missing_setting_timestamp_conservatively() {
+    let conn = mem_conn();
+    let base = build_cloud_sync_snapshot_json(&conn, 2000).unwrap();
+    super::sync_snapshot::save_sync_base_snapshot(&conn, &base, 2000).unwrap();
+
+    try_dispatch_extended(
+        &conn,
+        "settings.set",
+        &json!({ "key": "legacy.withoutTimestamp", "value": "1" }),
+        0,
+    )
+    .unwrap()
+    .unwrap();
+    let status = try_dispatch_extended(&conn, "sync.status", &json!({}), 2500)
+        .unwrap()
+        .unwrap();
+    assert_eq!(status["data"]["pendingChanges"], json!(1));
+}
+
+#[test]
 fn apply_merged_snapshot_resets_pending_changes_despite_legacy_fields_and_unpruned_keys() {
     let conn = mem_conn();
     // Simulate legacy Shaft camelCase setting present locally before sync
@@ -323,8 +383,7 @@ fn apply_merged_snapshot_resets_pending_changes_despite_legacy_fields_and_unprun
         "settings": { "appearance.appTheme": "dark" },
         "settingsJson": "{\"AIDivideSave\":true}"
     });
-    let report =
-        apply_merged_sync_snapshot_guarded(&conn, Some(&captured), &merged, 2000).unwrap();
+    let report = apply_merged_sync_snapshot_guarded(&conn, Some(&captured), &merged, 2000).unwrap();
     assert!(!report.local_dirty_during_sync);
     let status = try_dispatch_extended(&conn, "sync.status", &json!({}), 2500)
         .unwrap()

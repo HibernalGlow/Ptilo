@@ -90,7 +90,10 @@ impl VendorPixivService {
     /// engines first, then `vendor/pixiv-api` + `vendor/freepiv`.
     pub async fn dispatch_json(&self, method: &str, params: &Value) -> Result<Value, PtiloError> {
         if let Some(operation) = method.strip_prefix("telegram.") {
-            return Ok(self.telegram.dispatch(operation, params).await);
+            return Ok(self
+                .telegram
+                .dispatch_with_local(operation, params, Some(&self.local))
+                .await);
         }
         if matches!(
             method,
