@@ -17,7 +17,9 @@ final class PtiloXClient {
           store ?? FlutterVenireSecureStore.withMacOsLoginKeychainFallback();
 
   static const _slot = 'ptilo.x.session.v1';
-  static const _xLoginUrl = 'https://x' '.com/i/flow/login';
+  static const _xLoginUrl =
+      'https://x'
+      '.com/i/flow/login';
   final PtiloCoreTransport _transport;
   final VenireSecureStore _store;
   String? _reference;
@@ -665,6 +667,59 @@ final class PtiloXClient {
 
   Future<bool> cancel(String requestId) async =>
       (await _rpc('x.cancel', {'requestId': requestId}))['cancelled'] == true;
+
+  // --- Unified social_cache.* local reads (instant cold-start paint) ---
+  Future<PtiloXPayload> cachedTimeline(
+    String feedKey, {
+    String? accountId,
+    int limit = 50,
+  }) async => _canonicalizePage(
+    await _rpc('social_cache.x.timeline', {
+      'feedKey': feedKey,
+      if (accountId != null && accountId.isNotEmpty) 'accountId': accountId,
+      'limit': limit,
+    }),
+  );
+
+  Future<PtiloXPayload> cachedPost(String postId, {String? accountId}) =>
+      _rpc('social_cache.x.post', {
+        'postId': postId,
+        if (accountId != null && accountId.isNotEmpty) 'accountId': accountId,
+      });
+
+  Future<PtiloXPayload> cachedUser({
+    String? accountId,
+    String? userId,
+    String? handle,
+  }) => _rpc('social_cache.x.user', {
+    if (accountId != null && accountId.isNotEmpty) 'accountId': accountId,
+    if (userId != null && userId.isNotEmpty) 'userId': userId,
+    if (handle != null && handle.isNotEmpty) 'handle': handle,
+  });
+
+  Future<PtiloXPayload> cachedSearch(
+    String query, {
+    String? accountId,
+    int limit = 50,
+  }) async => _canonicalizePage(
+    await _rpc('social_cache.x.search', {
+      'query': query,
+      if (accountId != null && accountId.isNotEmpty) 'accountId': accountId,
+      'limit': limit,
+    }),
+  );
+
+  Future<PtiloXPayload> cachedDmMessages(
+    String roomId, {
+    String? accountId,
+    int limit = 50,
+  }) async => _canonicalizePage(
+    await _rpc('social_cache.x.dm_messages', {
+      'roomId': roomId,
+      if (accountId != null && accountId.isNotEmpty) 'accountId': accountId,
+      'limit': limit,
+    }),
+  );
 }
 
 enum PtiloXAction {

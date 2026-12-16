@@ -1,6 +1,18 @@
 part of 'ptilo_x_page.dart';
 
 extension _PtiloXFlareHome on _PtiloXPageState {
+  Widget _wrapWithBubbleStage(Widget body) {
+    final stage = widget.bubbleStage;
+    if (stage == null) return body;
+    return VenireRetainedTabSwitcher(
+      index: widget.bubbleFocused ? 1 : 0,
+      children: [
+        ExcludeFocus(excluding: widget.bubbleFocused, child: body),
+        ExcludeFocus(excluding: !widget.bubbleFocused, child: stage),
+      ],
+    );
+  }
+
   bool _isLiked(_XPostData item) =>
       _likedOverrides[_xPostId(item)] ?? item['favorited'] == true;
 
@@ -45,6 +57,7 @@ extension _PtiloXFlareHome on _PtiloXPageState {
       MaterialPageRoute<void>(
         builder: (_) => XPostDetailView(
           client: _x,
+          coreClient: widget.client,
           postId: postId,
           initialPost: initialPost,
           onOpenUser: (uid, handle) =>
@@ -92,6 +105,46 @@ extension _PtiloXFlareHome on _PtiloXPageState {
             Navigator.of(context).pop();
             _selectSection(PtiloXSection.dm);
           },
+          onHandoffPosts: (profileId, title, posts, cursor) {
+            final loadPage = profileId.isEmpty
+                ? null
+                : (String next) async {
+                    final page = await _x.userTimeline(
+                      profileId,
+                      tab: 'media',
+                      cursor: next,
+                    );
+                    final rows = (page['items'] as List? ?? const [])
+                        .whereType<Map>()
+                        .map((post) => Map<String, Object?>.from(post))
+                        .where(_xPostHasMedia)
+                        .map(
+                          (post) => _xPostToArtwork(
+                            post,
+                            liked: post['favorited'] == true,
+                            followed: false,
+                          ),
+                        );
+                    return PtiloPagedResult<PtiloArtworkItem>(
+                      items: rows.toList(growable: false),
+                      nextCursor: page['nextCursor'] as String?,
+                    );
+                  };
+            widget.onHandoffWorks?.call(
+              PtiloReaderWorks(
+                title: title,
+                items: posts.map(
+                  (post) => _xPostToArtwork(
+                    post,
+                    liked: post['favorited'] == true,
+                    followed: false,
+                  ),
+                ),
+                loadPage: loadPage,
+                cursor: cursor,
+              ),
+            );
+          },
         ),
       ),
     );
@@ -116,14 +169,53 @@ extension _PtiloXFlareHome on _PtiloXPageState {
     ]) {
       final (section, tabId) = entry;
       if ((_feedItems[section] ?? const <_XPostData>[]).isNotEmpty) continue;
-      final latest = _recommendHistory.latestBatch(
-        accountId,
-        tabId: tabId,
-      );
+      final latest = _recommendHistory.latestBatch(accountId, tabId: tabId);
       if (latest == null || latest.items.isEmpty) continue;
       _feedItems[section] = latest.items;
       _feedCursors[section] = latest.nextCursor;
       _feedBatchMs[section] = latest.fetchedAtMs;
+      changed = true;
+    }
+    if (changed && mounted) {
+      // ignore: invalid_use_of_protected_member
+      setState(() {});
+    }
+  }
+
+  Future<void> _hydrateSocialCacheFeeds() async {
+    final accountId = _sessionAccount?['id']?.toString();
+    const entries = [
+      (PtiloXSection.home, 'for_you'),
+      (PtiloXSection.following, 'following'),
+    ];
+    final targets = [
+      for (final entry in entries)
+        if ((_feedItems[entry.$1] ?? const <_XPostData>[]).isEmpty) entry,
+    ];
+    if (targets.isEmpty) return;
+    final results = await Future.wait([
+      for (final (_, feedKey) in targets)
+        _x
+            .cachedTimeline(feedKey, accountId: accountId)
+            .catchError((_) => const <String, Object?>{}),
+    ]);
+    if (!mounted) return;
+    var changed = false;
+    for (var i = 0; i < targets.length; i++) {
+      final (section, _) = targets[i];
+      if ((_feedItems[section] ?? const <_XPostData>[]).isNotEmpty) continue;
+      final page = results[i];
+      final rows = (page['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, Object?>.from(row))
+          .toList(growable: false);
+      if (rows.isEmpty) continue;
+      _feedItems[section] = rows;
+      _feedCursors[section] = page['nextCursor'] as String?;
+      final fetchedAt = (page['fetchedAtMs'] as num?)?.toInt();
+      if (fetchedAt != null && fetchedAt > 0) {
+        _feedBatchMs[section] = fetchedAt;
+      }
       changed = true;
     }
     if (changed && mounted) {
@@ -347,7 +439,8 @@ extension _PtiloXFlareHome on _PtiloXPageState {
           ),
         ];
 
-        final showBrandBar = widget.sidebar == null && widget.shellBuilder == null;
+        final showBrandBar =
+            widget.sidebar == null && widget.shellBuilder == null;
         return Padding(
           padding: EdgeInsets.fromLTRB(
             gap * 2,
@@ -642,6 +735,7 @@ extension _PtiloXFlareHome on _PtiloXPageState {
                 padding: EdgeInsets.only(bottom: gap),
                 child: XPostCard(
                   post: item,
+                  coreClient: widget.client,
                   liked: liked,
                   retweeted: retweeted,
                   bookmarked: bookmarked,

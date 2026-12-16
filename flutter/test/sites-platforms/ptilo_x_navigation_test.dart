@@ -168,7 +168,8 @@ void main() {
       await _settle(tester);
       await tester.enterText(_key('x_cookie_json_input'), 'private-cookie');
       await select('ptilo');
-      expect(find.byType(PtiloXPage, skipOffstage: false), findsNothing);
+      expect(find.byType(PtiloXPage, skipOffstage: false), findsOneWidget);
+      expect(find.byType(PtiloXPage), findsNothing);
       expect(registry.activeWorkspaceId, 'ptilo');
       expect(tester.element(find.byType(PtiloNavigationShell)), same(gallery));
       expect(controller.searchQuery, 'gallery');
@@ -179,7 +180,8 @@ void main() {
         rpc.requests.where((r) => r.$1 == 'workspace.upsert'),
         hasLength(1),
       );
-      expect(find.text('private-cookie'), findsNothing);
+      expect(find.text('private-cookie'), findsOneWidget);
+      expect(rpc.calls.map((c) => c.$1), ['capabilities']);
 
       await select('pawchive');
       expect(registry.activeWorkspaceId, 'pawchive');

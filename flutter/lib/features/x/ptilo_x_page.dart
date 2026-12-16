@@ -56,10 +56,26 @@ part 'ptilo_x_sections.dart';
 part 'ptilo_x_flare_home.dart';
 part 'ptilo_x_optimistic_like.dart';
 
-enum PtiloXSection { home, following, search, notifications, lists, dm, account, settings }
+enum PtiloXSection {
+  home,
+  following,
+  search,
+  notifications,
+  lists,
+  dm,
+  account,
+  settings,
+}
 
-typedef XSidebarBuilder = Widget Function(PtiloXSection active, ValueChanged<PtiloXSection> onSelect);
-typedef XShellBuilder = Widget Function(PtiloXSection active, ValueChanged<PtiloXSection> onSelect, Widget body);
+typedef XSidebarBuilder = Widget Function(
+  PtiloXSection active,
+  ValueChanged<PtiloXSection> onSelect,
+);
+typedef XShellBuilder = Widget Function(
+  PtiloXSection active,
+  ValueChanged<PtiloXSection> onSelect,
+  Widget body,
+);
 
 enum _XSearchMode { posts, users, timeline }
 
@@ -77,6 +93,8 @@ class PtiloXPage extends StatefulWidget {
     this.sidebar,
     this.shellBuilder,
     this.settingsBuilder,
+    this.bubbleStage,
+    this.bubbleFocused = false,
     this.topBarBubble,
     this.onSync,
     this.onOpenSettings,
@@ -96,6 +114,8 @@ class PtiloXPage extends StatefulWidget {
   final XSidebarBuilder? sidebar;
   final XShellBuilder? shellBuilder;
   final WidgetBuilder? settingsBuilder;
+  final Widget? bubbleStage;
+  final bool bubbleFocused;
   final Widget? topBarBubble;
   final VoidCallback? onSync;
   final VoidCallback? onOpenSettings;
@@ -119,10 +139,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
   late final XListPresenter _listPresenter = XListPresenter(client: _x);
   late final XDmPresenter _dmPresenter = XDmPresenter(client: _x);
   late final XSearchDiscoverPresenter _discoverPresenter =
-      XSearchDiscoverPresenter(
-        client: _x,
-        settingsStore: widget.settingsStore,
-      );
+      XSearchDiscoverPresenter(client: _x, settingsStore: widget.settingsStore);
   late final XAccountsPresenter _accountsPresenter = XAccountsPresenter(
     settingsStore: widget.settingsStore,
   );
@@ -199,9 +216,8 @@ class _PtiloXPageState extends State<PtiloXPage> {
   }
 
   void _syncDetailPresentation({bool notify = false}) {
-    final cfg = loadPtiloDetailCustomization(
-      widget.settingsStore,
-    ).resolveForContext(PtiloDetailContextIds.other);
+    final cfg = loadPtiloDetailCustomization(widget.settingsStore)
+        .resolveForContext(PtiloDetailContextIds.other);
     void apply() {
       _presentationStyle = cfg.presentationStyle;
       _sidebarSide = cfg.sidebarSide;
@@ -244,94 +260,6 @@ class _PtiloXPageState extends State<PtiloXPage> {
       _activeWorkId = id;
       _activeInitialPage = initialPage;
     });
-  }
-
-  void _selectWorkTab(String id) {
-    final idx = _works.indexWhere((e) => _xPostId(e.item) == id);
-    if (idx < 0) return;
-    setState(() {
-      _activeWorkId = id;
-      _activeInitialPage = _works[idx].initialPage;
-    });
-  }
-
-  void _closeWorkTab(String id) {
-    final idx = _works.indexWhere((e) => _xPostId(e.item) == id);
-    if (idx < 0) return;
-    setState(() {
-      final next = List<_XWorkEntry>.of(_works)..removeAt(idx);
-      _works = next;
-      if (next.isEmpty) {
-        _activeWorkId = null;
-        _activeInitialPage = 0;
-      } else if (_activeWorkId == id) {
-        final fallback = next[(idx - 1).clamp(0, next.length - 1)];
-        _activeWorkId = _xPostId(fallback.item);
-        _activeInitialPage = fallback.initialPage;
-      }
-    });
-  }
-
-  void _reorderWorkTabs(int oldIndex, int newIndex) {
-    setState(() {
-      final next = List<_XWorkEntry>.of(_works);
-      final target = newIndex > oldIndex ? newIndex - 1 : newIndex;
-      final item = next.removeAt(oldIndex);
-      next.insert(target, item);
-      _works = next;
-    });
-  }
-
-  void _closeAllWorkTabs() {
-    setState(() {
-      _works = const [];
-      _activeWorkId = null;
-      _activeInitialPage = 0;
-    });
-  }
-
-  void _switchRelativeWork(int delta) {
-    final current = _activeWork;
-    if (current == null || current.pool.length < 2) return;
-    final currentId = _xPostId(current.item);
-    final idx = current.pool.indexWhere((p) => _xPostId(p) == currentId);
-    if (idx < 0) return;
-    final nextIdx = idx + delta;
-    if (nextIdx < 0 || nextIdx >= current.pool.length) return;
-    _openWork(current.pool[nextIdx], initialPage: 0, pool: current.pool);
-  }
-
-  void _handleChangeDetailStyle(
-    PtiloDetailPresentationStyle style,
-    PtiloDetailSidebarSide side,
-  ) {
-    setState(() {
-      _presentationStyle = style;
-      _sidebarSide = side;
-    });
-    final store = widget.settingsStore;
-    if (store != null) {
-      final current = loadPtiloDetailCustomization(store);
-      final next = current.updateEffectiveForContext(
-        PtiloDetailContextIds.other,
-        (c) => c.copyWith(presentationStyle: style, sidebarSide: side),
-      );
-      unawaited(savePtiloDetailCustomization(store, next));
-    }
-  }
-
-  void _handleToggleDetailPinned() {
-    final nextPinned = !_sidebarPinned;
-    setState(() => _sidebarPinned = nextPinned);
-    final store = widget.settingsStore;
-    if (store != null) {
-      final current = loadPtiloDetailCustomization(store);
-      final next = current.updateEffectiveForContext(
-        PtiloDetailContextIds.other,
-        (c) => c.copyWith(sidebarPinned: nextPinned),
-      );
-      unawaited(savePtiloDetailCustomization(store, next));
-    }
   }
 
   @override
@@ -462,6 +390,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
       if (mounted) {
         setState(() => _busy = false);
         _restoreCachedFeeds();
+        unawaited(_hydrateSocialCacheFeeds());
         if (_authenticated && _available && widget.autoRefreshOnOpen) {
           unawaited(_loadFeed(_section));
         }
@@ -711,7 +640,6 @@ class _PtiloXPageState extends State<PtiloXPage> {
       _errorCode = null;
       _notice = null;
       if (!append) {
-        _feedItems[section] = const [];
         _feedCursors[section] = null;
       }
     });
@@ -760,12 +688,15 @@ class _PtiloXPageState extends State<PtiloXPage> {
     if (_section == section) return;
     setState(() => _section = section);
     _restoreCachedFeeds();
+    unawaited(_hydrateSocialCacheFeeds());
     if (widget.autoRefreshOnOpen &&
         (section == PtiloXSection.home || section == PtiloXSection.following) &&
         !_feedItems.containsKey(section)) {
       unawaited(_loadFeed(section));
     }
-    if (section == PtiloXSection.notifications && _authenticated && _available) {
+    if (section == PtiloXSection.notifications &&
+        _authenticated &&
+        _available) {
       unawaited(_notificationPresenter.ensureLoaded());
     }
     if (section == PtiloXSection.lists && _authenticated && _available) {
@@ -945,8 +876,12 @@ class _PtiloXPageState extends State<PtiloXPage> {
             Expanded(
               child: switch (_section) {
                 PtiloXSection.home => _buildFlareHomeSection(context, s, gap),
-                PtiloXSection.following =>
-                  _buildTimelineTab(context, s, gap, _section),
+                PtiloXSection.following => _buildTimelineTab(
+                  context,
+                  s,
+                  gap,
+                  _section,
+                ),
                 PtiloXSection.search => _buildSearchTab(context, s, gap),
                 PtiloXSection.notifications => XNotificationsView(
                   presenter: _notificationPresenter,
@@ -972,29 +907,31 @@ class _PtiloXPageState extends State<PtiloXPage> {
                 ),
                 PtiloXSection.account => _buildOverviewTab(context, s, gap),
                 PtiloXSection.settings =>
-                  widget.settingsBuilder?.call(context) ?? const SizedBox.shrink(),
+                  widget.settingsBuilder?.call(context) ??
+                      const SizedBox.shrink(),
               },
             ),
           ],
         ),
       ),
     );
-    final body = _section == PtiloXSection.settings && widget.settingsBuilder != null
+    final siteBody =
+        _section == PtiloXSection.settings && widget.settingsBuilder != null
         ? widget.settingsBuilder!(context)
         : _wrapWithWorkDetail(context, content);
+    final paneChild = _wrapWithBubbleStage(siteBody);
     if (widget.shellBuilder != null) {
       return widget.shellBuilder!(
         _section,
         _selectSection,
-        KeyedSubtree(key: const ValueKey('x-content'), child: body),
+        KeyedSubtree(key: const ValueKey('x-content'), child: paneChild),
       );
     }
     return Row(
       children: [
         if (widget.sidebar != null) widget.sidebar!(_section, _selectSection),
-        Expanded(key: const ValueKey('x-content'), child: body),
+        Expanded(key: const ValueKey('x-content'), child: paneChild),
       ],
     );
   }
-
 }

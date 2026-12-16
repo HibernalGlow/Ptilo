@@ -319,6 +319,46 @@ void main() {
       expect(openedArticle, isTrue);
     });
 
+    testWidgets('XPostCard renders built-in XPostMediaGallery when mediaSlot is omitted', (tester) async {
+      int? tappedIndex;
+      final post = <String, Object?>{
+        'id': 'p-media-1',
+        'authorId': 'u-2',
+        'authorName': 'Hiyoko',
+        'authorHandle': 'hykhr_numn',
+        'text': 'Media post',
+        'media': [
+          {'kind': 'photo', 'previewUrl': 'media-preview-0.jpg', 'width': 1200, 'height': 900},
+          {'kind': 'animated_gif', 'previewUrl': 'media-preview-1.jpg', 'width': 800, 'height': 800},
+        ],
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: XPostCard(
+                post: post,
+                liked: false,
+                retweeted: false,
+                bookmarked: false,
+                onTapMedia: (i) => tappedIndex = i,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(XPostMediaGallery), findsOneWidget);
+      expect(find.byKey(const ValueKey('x_post_media_p-media-1_0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('x_post_media_p-media-1_1')), findsOneWidget);
+      expect(find.text('GIF'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('x_post_media_p-media-1_1')));
+      await tester.pump();
+      expect(tappedIndex, 1);
+    });
+
     testWidgets('PtiloXPage renders Flare sections & compose button when authenticated', (tester) async {
       final fixture = XFixture(authenticated: true, available: true, transport: 'xqt');
       fixture.handlers['notifications'] = (_) => {'items': <XData>[], 'nextCursor': null};

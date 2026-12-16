@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
 
+import '../../../core/ptilo_async_image.dart';
 import '../../../core/ptilo_x_client.dart';
 import '../presenter/x_post_detail_presenter.dart';
+import 'x_post_card.dart';
 
 /// Pure Venire MD3E view bound 1:1 to `XPostDetailPresenter` (mirrors Flare's PostDetail).
 class XPostDetailView extends StatefulWidget {
   const XPostDetailView({
     super.key,
     required this.client,
+    this.coreClient,
     required this.postId,
     this.initialPost,
     this.onOpenUser,
@@ -17,6 +21,7 @@ class XPostDetailView extends StatefulWidget {
   });
 
   final PtiloXClient client;
+  final PtiloCoreClient? coreClient;
   final String postId;
   final PtiloXPayload? initialPost;
   final void Function(String userId, String? handle)? onOpenUser;
@@ -170,11 +175,29 @@ class _XPostDetailViewState extends State<XPostDetailView> {
   Widget _buildFocalCard(BuildContext context, PtiloXPayload post) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final author = post['author'] is Map
+        ? Map<String, Object?>.from(post['author'] as Map)
+        : const <String, Object?>{};
     final authorName =
-        post['authorName']?.toString() ?? post['authorHandle']?.toString() ?? '';
-    final handle = post['authorHandle']?.toString() ?? '';
+        author['name']?.toString() ??
+        post['authorName']?.toString() ??
+        post['authorHandle']?.toString() ??
+        '';
+    final handle =
+        author['handle']?.toString() ?? post['authorHandle']?.toString() ?? '';
+    final avatarUrl =
+        (author['profileImageUrl'] ??
+                author['avatarUrl'] ??
+                post['authorAvatarUrl'])
+            ?.toString()
+            .trim() ??
+        '';
     final poll = post['poll'];
     final birdwatch = post['birdwatchNote'];
+    final media = XPostMediaGallery.maybeBuild(
+      post: post,
+      coreClient: widget.coreClient,
+    );
 
     return Card(
       color: cs.surfaceContainerLow,
@@ -190,10 +213,11 @@ class _XPostDetailViewState extends State<XPostDetailView> {
               },
               child: Row(
                 children: [
-                  CircleAvatar(
-                    child: Text(
-                      authorName.isNotEmpty ? authorName.characters.first : 'X',
-                    ),
+                  PtiloAvatarImage(
+                    url: avatarUrl,
+                    name: authorName.isNotEmpty ? authorName : 'X',
+                    client: widget.coreClient,
+                    size: 40,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -214,6 +238,10 @@ class _XPostDetailViewState extends State<XPostDetailView> {
               post['text']?.toString() ?? '',
               style: tt.bodyLarge,
             ),
+            if (media != null) ...[
+              const SizedBox(height: 12),
+              media,
+            ],
             if (poll is Map) ...[
               const SizedBox(height: 12),
               _buildPollBox(context, Map<String, Object?>.from(poll)),
@@ -359,15 +387,48 @@ class _XPostDetailViewState extends State<XPostDetailView> {
   }) {
     final handle = post['authorHandle']?.toString() ?? '';
     final name = post['authorName']?.toString() ?? handle;
+    final media = XPostMediaGallery.maybeBuild(
+      post: post,
+      coreClient: widget.coreClient,
+    );
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: Icon(
-          isAncestor ? Icons.subdirectory_arrow_right : Icons.chat_bubble_outline,
-        ),
-        title: Text('$name ${handle.isNotEmpty ? '@$handle' : ''}'),
-        subtitle: Text(post['text']?.toString() ?? ''),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
         onTap: () => widget.onOpenPost?.call(post),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    isAncestor
+                        ? Icons.subdirectory_arrow_right
+                        : Icons.chat_bubble_outline,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '$name ${handle.isNotEmpty ? '@$handle' : ''}',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                ],
+              ),
+              if ((post['text']?.toString() ?? '').isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(post['text']?.toString() ?? ''),
+              ],
+              if (media != null) ...[
+                const SizedBox(height: 8),
+                media,
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

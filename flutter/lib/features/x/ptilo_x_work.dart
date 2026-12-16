@@ -25,6 +25,8 @@ List<_XPostData> _xPostMediaList(_XPostData item) {
   ];
 }
 
+bool _xPostHasMedia(_XPostData item) => _xPostMediaList(item).isNotEmpty;
+
 String _xPostId(_XPostData item) => item['id']?.toString() ?? '';
 
 String _xPostTitle(_XPostData item) {
@@ -34,9 +36,10 @@ String _xPostTitle(_XPostData item) {
     if (firstLine.length <= 64) return firstLine;
     return '${firstLine.substring(0, 64)}…';
   }
-  final handle = (item['authorHandle']?.toString() ?? '')
-      .trim()
-      .replaceFirst(RegExp(r'^@+'), '');
+  final handle = (item['authorHandle']?.toString() ?? '').trim().replaceFirst(
+    RegExp(r'^@+'),
+    '',
+  );
   final name = (item['authorName']?.toString() ?? '').trim();
   if (name.isNotEmpty) return name;
   if (handle.isNotEmpty) return '@$handle';
@@ -51,9 +54,10 @@ PtiloArtworkItem _xPostToArtwork(
 }) {
   final id = _xPostId(item);
   final rawAuthorId = item['authorId']?.toString() ?? '';
-  final handle = (item['authorHandle']?.toString() ?? '')
-      .trim()
-      .replaceFirst(RegExp(r'^@+'), '');
+  final handle = (item['authorHandle']?.toString() ?? '').trim().replaceFirst(
+    RegExp(r'^@+'),
+    '',
+  );
   final rawName = (item['authorName']?.toString() ?? '').trim();
   final authorName = rawName.isNotEmpty
       ? rawName
@@ -384,9 +388,10 @@ class _XWorkDetailPaneState extends State<_XWorkDetailPane> {
     final scheme = theme.colorScheme;
     final gap = CalmMetrics.of(context).compactRowVPadding;
     final item = widget.item;
-    final handle = (item['authorHandle']?.toString() ?? '')
-        .trim()
-        .replaceFirst(RegExp(r'^@+'), '');
+    final handle = (item['authorHandle']?.toString() ?? '').trim().replaceFirst(
+      RegExp(r'^@+'),
+      '',
+    );
     final authorName = (item['authorName']?.toString() ?? '').trim();
     final avatar = (item['authorAvatarUrl']?.toString() ?? '').trim();
     final text = (item['text']?.toString() ?? '').trim();
@@ -440,8 +445,9 @@ class _XWorkDetailPaneState extends State<_XWorkDetailPane> {
                     ),
                     if ((item['authorId']?.toString() ?? '').isNotEmpty)
                       FilledButton.tonal(
-                        onPressed:
-                            widget.canFollow ? widget.onToggleFollow : null,
+                        onPressed: widget.canFollow
+                            ? widget.onToggleFollow
+                            : null,
                         child: Text(
                           widget.followed ? s.unfollowAction : s.followAction,
                         ),
@@ -686,6 +692,100 @@ class _XWorkDetailPaneState extends State<_XWorkDetailPane> {
 }
 
 extension _PtiloXWorkHost on _PtiloXPageState {
+  void _selectWorkTab(String id) {
+    final idx = _works.indexWhere((e) => _xPostId(e.item) == id);
+    if (idx < 0) return;
+    // ignore: invalid_use_of_protected_member
+    setState(() {
+      _activeWorkId = id;
+      _activeInitialPage = _works[idx].initialPage;
+    });
+  }
+
+  void _closeWorkTab(String id) {
+    final idx = _works.indexWhere((e) => _xPostId(e.item) == id);
+    if (idx < 0) return;
+    // ignore: invalid_use_of_protected_member
+    setState(() {
+      final next = List<_XWorkEntry>.of(_works)..removeAt(idx);
+      _works = next;
+      if (next.isEmpty) {
+        _activeWorkId = null;
+        _activeInitialPage = 0;
+      } else if (_activeWorkId == id) {
+        final fallback = next[(idx - 1).clamp(0, next.length - 1)];
+        _activeWorkId = _xPostId(fallback.item);
+        _activeInitialPage = fallback.initialPage;
+      }
+    });
+  }
+
+  void _reorderWorkTabs(int oldIndex, int newIndex) {
+    // ignore: invalid_use_of_protected_member
+    setState(() {
+      final next = List<_XWorkEntry>.of(_works);
+      final target = newIndex > oldIndex ? newIndex - 1 : newIndex;
+      final item = next.removeAt(oldIndex);
+      next.insert(target, item);
+      _works = next;
+    });
+  }
+
+  void _closeAllWorkTabs() {
+    // ignore: invalid_use_of_protected_member
+    setState(() {
+      _works = const [];
+      _activeWorkId = null;
+      _activeInitialPage = 0;
+    });
+  }
+
+  void _switchRelativeWork(int delta) {
+    final current = _activeWork;
+    if (current == null || current.pool.length < 2) return;
+    final currentId = _xPostId(current.item);
+    final idx = current.pool.indexWhere((p) => _xPostId(p) == currentId);
+    if (idx < 0) return;
+    final nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= current.pool.length) return;
+    _openWork(current.pool[nextIdx], initialPage: 0, pool: current.pool);
+  }
+
+  void _handleChangeDetailStyle(
+    PtiloDetailPresentationStyle style,
+    PtiloDetailSidebarSide side,
+  ) {
+    // ignore: invalid_use_of_protected_member
+    setState(() {
+      _presentationStyle = style;
+      _sidebarSide = side;
+    });
+    final store = widget.settingsStore;
+    if (store != null) {
+      final current = loadPtiloDetailCustomization(store);
+      final next = current.updateEffectiveForContext(
+        PtiloDetailContextIds.other,
+        (c) => c.copyWith(presentationStyle: style, sidebarSide: side),
+      );
+      unawaited(savePtiloDetailCustomization(store, next));
+    }
+  }
+
+  void _handleToggleDetailPinned() {
+    final nextPinned = !_sidebarPinned;
+    // ignore: invalid_use_of_protected_member
+    setState(() => _sidebarPinned = nextPinned);
+    final store = widget.settingsStore;
+    if (store != null) {
+      final current = loadPtiloDetailCustomization(store);
+      final next = current.updateEffectiveForContext(
+        PtiloDetailContextIds.other,
+        (c) => c.copyWith(sidebarPinned: nextPinned),
+      );
+      unawaited(savePtiloDetailCustomization(store, next));
+    }
+  }
+
   Widget _wrapWithWorkDetail(BuildContext context, Widget background) {
     final active = _activeWork;
     if (active == null) return background;
@@ -744,15 +844,14 @@ extension _PtiloXWorkHost on _PtiloXPageState {
                   inSwimlane: widget.embedded,
                 ),
               ),
-        onHandoffNovel:
-            ({
-              required String novelId,
-              required String title,
-              required String contentText,
-              String? authorName,
-              String? seriesId,
-              String? seriesTitle,
-            }) async {},
+        onHandoffNovel: ({
+          required String novelId,
+          required String title,
+          required String contentText,
+          String? authorName,
+          String? seriesId,
+          String? seriesTitle,
+        }) async {},
         onSwitchPreviousArtwork: active.pool.length > 1
             ? () => _switchRelativeWork(-1)
             : null,
@@ -855,5 +954,4 @@ extension _PtiloXWorkHost on _PtiloXPageState {
       },
     );
   }
-
 }

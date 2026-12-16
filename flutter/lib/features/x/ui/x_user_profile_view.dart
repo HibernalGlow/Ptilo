@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_window_chrome/venire_window_chrome.dart';
 
@@ -17,8 +18,11 @@ class XUserProfileView extends StatefulWidget {
     this.userId,
     this.handle,
     this.initialUser,
+    this.onBack,
+    this.bottomPadding = 24,
     this.onOpenPost,
     this.onStartDm,
+    this.onHandoffPosts,
   });
 
   final PtiloXClient client;
@@ -26,8 +30,17 @@ class XUserProfileView extends StatefulWidget {
   final String? userId;
   final String? handle;
   final PtiloXPayload? initialUser;
+  final VoidCallback? onBack;
+  final double bottomPadding;
   final void Function(PtiloXPayload post)? onOpenPost;
   final void Function(String userId, String title)? onStartDm;
+  final void Function(
+    String userId,
+    String title,
+    List<PtiloXPayload> posts,
+    String? cursor,
+  )?
+  onHandoffPosts;
 
   @override
   State<XUserProfileView> createState() => _XUserProfileViewState();
@@ -184,7 +197,8 @@ class _XUserProfileViewState extends State<XUserProfileView> {
               children: [
                 IconButton.filledTonal(
                   tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  onPressed: () => Navigator.of(context).maybePop(),
+                  onPressed:
+                      widget.onBack ?? () => Navigator.of(context).maybePop(),
                   icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
                 ),
                 const SizedBox(width: 8),
@@ -218,6 +232,37 @@ class _XUserProfileViewState extends State<XUserProfileView> {
             ),
           ),
           profileHeader: hero,
+          profileActions:
+              _presenter.activeTab == 'media' &&
+                  widget.onHandoffPosts != null &&
+                  timeline != null
+              ? ListenableBuilder(
+                  listenable: timeline,
+                  builder: (context, _) {
+                    final mediaPosts = timeline.items
+                        .where(_hasMedia)
+                        .toList(growable: false);
+                    if (mediaPosts.isEmpty) return const SizedBox.shrink();
+                    return Align(
+                      alignment: Alignment.centerRight,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                        child: IconButton.filledTonal(
+                          key: const ValueKey('x_profile_handoff_media'),
+                          tooltip: context.t.ptilo.reader_handoff_artist,
+                          onPressed: () => widget.onHandoffPosts!(
+                            _presenter.resolvedUserId,
+                            name,
+                            mediaPosts,
+                            timeline.nextCursor,
+                          ),
+                          icon: const GlyphIcon(AppGlyphs.book, size: 18),
+                        ),
+                      ),
+                    );
+                  },
+                )
+              : null,
           tabs: Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
             child: Align(
@@ -265,7 +310,12 @@ class _XUserProfileViewState extends State<XUserProfileView> {
                       );
                     }
                     return ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                      padding: EdgeInsets.fromLTRB(
+                        12,
+                        4,
+                        12,
+                        widget.bottomPadding,
+                      ),
                       itemCount:
                           timeline.items.length + (timeline.hasMore ? 1 : 0),
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -284,6 +334,7 @@ class _XUserProfileViewState extends State<XUserProfileView> {
                         final id = post['id']?.toString() ?? '';
                         return XPostCard(
                           post: post,
+                          coreClient: widget.coreClient,
                           liked: post['favorited'] == true,
                           retweeted: post['retweeted'] == true,
                           bookmarked: post['bookmarked'] == true,
@@ -314,5 +365,13 @@ class _XUserProfileViewState extends State<XUserProfileView> {
         );
       },
     );
+  }
+
+  bool _hasMedia(PtiloXPayload post) {
+    final media = post['media'];
+    if (media is List && media.whereType<Map>().isNotEmpty) return true;
+    final urls = post['mediaUrls'];
+    return urls is List &&
+        urls.whereType<String>().any((url) => url.trim().isNotEmpty);
   }
 }

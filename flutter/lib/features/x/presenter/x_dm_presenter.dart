@@ -93,6 +93,21 @@ final class XDmPresenter extends ChangeNotifier {
     _loadingMessages = true;
     _errorCode = null;
     notifyListeners();
+    if (!append && _messages.isEmpty) {
+      try {
+        final cached = await client.cachedDmMessages(roomId);
+        final cachedRows = (cached['items'] as List? ?? const [])
+            .whereType<Map>()
+            .map((m) => Map<String, Object?>.from(m))
+            .toList(growable: false);
+        if (cachedRows.isNotEmpty && _activeRoom?['id']?.toString() == roomId) {
+          _messages = cachedRows;
+          notifyListeners();
+        }
+      } catch (_) {
+        // Local cache is best-effort; proceed directly to live fetch.
+      }
+    }
     try {
       final page = await client.dmMessages(roomId, cursor: cursor);
       final rows = (page['items'] as List? ?? const [])

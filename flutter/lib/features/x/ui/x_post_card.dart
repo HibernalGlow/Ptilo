@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
 
+import '../../../core/ptilo_async_image.dart';
 import '../../../core/ptilo_x_client.dart';
+import 'x_post_media_gallery.dart';
+
+export 'x_post_media_gallery.dart';
 
 /// Mirrors Flare's `TimelineItemPresenter.kt` + unified post card UI.
 /// Renders repost header, author row, body text, X Article preview,
-/// optional custom media slot, inline interactive Poll, nested Quote Post,
+/// built-in or custom media gallery, inline interactive Poll, nested Quote Post,
 /// Community Note (Birdwatch), Audio Space chip, and 5-action interaction bar.
 class XPostCard extends StatelessWidget {
   const XPostCard({
@@ -14,10 +19,12 @@ class XPostCard extends StatelessWidget {
     required this.liked,
     required this.retweeted,
     required this.bookmarked,
+    this.coreClient,
     this.isOwnPost = false,
     this.canInteract = true,
     this.mediaSlot,
     this.onTapPost,
+    this.onTapMedia,
     this.onOpenUser,
     this.onReply,
     this.onRetweet,
@@ -35,10 +42,12 @@ class XPostCard extends StatelessWidget {
   final bool liked;
   final bool retweeted;
   final bool bookmarked;
+  final PtiloCoreClient? coreClient;
   final bool isOwnPost;
   final bool canInteract;
   final Widget? mediaSlot;
   final VoidCallback? onTapPost;
+  final ValueChanged<int>? onTapMedia;
   final void Function(String userId, String? handle)? onOpenUser;
   final VoidCallback? onReply;
   final VoidCallback? onRetweet;
@@ -65,6 +74,13 @@ class XPostCard extends StatelessWidget {
         author['name']?.toString() ?? post['authorName']?.toString() ?? '';
     final handle =
         author['handle']?.toString() ?? post['authorHandle']?.toString() ?? '';
+    final avatarUrl =
+        (author['profileImageUrl'] ??
+                author['avatarUrl'] ??
+                post['authorAvatarUrl'])
+            ?.toString()
+            .trim() ??
+        '';
     final verified =
         author['verified'] == true || post['authorVerified'] == true;
     final text = post['text']?.toString() ?? '';
@@ -84,6 +100,13 @@ class XPostCard extends StatelessWidget {
         : null;
     final audioSpaceId = post['audioSpaceId']?.toString();
     final feedbackMetadata = post['feedbackMetadata']?.toString();
+    final effectiveMedia =
+        mediaSlot ??
+        XPostMediaGallery.maybeBuild(
+          post: post,
+          coreClient: coreClient,
+          onTapMedia: onTapMedia,
+        );
 
     final replyCount = (post['replyCount'] as num?)?.toInt();
     final retweetCount = (post['retweetCount'] as num?)?.toInt();
@@ -126,20 +149,13 @@ class XPostCard extends StatelessWidget {
                     : () => onOpenUser!(authorId, handle.isEmpty ? null : handle),
                 child: Row(
                   children: [
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: scheme.primaryContainer,
-                      child: Text(
-                        (authorName.isNotEmpty
-                                ? authorName
-                                : (handle.isNotEmpty ? handle : '?'))
-                            .characters
-                            .first
-                            .toUpperCase(),
-                        style: tt.labelMedium?.copyWith(
-                          color: scheme.onPrimaryContainer,
-                        ),
-                      ),
+                    PtiloAvatarImage(
+                      url: avatarUrl,
+                      name: authorName.isNotEmpty
+                          ? authorName
+                          : (handle.isNotEmpty ? handle : '?'),
+                      client: coreClient,
+                      size: 32,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -191,9 +207,9 @@ class XPostCard extends StatelessWidget {
                   preview: articlePreview,
                 ),
               ],
-              if (mediaSlot != null) ...[
+              if (effectiveMedia != null) ...[
                 const SizedBox(height: 10),
-                mediaSlot!,
+                effectiveMedia,
               ],
               if (poll != null) ...[
                 const SizedBox(height: 10),

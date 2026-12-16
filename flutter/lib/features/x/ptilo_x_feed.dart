@@ -412,178 +412,145 @@ extension _PtiloXFeedViews on _PtiloXPageState {
     final scheme = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PtiloSocialIllustPost(
-          key: ValueKey('x_social_post_$id'),
-          artwork: artwork,
-          client: widget.client,
-          sourcePrefix: sourcePrefix,
-          bookmarkCue: _bookmarkCue,
-          bookmarked: liked,
-          favoriteTags: const <String>{},
-          blockedTags: const <String>{},
-          flareStyle: true,
-          isFollowed: followed,
-          onToggleFollow: authorId.isEmpty
-              ? null
-              : () => unawaited(
-                  _performAction(
-                    followed ? PtiloXAction.unfollow : PtiloXAction.follow,
-                    authorId,
-                  ),
-                ),
-          followEnabled: _canInteract && _cap('follow') && authorId.isNotEmpty,
-          likeEnabled: _canInteract && id.isNotEmpty && _cap('like'),
-          followButtonKey: authorId.isEmpty
-              ? null
-              : ValueKey('x_feed_follow_$authorId'),
-          likeButtonKey: ValueKey('x_like_btn_$id'),
-          videoPlayKeyBuilder: (idx) => ValueKey('x_video_play_${id}_$idx'),
-          mediaTileKeyBuilder: (idx) => ValueKey('x_media_tile_${id}_$idx'),
-          followLabel: s.followAction,
-          unfollowLabel: s.unfollowAction,
-          likeLabel: s.likeAction,
-          unlikeLabel: s.unlikeAction,
-          replyLabel: s.replyLabel,
-          repostLabel: s.repostLabel,
-          expandTextLabel: s.expandTextLabel,
-          collapseTextLabel: s.collapseTextLabel,
-          onOpenDetail: () => _openWork(post, initialPage: 0, pool: pool),
-          onOpenPage: (idx) => _openWork(post, initialPage: idx, pool: pool),
-          onToggleBookmark: () => _toggleLikeOptimistic(post),
-          onOpenArtist: () {
-            if (authorId.isEmpty && (handle == null || handle.isEmpty)) return;
-            _openUserProfile(userId: authorId, handle: handle);
-          },
+    final extraWidgets = <Widget>[
+      if (isArticle)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ActionChip(
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            avatar: const GlyphIcon(AppGlyphs.article, size: 15),
+            label: const Text('阅读长文章'),
+            onPressed: () => _openArticleReader(post),
+          ),
         ),
-        if (quoted != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: InkWell(
+      if (quoted != null)
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _openPostDetail(
+            quoted['id']?.toString() ?? '',
+            initialPost: quoted,
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(12),
-              onTap: () => _openPostDetail(
-                quoted['id']?.toString() ?? '',
-                initialPost: quoted,
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: 0.5),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '引用 · ${quoted['authorName'] ?? '@${quoted['authorHandle'] ?? ''}'}',
-                      style: tt.labelSmall?.copyWith(color: scheme.primary),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      quoted['text']?.toString() ?? '',
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: tt.bodySmall,
-                    ),
-                  ],
-                ),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.45),
               ),
             ),
-          ),
-        if (birdwatch != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: scheme.tertiaryContainer.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                '${birdwatch['title'] ?? '社区注释'}：${birdwatch['subtitle'] ?? ''}',
-                style: tt.bodySmall?.copyWith(
-                  color: scheme.onTertiaryContainer,
-                ),
-              ),
-            ),
-          ),
-        if (id.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Wrap(
-              spacing: 4,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextButton.icon(
-                  onPressed: () => _openPostDetail(id, initialPost: post),
-                  icon: const GlyphIcon(AppGlyphs.comment, size: 15),
-                  label: const Text('对话详情'),
+                Text(
+                  '引用 · ${quoted['authorName'] ?? '@${quoted['authorHandle'] ?? ''}'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.labelSmall?.copyWith(color: scheme.primary),
                 ),
-                if (isArticle)
-                  TextButton.icon(
-                    onPressed: () => _openArticleReader(post),
-                    icon: const GlyphIcon(AppGlyphs.article, size: 15),
-                    label: const Text('阅读长文章'),
-                  ),
-                TextButton.icon(
-                  onPressed: _canInteract
-                      ? () => _openCompose(replyToPost: post)
-                      : null,
-                  icon: const GlyphIcon(AppGlyphs.reply, size: 15),
-                  label: const Text('回复'),
-                ),
-                TextButton.icon(
-                  onPressed: _canInteract
-                      ? () => unawaited(
-                          _performAction(
-                            retweeted
-                                ? PtiloXAction.unretweet
-                                : PtiloXAction.retweet,
-                            id,
-                          ),
-                        )
-                      : null,
-                  icon: GlyphIcon(
-                    AppGlyphs.loop,
-                    size: 15,
-                    color: retweeted ? scheme.primary : null,
-                  ),
-                  label: Text(retweeted ? '已转推' : '转推'),
-                ),
-                TextButton.icon(
-                  onPressed: _canInteract
-                      ? () => _openCompose(quotePost: post)
-                      : null,
-                  icon: const GlyphIcon(AppGlyphs.textShort, size: 15),
-                  label: const Text('引用'),
-                ),
-                TextButton.icon(
-                  onPressed: _canInteract
-                      ? () => unawaited(
-                          _performAction(
-                            bookmarked
-                                ? PtiloXAction.unbookmark
-                                : PtiloXAction.bookmark,
-                            id,
-                          ),
-                        )
-                      : null,
-                  icon: GlyphIcon(
-                    AppGlyphs.bookmark,
-                    fill: bookmarked ? 1.0 : 0.0,
-                    size: 15,
-                    color: bookmarked ? scheme.primary : null,
-                  ),
-                  label: Text(bookmarked ? '已书签' : '书签'),
+                const SizedBox(height: 2),
+                Text(
+                  quoted['text']?.toString() ?? '',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.bodySmall,
                 ),
               ],
             ),
           ),
-      ],
+        ),
+      if (birdwatch != null)
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: scheme.tertiaryContainer.withValues(alpha: 0.4),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            '${birdwatch['title'] ?? '社区注释'}：${birdwatch['subtitle'] ?? ''}',
+            style: tt.bodySmall?.copyWith(
+              color: scheme.onTertiaryContainer,
+            ),
+          ),
+        ),
+    ];
+
+    return PtiloSocialIllustPost(
+      key: ValueKey('x_social_post_$id'),
+      artwork: artwork,
+      client: widget.client,
+      sourcePrefix: sourcePrefix,
+      bookmarkCue: _bookmarkCue,
+      bookmarked: liked,
+      favoriteTags: const <String>{},
+      blockedTags: const <String>{},
+      flareStyle: true,
+      isFollowed: followed,
+      onToggleFollow: authorId.isEmpty
+          ? null
+          : () => unawaited(
+              _performAction(
+                followed ? PtiloXAction.unfollow : PtiloXAction.follow,
+                authorId,
+              ),
+            ),
+      followEnabled: _canInteract && _cap('follow') && authorId.isNotEmpty,
+      likeEnabled: _canInteract && id.isNotEmpty && _cap('like'),
+      followButtonKey: authorId.isEmpty
+          ? null
+          : ValueKey('x_feed_follow_$authorId'),
+      likeButtonKey: ValueKey('x_like_btn_$id'),
+      videoPlayKeyBuilder: (idx) => ValueKey('x_video_play_${id}_$idx'),
+      mediaTileKeyBuilder: (idx) => ValueKey('x_media_tile_${id}_$idx'),
+      followLabel: s.followAction,
+      unfollowLabel: s.unfollowAction,
+      likeLabel: s.likeAction,
+      unlikeLabel: s.unlikeAction,
+      replyLabel: s.replyLabel,
+      repostLabel: s.repostLabel,
+      expandTextLabel: s.expandTextLabel,
+      collapseTextLabel: s.collapseTextLabel,
+      extraContent: extraWidgets.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: extraWidgets,
+            ),
+      retweeted: retweeted,
+      xBookmarked: bookmarked,
+      actionsEnabled: _canInteract && id.isNotEmpty,
+      onReply: id.isEmpty ? null : () => _openCompose(replyToPost: post),
+      onRetweet: id.isEmpty
+          ? null
+          : () => unawaited(
+              _performAction(
+                retweeted ? PtiloXAction.unretweet : PtiloXAction.retweet,
+                id,
+              ),
+            ),
+      onQuote: id.isEmpty ? null : () => _openCompose(quotePost: post),
+      onToggleXBookmark: id.isEmpty
+          ? null
+          : () => unawaited(
+              _performAction(
+                bookmarked ? PtiloXAction.unbookmark : PtiloXAction.bookmark,
+                id,
+              ),
+            ),
+      onOpenConversation: id.isEmpty
+          ? null
+          : () => _openPostDetail(id, initialPost: post),
+      onOpenArticle: isArticle ? () => _openArticleReader(post) : null,
+      onOpenDetail: () => _openWork(post, initialPage: 0, pool: pool),
+      onOpenPage: (idx) => _openWork(post, initialPage: idx, pool: pool),
+      onToggleBookmark: () => _toggleLikeOptimistic(post),
+      onOpenArtist: () {
+        if (authorId.isEmpty && (handle == null || handle.isEmpty)) return;
+        _openUserProfile(userId: authorId, handle: handle);
+      },
     );
   }
 
@@ -761,22 +728,42 @@ extension _PtiloXFeedViews on _PtiloXPageState {
                     ),
                   Row(
                     children: [
-                      PtiloAvatarImage(
-                        url: artwork.authorAvatarUrl,
-                        name: artwork.artistName,
-                        client: widget.client,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 6),
                       Expanded(
-                        child: Text(
-                          cleanHandle.isNotEmpty
-                              ? '@$cleanHandle'
-                              : artwork.artistName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () {
+                            final authorId = post['authorId']?.toString() ?? '';
+                            if (authorId.isEmpty && cleanHandle.isEmpty) return;
+                            _openUserProfile(
+                              userId: authorId,
+                              handle: cleanHandle.isEmpty ? null : cleanHandle,
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                PtiloAvatarImage(
+                                  url: artwork.authorAvatarUrl,
+                                  name: artwork.artistName,
+                                  client: widget.client,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    cleanHandle.isNotEmpty
+                                        ? '@$cleanHandle'
+                                        : artwork.artistName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -800,6 +787,42 @@ extension _PtiloXFeedViews on _PtiloXPageState {
                           color: liked ? scheme.error : scheme.onSurfaceVariant,
                         ),
                       ),
+                      if (id.isNotEmpty) ...[
+                        const SizedBox(width: 2),
+                        PtiloFlareActionWheelButton(
+                          key: ValueKey('x_waterfall_wheel_$id'),
+                          size: 28,
+                          replyCount: artwork.replyCount,
+                          repostCount: artwork.repostCount,
+                          retweeted: _isRetweeted(post),
+                          xBookmarked: _isBookmarked(post),
+                          actionsEnabled: _canInteract,
+                          includePrimaryActions: true,
+                          onReply: () => _openCompose(replyToPost: post),
+                          onRetweet: () => unawaited(
+                            _performAction(
+                              _isRetweeted(post)
+                                  ? PtiloXAction.unretweet
+                                  : PtiloXAction.retweet,
+                              id,
+                            ),
+                          ),
+                          onQuote: () => _openCompose(quotePost: post),
+                          onToggleXBookmark: () => unawaited(
+                            _performAction(
+                              _isBookmarked(post)
+                                  ? PtiloXAction.unbookmark
+                                  : PtiloXAction.bookmark,
+                              id,
+                            ),
+                          ),
+                          onOpenConversation: () =>
+                              _openPostDetail(id, initialPost: post),
+                          onOpenArticle: post['isArticle'] == true
+                              ? () => _openArticleReader(post)
+                              : null,
+                        ),
+                      ],
                     ],
                   ),
                 ],
