@@ -44,8 +44,31 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
       return;
     }
 
+    final isTelegram = art.sourceId == 'telegram';
+    ({int chatId, int messageId})? telegramTarget;
+    if (isTelegram) {
+      telegramTarget = _parseTelegramWorkTarget(art.id);
+      if (telegramTarget == null) {
+        if (!_disposed) {
+          lastBackendError = 'INVALID_TELEGRAM_TARGET';
+          final strings = context != null && context.mounted
+              ? siteStrings(context)
+              : siteStringsForLanguage(
+                  LocaleSettings.currentLocale.languageCode,
+                );
+          _notifyDownloadStatus(
+            strings.missingOriginal,
+            art.title,
+            tone: VenireTone.error,
+            context: context != null && context.mounted ? context : null,
+          );
+        }
+        return;
+      }
+    }
+
     MediaWork? original;
-    if (!sourceCapabilities.isPixivBacked(art.sourceId)) {
+    if (!sourceCapabilities.isPixivBacked(art.sourceId) && !isTelegram) {
       try {
         original = await resolveSiteOriginal(art);
         if (_disposed) return;
@@ -104,7 +127,7 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
         sourceId: art.sourceId,
         sourceDisplayName: sourceCapabilities.isPixivBacked(art.sourceId)
             ? 'Pixiv'
-            : art.sourceId,
+            : (isTelegram ? 'Telegram' : art.sourceId),
         nativeId: art.id,
         mediaUrl: mediaUrl,
         createdAt: nowMs,
@@ -138,6 +161,30 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
     }
 
     try {
+      if (telegramTarget != null) {
+        final tgResult = await client.telegramDownloadMedia(
+          telegramTarget.chatId,
+          telegramTarget.messageId,
+          title: displayTitle,
+          rootDir: baseDir.isNotEmpty ? baseDir : null,
+        );
+        if (_disposed) return;
+        await refreshDownloadTasks();
+        final resolvedOut =
+            ((tgResult['destFilePath'] as String?) ?? '').trim().isNotEmpty
+            ? (tgResult['destFilePath'] as String).trim()
+            : plannedPath;
+        _notifyDownloadStatus(
+          '下载完成',
+          '$displayTitle · 已保存至 .freya 下载目录',
+          tone: VenireTone.success,
+          context: context != null && context.mounted ? context : null,
+          taskId: canonicalKey,
+          outputPath: resolvedOut,
+          systemPhase: PtiloDownloadNotifyPhase.completed,
+        );
+        return;
+      }
       if (sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0) {
         final result = art.mediaType == PtiloMediaLens.novel
             ? await client.downloadNovel(
@@ -253,4 +300,15 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
       );
     }
   }
+}
+
+({int chatId, int messageId})? _parseTelegramWorkTarget(String rawId) {
+  final parts = rawId.trim().split(':');
+  if (parts.length != 2) return null;
+  final chatId = int.tryParse(parts[0]);
+  final messageId = int.tryParse(parts[1]);
+  if (chatId == null || chatId == 0 || messageId == null || messageId <= 0) {
+    return null;
+  }
+  return (chatId: chatId, messageId: messageId);
 }

@@ -12,6 +12,32 @@ import 'package:venire_design_system/venire_design_system.dart';
 const _sitePoliciesKey = 'network.sitePolicies';
 const _defaultDohEndpoint = 'https://cloudflare-dns.com/dns-query';
 
+Future<void> showPtiloSiteNetworkEditorDialog(
+  BuildContext context, {
+  required PtiloWorkspaceController controller,
+  required PtiloSettingsStore settingsStore,
+  required String siteId,
+}) => showDialog<void>(
+  context: context,
+  builder: (dialogContext) => Dialog(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: 640,
+        maxHeight: MediaQuery.sizeOf(dialogContext).height * .9,
+      ),
+      child: SingleChildScrollView(
+        child: PtiloSiteNetworkEditor(
+          controller: controller,
+          settingsStore: settingsStore,
+          initialSourceId: siteId,
+          showSourceSelector: false,
+          onClose: () => Navigator.of(dialogContext).pop(),
+        ),
+      ),
+    ),
+  ),
+);
+
 /// Per-source transport profiles for external sites handled by ptilo-engine.
 class PtiloSiteNetworkEditor extends StatefulWidget {
   const PtiloSiteNetworkEditor({

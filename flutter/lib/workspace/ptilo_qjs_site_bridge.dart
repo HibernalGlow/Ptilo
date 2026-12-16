@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:collection';
 
 import 'ptilo_site_protocol.dart';
 
@@ -15,17 +16,41 @@ final class PtiloQjsSiteBridge {
   const PtiloQjsSiteBridge._();
 
   static PtiloSettingsStore? _networkSettingsStore;
+  static final _settingsStoreOwners =
+      LinkedHashMap<PtiloSettingsStore, Set<Object>>.identity();
 
-  static void attachNetworkSettingsStore(PtiloSettingsStore store) {
+  static void attachNetworkSettingsStore(
+    PtiloSettingsStore store, {
+    Object? owner,
+  }) {
+    final registrations = _settingsStoreOwners.putIfAbsent(
+      store,
+      () => <Object>{},
+    );
+    registrations.add(owner ?? store);
     _networkSettingsStore = store;
   }
 
-  static void detachNetworkSettingsStore(PtiloSettingsStore store) {
-    if (identical(_networkSettingsStore, store)) _networkSettingsStore = null;
+  static void detachNetworkSettingsStore(
+    PtiloSettingsStore store, {
+    Object? owner,
+  }) {
+    final registrations = _settingsStoreOwners[store];
+    registrations?.remove(owner ?? store);
+    if (registrations?.isEmpty ?? false) _settingsStoreOwners.remove(store);
+    if (identical(_networkSettingsStore, store) &&
+        !_settingsStoreOwners.containsKey(store)) {
+      _networkSettingsStore = _settingsStoreOwners.isEmpty
+          ? null
+          : _settingsStoreOwners.keys.last;
+    }
   }
 
   static Map<String, Object?>? _networkProfile(String sourceId) {
-    final raw = _networkSettingsStore?.stringValue('network.sitePolicies', '{}');
+    final raw = _networkSettingsStore?.stringValue(
+      'network.sitePolicies',
+      '{}',
+    );
     if (raw == null) return null;
     try {
       final decoded = jsonDecode(raw);
@@ -33,7 +58,9 @@ final class PtiloQjsSiteBridge {
       final normalized = sourceId.trim().toLowerCase();
       final profile = decoded.entries
           .where((entry) => entry.key is String)
-          .where((entry) => (entry.key as String).trim().toLowerCase() == normalized)
+          .where(
+            (entry) => (entry.key as String).trim().toLowerCase() == normalized,
+          )
           .map((entry) => entry.value)
           .firstOrNull;
       if (profile is! Map) return null;

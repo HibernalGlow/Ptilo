@@ -164,9 +164,8 @@ final class PtiloWorkspaceDef {
         },
     ],
     features: switch (tpl.archetype) {
-      PtiloSiteArchetype.messaging || PtiloSiteArchetype.social => const [
-        PtiloWorkspaceFeatureIds.search,
-      ],
+      PtiloSiteArchetype.messaging ||
+      PtiloSiteArchetype.social => const [PtiloWorkspaceFeatureIds.search],
       PtiloSiteArchetype.pixiv => const [
         PtiloWorkspaceFeatureIds.gallery,
         PtiloWorkspaceFeatureIds.detail,
@@ -538,6 +537,7 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
   }
 
   final PtiloCoreClient client;
+  String? _windowPinnedWorkspaceId;
 
   String activeWorkspaceId = 'ptilo';
   List<PtiloWorkspaceDef> workspaces = const [];
@@ -591,7 +591,9 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
 
   void _applyPayload(Map<String, Object?> data) {
     final nextActive = data['activeWorkspaceId']?.toString();
-    if (nextActive != null && nextActive.isNotEmpty) {
+    if (_windowPinnedWorkspaceId != null) {
+      activeWorkspaceId = _windowPinnedWorkspaceId!;
+    } else if (nextActive != null && nextActive.isNotEmpty) {
       activeWorkspaceId = nextActive;
     }
     final rawAll = data['workspaces'];
@@ -608,6 +610,11 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
           .map((m) => PtiloWorkspaceDef.fromJson(Map<String, Object?>.from(m)))
           .toList(growable: false);
     } else {
+      orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    }
+    if (_windowPinnedWorkspaceId case final pinnedId?
+        when workspaces.any((workspace) => workspace.id == pinnedId)) {
+      activeWorkspaceId = pinnedId;
       orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
     }
     final rawCategoryOrder = data['categoryOrder'];
@@ -650,32 +657,56 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
 
   Future<void> saveSession(
     String workspaceId,
-    Map<String, Object?> snapshot,
-  ) async {
-    if (workspaceId.isEmpty) return;
+    Map<String, Object?> snapshot, {
+    String? sessionKey,
+  }) async {
+    final storageKey = sessionKey?.trim().isNotEmpty == true
+        ? sessionKey!.trim()
+        : workspaceId;
+    if (workspaceId.isEmpty || storageKey.isEmpty) return;
     if (workspaceId == 'telegram') {
       snapshot = {'home': PtiloSiteArchetype.messaging.defaultHomeTabName};
     } else if (workspaceId == 'x') {
       snapshot = {'home': PtiloSiteArchetype.social.defaultHomeTabName};
     }
-    _localSessions[workspaceId] = Map<String, Object?>.from(snapshot);
+    _localSessions[storageKey] = Map<String, Object?>.from(snapshot);
     try {
       await client.saveWorkspaceSession(
-        workspaceId: workspaceId,
+        workspaceId: storageKey,
         snapshot: snapshot,
       );
     } catch (_) {}
   }
 
-  Future<Map<String, Object?>> getSession(String workspaceId) async {
+  /// Pins this registry instance to one workspace without changing the shared
+  /// backend's global active workspace. Windowed hosts use one registry per
+  /// view and may refresh the shared workspace list independently.
+  void pinActiveWorkspace(String workspaceId) {
+    final normalizedId = workspaceId.trim();
+    if (normalizedId.isEmpty) return;
+    _windowPinnedWorkspaceId = normalizedId;
+    activeWorkspaceId = normalizedId;
+    orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    notifyListeners();
+  }
+
+  bool get hasPinnedActiveWorkspace => _windowPinnedWorkspaceId != null;
+
+  Future<Map<String, Object?>> getSession(
+    String workspaceId, {
+    String? sessionKey,
+  }) async {
+    final storageKey = sessionKey?.trim().isNotEmpty == true
+        ? sessionKey!.trim()
+        : workspaceId;
     try {
-      final remote = await client.getWorkspaceSession(workspaceId);
+      final remote = await client.getWorkspaceSession(storageKey);
       if (remote.isNotEmpty && remote.length > 1) {
-        _localSessions[workspaceId] = remote;
+        _localSessions[storageKey] = remote;
         return remote;
       }
     } catch (_) {}
-    return _localSessions[workspaceId] ?? const {};
+    return _localSessions[storageKey] ?? const {};
   }
 
   Future<Map<String, Object?>?> switchTo(
@@ -714,11 +745,20 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
     return null;
   }
 
-  Future<void> upsert(PtiloWorkspaceDef def) async {
+  Future<void> upsert(
+    PtiloWorkspaceDef def, {
+    bool preserveActiveWorkspace = false,
+  }) async {
+    final previousActiveWorkspaceId = activeWorkspaceId;
     try {
       final data = await client.upsertWorkspace(def.toJson());
       if (data.isNotEmpty) {
         _applyPayload(data);
+        if (preserveActiveWorkspace && _windowPinnedWorkspaceId == null) {
+          activeWorkspaceId = previousActiveWorkspaceId;
+          orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+          notifyListeners();
+        }
         return;
       }
     } catch (_) {}

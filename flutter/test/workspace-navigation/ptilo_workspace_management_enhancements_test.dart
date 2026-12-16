@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
-import 'package:ptilo_flutter/ptilo_app.dart';
 import 'package:ptilo_flutter/shell/ptilo_direct_site_catalog.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart'
+    show showPtiloWorkspaceManagerDialog;
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart'
+    show PtiloWorkspaceDef, PtiloWorkspaceRegistryController;
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart'
+    show PtiloWorkspaceController;
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 void main() {
@@ -37,6 +43,7 @@ void main() {
         workspaceController: controller,
       );
       final pixiv = catalog.firstWhere((e) => e.canonicalKey == 'pixiv');
+      final danbooru = catalog.firstWhere((e) => e.canonicalKey == 'danbooru');
       final tg = catalog.firstWhere((e) => e.canonicalKey == 'telegram');
       final x = catalog.firstWhere((e) => e.canonicalKey == 'x');
 
@@ -45,6 +52,20 @@ void main() {
       expect(x.categoryId, 'social');
       expect(tg.badgeText, '社交');
       expect(x.badgeText, '社交');
+      expect(pixiv.siteNetworkSourceId, isNull);
+      expect(danbooru.siteNetworkSourceId, 'booru.danbooru');
+
+      var editOpened = false;
+      final pixivItem = pixiv.toSidebarItem(onEditNetwork: () {});
+      final danbooruItem = danbooru.toSidebarItem(
+        onEditNetwork: () => editOpened = true,
+        editNetworkTooltip: '编辑网络设置',
+      );
+      expect(pixivItem.onEdit, isNull);
+      expect(danbooruItem.onEdit, isNotNull);
+      expect(danbooruItem.editTooltip, '编辑网络设置');
+      danbooruItem.onEdit!();
+      expect(editOpened, isTrue);
     });
 
     test('category module reordering and hiding infrequently used sites apply to direct site catalog', () async {
@@ -89,6 +110,36 @@ void main() {
         workspaceController: controller,
       );
       expect(restored.any((e) => e.canonicalKey == 'wallhaven'), isTrue);
+
+      await registry.upsert(
+        const PtiloWorkspaceDef(
+          id: 'custom-multi-network-test',
+          name: 'Booru 聚合',
+          icon: 'BM',
+          providers: [
+            {
+              'providerId': 'danbooru_v2',
+              'instanceId': 'booru.danbooru',
+              'enabled': true,
+            },
+            {
+              'providerId': 'moebooru',
+              'instanceId': 'booru.yandere',
+              'enabled': true,
+            },
+          ],
+        ),
+      );
+      final withMultiWorkspace = buildPtiloDirectSiteCatalog(
+        registry: registry,
+        workspaceController: controller,
+      );
+      expect(
+        withMultiWorkspace
+            .firstWhere((entry) => entry.targetId == 'custom-multi-network-test')
+            .siteNetworkSourceId,
+        isNull,
+      );
     });
 
     testWidgets('manager dialog allows deleting builtIn aggregated booruflow/unified, reordering categories, and hiding sites', (tester) async {

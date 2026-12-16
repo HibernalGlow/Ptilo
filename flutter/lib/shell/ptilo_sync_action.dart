@@ -78,6 +78,7 @@ class _PtiloSyncActionGlyphState extends State<PtiloSyncActionGlyph>
     final ringSize = widget.size + 5;
     final innerCloud = PtiloVectorIcon(
       PtiloVectorIconData.backup,
+      key: const ValueKey('ptilo_sync_static_cloud'),
       size: widget.size * 0.56,
       color: activeColor,
     );
@@ -128,6 +129,7 @@ class _PtiloSyncActionGlyphState extends State<PtiloSyncActionGlyph>
           children: [
             PtiloVectorIcon(
               PtiloVectorIconData.backup,
+              key: const ValueKey('ptilo_sync_static_cloud'),
               size: widget.size * 0.72,
               color: activeColor,
             ),
@@ -143,14 +145,16 @@ class _PtiloSyncActionGlyphState extends State<PtiloSyncActionGlyph>
       VenireImageLoadIndicatorStyle.morphShape ||
       VenireImageLoadIndicatorStyle.percentOnly => M3ELoadingIndicator(
         key: const ValueKey('ptilo_sync_morph_indicator'),
-        size: widget.size + 4,
+        size: math.max(24.0, widget.size + 4).toDouble(),
         color: activeColor,
       ),
     };
 
     return OverflowBox(
       maxWidth: ringSize + 4,
-      maxHeight: ringSize + 4,
+      // The compact linear-wavy variant needs more vertical room than the
+      // circular variants, while the M3E loading shape has a 24 px minimum.
+      maxHeight: ringSize + 8,
       child: TickerMode(enabled: !reduceMotion, child: indicator),
     );
   }

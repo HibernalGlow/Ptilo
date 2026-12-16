@@ -1,15 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:ptilo_flutter/features/telegram/telegram_strings.dart' show telegramStrings;
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_site_network_editor.dart';
+import 'package:ptilo_flutter/features/telegram/telegram_strings.dart'
+    show telegramStrings;
 import 'package:ptilo_flutter/features/x/x_strings.dart' show xStrings;
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/shell/ptilo_direct_site_catalog.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_logo.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_editor_dialog.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
+import 'package:ptilo_flutter/shell/ptilo_window_startup_scheduler.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/shell/ptilo_workspace_editor_dialog.dart'
@@ -34,6 +41,125 @@ Widget? _activeLogo(PtiloWorkspaceDef? active, double size) {
   return ptiloSiteLogo(key, size: size);
 }
 
+List<VenireSidebarWorkspaceItem> _directSiteSwitcherItems({
+  required BuildContext context,
+  required List<PtiloDirectSiteEntry> entries,
+  required PtiloWorkspaceRegistryController registry,
+  required PtiloWorkspaceController workspaceController,
+  double logoSize = 24,
+}) {
+  final windowService = VenireShellScope.maybeOf(context)?.windowService;
+  return [
+    for (final entry in entries)
+      entry.toSidebarItem(
+        context: context,
+        logoSize: logoSize,
+        onEditNetwork: entry.siteNetworkSourceId == null
+            ? null
+            : () => unawaited(
+                _showPtiloSiteNetworkEditor(
+                  context,
+                  workspaceController: workspaceController,
+                  siteId: entry.siteNetworkSourceId!,
+                ),
+              ),
+        editNetworkTooltip: entry.siteNetworkSourceId == null
+            ? null
+            : t.ptilo.site_network_title,
+        onOpenInNewWindow:
+            windowService?.supportsWindowInstances == true &&
+                !entry.isCustomMultiSource
+            ? () => unawaited(
+                openPtiloSiteInWindow(
+                  context,
+                  entry: entry,
+                  registry: registry,
+                  workspaceController: workspaceController,
+                  windowService: windowService!,
+                ),
+              )
+            : null,
+        openInNewWindowTooltip: '在新窗口打开',
+      ),
+  ];
+}
+
+Future<void> openPtiloSiteInWindow(
+  BuildContext context, {
+  required PtiloDirectSiteEntry entry,
+  required PtiloWorkspaceRegistryController registry,
+  required PtiloWorkspaceController workspaceController,
+  required VenireWindowService windowService,
+}) async {
+  if (!windowService.supportsWindowInstances) return;
+  PtiloWindowStartupScheduler.instance.prioritizeSite(entry.canonicalKey);
+  final workspaceId = await ensurePtiloWorkspaceForTarget(
+    entry.targetId,
+    registry: registry,
+    workspaceController: workspaceController,
+    preserveActiveWorkspace: true,
+  );
+  if (workspaceId == null || !context.mounted) return;
+  await windowService.openWindow(ptiloSiteWindowTarget(entry.canonicalKey));
+}
+
+/// Routes a site selection from a site window to its own target window.
+Future<bool> openPtiloWorkspaceInSiteWindow(
+  BuildContext context, {
+  required String targetWorkspaceId,
+  required PtiloWorkspaceRegistryController registry,
+  required PtiloWorkspaceController workspaceController,
+  required VenireWindowService windowService,
+}) async {
+  if (!windowService.supportsWindowInstances) return false;
+  final canonicalKey = targetWorkspaceId.startsWith(kPtiloDirectSitePrefix)
+      ? ptiloCanonicalSiteKey(
+          targetWorkspaceId.substring(kPtiloDirectSitePrefix.length),
+        )
+      : ptiloCanonicalSiteKey(targetWorkspaceId);
+  final entry =
+      buildPtiloDirectSiteCatalog(
+            registry: registry,
+            workspaceController: workspaceController,
+            includeHidden: true,
+          )
+          .where(
+            (candidate) =>
+                candidate.targetId == targetWorkspaceId ||
+                candidate.canonicalKey == canonicalKey,
+          )
+          .firstOrNull;
+  if (entry == null || entry.isCustomMultiSource) return false;
+  await openPtiloSiteInWindow(
+    context,
+    entry: entry,
+    registry: registry,
+    workspaceController: workspaceController,
+    windowService: windowService,
+  );
+  return true;
+}
+
+Future<void> _showPtiloSiteNetworkEditor(
+  BuildContext context, {
+  required PtiloWorkspaceController workspaceController,
+  required String siteId,
+}) async {
+  final settingsStore = PtiloSettingsStore(client: workspaceController.client);
+  try {
+    await settingsStore.hydrate();
+    if (!context.mounted) return;
+    await showPtiloSiteNetworkEditorDialog(
+      context,
+      controller: workspaceController,
+      settingsStore: settingsStore,
+      siteId: siteId,
+    );
+  } finally {
+    settingsStore.dispose();
+  }
+}
+
 /// 将 [PtiloWorkspaceRegistryController] 转换为共享 Rossi 侧栏组件 [VenireSidebar]
 /// 的原生 [VenireSidebarWorkspaceConfig] 配置，使桌面侧栏与 CMP 工作空间系统深度融合。
 VenireSidebarWorkspaceConfig buildPtiloSidebarWorkspaceConfig({
@@ -51,8 +177,13 @@ VenireSidebarWorkspaceConfig buildPtiloSidebarWorkspaceConfig({
   final resolvedActiveId = resolveActiveDirectSiteId(directEntries, registry);
   return VenireSidebarWorkspaceConfig(
     workspaces: [
-      for (final entry in directEntries)
-        entry.toSidebarItem(context: context, logoSize: 22),
+      ..._directSiteSwitcherItems(
+        context: context,
+        entries: directEntries,
+        registry: registry,
+        workspaceController: workspaceController,
+        logoSize: 22,
+      ),
     ],
     activeWorkspaceId: resolvedActiveId,
     menuTitle: '切换站点',
@@ -100,13 +231,13 @@ class PtiloMobileWorkspacePill extends StatelessWidget {
     final badge =
         _activeLogo(active, 22) ??
         VenireWorkspaceEmblem(
-            id: active.id,
-            iconText: active.icon,
-            accentColor: accent,
-            index: activeIndex < 0 ? 0 : activeIndex,
-            size: 22,
-            isActive: true,
-          );
+          id: active.id,
+          iconText: active.icon,
+          accentColor: accent,
+          index: activeIndex < 0 ? 0 : activeIndex,
+          size: 22,
+          isActive: true,
+        );
 
     return PtiloWorkspaceSwitcherAnchor(
       registry: registry,
@@ -179,9 +310,12 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
     );
     final resolvedActiveId = resolveActiveDirectSiteId(directEntries, registry);
     final active = registry.activeWorkspace;
-    final items = [
-      for (final entry in directEntries) entry.toSidebarItem(context: context),
-    ];
+    final items = _directSiteSwitcherItems(
+      context: context,
+      entries: directEntries,
+      registry: registry,
+      workspaceController: workspaceController,
+    );
     final isPhone = MediaQuery.sizeOf(context).width < 600;
     final result = isPhone
         ? await showVenireMobileWorkspaceSheet(
@@ -376,7 +510,9 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
           children: [
             LayoutBuilder(
               builder: (context, box) {
-                final paired = box.maxWidth >= 560 && MediaQuery.textScalerOf(context).scale(14) <= 18;
+                final paired =
+                    box.maxWidth >= 560 &&
+                    MediaQuery.textScalerOf(context).scale(14) <= 18;
                 return Wrap(
                   spacing: 8,
                   runSpacing: 6,
@@ -394,83 +530,89 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                 );
               },
             ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    key: const ValueKey('settings_ws_open_portal_btn'),
-                    onPressed: () async {
-                      final directEntries = buildPtiloDirectSiteCatalog(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  key: const ValueKey('settings_ws_open_portal_btn'),
+                  onPressed: () async {
+                    final directEntries = buildPtiloDirectSiteCatalog(
+                      registry: registry,
+                      workspaceController: scope.workspaceController,
+                    );
+                    final resolvedActiveId = resolveActiveDirectSiteId(
+                      directEntries,
+                      registry,
+                    );
+                    final result = await showVenireWorkspaceSwitcher(
+                      context,
+                      workspaces: [
+                        ..._directSiteSwitcherItems(
+                          context: context,
+                          entries: directEntries,
+                          registry: scope.registry,
+                          workspaceController: scope.workspaceController,
+                        ),
+                      ],
+                      activeWorkspaceId: resolvedActiveId,
+                      initialMode: VenireWorkspaceSwitcherMode.fullscreen,
+                      menuTitle: t.ptilo.ws_switch_title,
+                      manageLabel: t.ptilo.ws_manage_entry,
+                      currentBadgeLabel: t.ptilo.ws_current_badge,
+                      activeLeading: _activeLogo(registry.activeWorkspace, 36),
+                    );
+                    if (!context.mounted || result == null) return;
+                    if (result.manageRequested) {
+                      await showPtiloWorkspaceManagerDialog(
+                        context,
                         registry: registry,
                         workspaceController: scope.workspaceController,
                       );
-                      final resolvedActiveId = resolveActiveDirectSiteId(
-                        directEntries,
-                        registry,
-                      );
-                      final result = await showVenireWorkspaceSwitcher(
+                      return;
+                    }
+                    final nextId = result.selectedWorkspaceId;
+                    if (nextId != null && nextId != resolvedActiveId) {
+                      await scope.onSwitchWorkspace(nextId);
+                    }
+                  },
+                  icon: const GlyphIcon(AppGlyphs.fullscreen, size: 16),
+                  label: Text(t.ptilo.ws_switch_title),
+                ),
+                FilledButton.tonalIcon(
+                  key: const ValueKey('settings_ws_manage_btn'),
+                  onPressed: () => showPtiloWorkspaceManagerDialog(
+                    context,
+                    registry: registry,
+                    workspaceController: scope.workspaceController,
+                  ),
+                  icon: const GlyphIcon(AppGlyphs.sliders, size: 16),
+                  label: Text(t.ptilo.ws_manage_title),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('settings_ws_reset_presets_btn'),
+                  onPressed: () async {
+                    await registry.resetPresets();
+                    final targetId =
+                        registry.workspaces.any((w) => w.id == 'ptilo')
+                        ? 'ptilo'
+                        : registry.activeWorkspaceId;
+                    await scope.onSwitchWorkspace(targetId);
+                    if (context.mounted) {
+                      VenireToast.show(
                         context,
-                        workspaces: [
-                          for (final entry in directEntries)
-                            entry.toSidebarItem(context: context),
-                        ],
-                        activeWorkspaceId: resolvedActiveId,
-                        initialMode: VenireWorkspaceSwitcherMode.fullscreen,
-                        menuTitle: t.ptilo.ws_switch_title,
-                        manageLabel: t.ptilo.ws_manage_entry,
-                        currentBadgeLabel: t.ptilo.ws_current_badge,
-                        activeLeading: _activeLogo(registry.activeWorkspace, 36),
+                        t.ptilo.current_widget_currentbinding(
+                          ph1: registry.activeWorkspace?.name ?? targetId,
+                        ),
+                        tone: VenireTone.success,
                       );
-                      if (!context.mounted || result == null) return;
-                      if (result.manageRequested) {
-                        await showPtiloWorkspaceManagerDialog(
-                          context,
-                          registry: registry,
-                          workspaceController: scope.workspaceController,
-                        );
-                        return;
-                      }
-                      final nextId = result.selectedWorkspaceId;
-                      if (nextId != null && nextId != resolvedActiveId) {
-                        await scope.onSwitchWorkspace(nextId);
-                      }
-                    },
-                    icon: const GlyphIcon(AppGlyphs.fullscreen, size: 16),
-                    label: Text(t.ptilo.ws_switch_title),
-                  ),
-                  FilledButton.tonalIcon(
-                    key: const ValueKey('settings_ws_manage_btn'),
-                    onPressed: () => showPtiloWorkspaceManagerDialog(
-                      context,
-                      registry: registry,
-                      workspaceController: scope.workspaceController,
-                    ),
-                    icon: const GlyphIcon(AppGlyphs.sliders, size: 16),
-                    label: Text(t.ptilo.ws_manage_title),
-                  ),
-                  OutlinedButton.icon(
-                    key: const ValueKey('settings_ws_reset_presets_btn'),
-                    onPressed: () async {
-                      await registry.resetPresets();
-                      final targetId =
-                          registry.workspaces.any((w) => w.id == 'ptilo')
-                          ? 'ptilo'
-                          : registry.activeWorkspaceId;
-                      await scope.onSwitchWorkspace(targetId);
-                      if (context.mounted) {
-                        VenireToast.show(
-                          context,
-                          t.ptilo.current_widget_currentbinding(ph1: registry.activeWorkspace?.name ?? targetId),
-                          tone: VenireTone.success,
-                        );
-                      }
-                    },
-                    icon: const GlyphIcon(AppGlyphs.reset, size: 16),
-                    label: Text(t.ptilo.restore_defaults),
-                  ),
-                ],
-              ),
+                    }
+                  },
+                  icon: const GlyphIcon(AppGlyphs.reset, size: 16),
+                  label: Text(t.ptilo.restore_defaults),
+                ),
+              ],
+            ),
           ],
         );
       },
@@ -511,8 +653,13 @@ class PtiloWorkspaceSwitcherWidget extends StatelessWidget {
         );
         return VenireWorkspaceSwitcherWidget(
           workspaces: [
-            for (final entry in directEntries)
-              entry.toSidebarItem(context: context, logoSize: 22),
+            ..._directSiteSwitcherItems(
+              context: context,
+              entries: directEntries,
+              registry: scope.registry,
+              workspaceController: scope.workspaceController,
+              logoSize: 22,
+            ),
           ],
           activeWorkspaceId: resolvedActiveId,
           density: density,
@@ -593,7 +740,9 @@ class _SettingsWorkspaceTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: tt.bodyMedium?.copyWith(
-                        fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight: isActive
+                            ? FontWeight.w800
+                            : FontWeight.w600,
                       ),
                     ),
                     Text(
@@ -783,37 +932,59 @@ Future<void> showPtiloWorkspaceManagerDialog(
                   ),
                 ),
                 const SizedBox(height: 6),
-                for (var i = 0; i < registry.effectiveCategoryOrder.length; i++) ...[
+                for (
+                  var i = 0;
+                  i < registry.effectiveCategoryOrder.length;
+                  i++
+                ) ...[
                   if (i > 0) const SizedBox(height: 6),
                   Material(
-                    key: ValueKey('ptilo_cat_row_${registry.effectiveCategoryOrder[i]}'),
+                    key: ValueKey(
+                      'ptilo_cat_row_${registry.effectiveCategoryOrder[i]}',
+                    ),
                     color: Theme.of(context).colorScheme.surfaceContainerHigh,
                     borderRadius: BorderRadius.circular(14),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
                       child: Row(
                         children: [
                           Expanded(
                             child: Text(
-                              ptiloSiteCategoryLabel(registry.effectiveCategoryOrder[i]),
-                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                              ptiloSiteCategoryLabel(
+                                registry.effectiveCategoryOrder[i],
+                              ),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                           ),
                           if (i > 0)
                             IconButton(
-                              key: ValueKey('ptilo_cat_up_${registry.effectiveCategoryOrder[i]}'),
+                              key: ValueKey(
+                                'ptilo_cat_up_${registry.effectiveCategoryOrder[i]}',
+                              ),
                               tooltip: '上移分类',
                               visualDensity: VisualDensity.compact,
                               onPressed: () => registry.moveCategory(i, i - 1),
-                              icon: const GlyphIcon(AppGlyphs.arrowUp, size: 17),
+                              icon: const GlyphIcon(
+                                AppGlyphs.arrowUp,
+                                size: 17,
+                              ),
                             ),
                           if (i < registry.effectiveCategoryOrder.length - 1)
                             IconButton(
-                              key: ValueKey('ptilo_cat_down_${registry.effectiveCategoryOrder[i]}'),
+                              key: ValueKey(
+                                'ptilo_cat_down_${registry.effectiveCategoryOrder[i]}',
+                              ),
                               tooltip: '下移分类',
                               visualDensity: VisualDensity.compact,
                               onPressed: () => registry.moveCategory(i, i + 1),
-                              icon: const GlyphIcon(AppGlyphs.arrowDown, size: 17),
+                              icon: const GlyphIcon(
+                                AppGlyphs.arrowDown,
+                                size: 17,
+                              ),
                             ),
                         ],
                       ),
@@ -841,7 +1012,9 @@ Future<void> showPtiloWorkspaceManagerDialog(
                     ))
                       if (entry.targetId != registry.activeWorkspaceId)
                         VenireSelectablePill(
-                          key: ValueKey('ptilo_site_toggle_hide_${entry.canonicalKey}'),
+                          key: ValueKey(
+                            'ptilo_site_toggle_hide_${entry.canonicalKey}',
+                          ),
                           selected: !registry.isSiteHidden(entry.canonicalKey),
                           icon: registry.isSiteHidden(entry.canonicalKey)
                               ? Icons.visibility_off_outlined
@@ -849,7 +1022,8 @@ Future<void> showPtiloWorkspaceManagerDialog(
                           label: registry.isSiteHidden(entry.canonicalKey)
                               ? '${entry.name}（已隐藏）'
                               : entry.name,
-                          onTap: () => registry.toggleSiteHidden(entry.canonicalKey),
+                          onTap: () =>
+                              registry.toggleSiteHidden(entry.canonicalKey),
                         ),
                   ],
                 ),
@@ -981,4 +1155,3 @@ class _WorkspaceManagerRow extends StatelessWidget {
     );
   }
 }
-

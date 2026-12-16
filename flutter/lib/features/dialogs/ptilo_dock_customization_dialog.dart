@@ -11,6 +11,8 @@ import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/features/telegram/telegram_strings.dart';
+import 'package:ptilo_flutter/features/x/x_strings.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 
 /// 按站点/工作空间独立保存的侧栏与 Dock 定制映射键（非默认 Pixiv 空间使用）。
@@ -69,11 +71,42 @@ String ptiloTabDisplayLabel(
   return archetype.tabLabel(tab);
 }
 
+const List<String> kDefaultXPageIds = [
+  'home',
+  'following',
+  'search',
+  'notifications',
+  'lists',
+  'dm',
+  'overview',
+  'settings',
+];
+
+const List<String> kDefaultTelegramPageIds = [
+  'chats',
+  'messages',
+  'account',
+  'settings',
+];
+
+/// 返回当前工作空间全部默认页面入口 ID（支持图库站点与 X / Telegram 独立站点）。
+List<String> defaultPtiloPageIdsForWorkspace(PtiloWorkspaceDef? workspace) {
+  if (workspace != null && workspace.isX) return kDefaultXPageIds;
+  if (workspace != null && workspace.isTelegram) return kDefaultTelegramPageIds;
+  return [for (final tab in allowedPtiloTabsForWorkspace(workspace)) tab.name];
+}
+
 List<String> _defaultMobileTabIdsForWorkspace(PtiloWorkspaceDef? workspace) {
   final archetype = workspace?.archetype ?? PtiloSiteArchetype.pixiv;
   final preferred = switch (archetype) {
-    PtiloSiteArchetype.messaging ||
-    PtiloSiteArchetype.social => const <String>[],
+    PtiloSiteArchetype.messaging => kDefaultTelegramPageIds,
+    PtiloSiteArchetype.social => const [
+      'home',
+      'following',
+      'search',
+      'notifications',
+      'overview',
+    ],
     PtiloSiteArchetype.pixiv => _kDefaultMobileTabIds,
     PtiloSiteArchetype.creatorArchive => const [
       'recommend',
@@ -90,7 +123,7 @@ List<String> _defaultMobileTabIdsForWorkspace(PtiloWorkspaceDef? workspace) {
       'me',
     ],
   };
-  if (workspace == null) return preferred;
+  if (workspace == null || workspace.isStandaloneSite) return preferred;
   final filtered = [
     for (final id in preferred)
       if (workspace.allowsTabName(id)) id,
@@ -108,24 +141,198 @@ String _groupLabelForTab(PtiloTab tab) {
   return t.ptilo.tools;
 }
 
+List<VenireNavigationEntrySpec> _buildStandaloneSiteEntrySpecs(
+  PtiloWorkspaceDef workspace, {
+  BuildContext? context,
+}) {
+  final lang = context != null
+      ? Localizations.localeOf(context).languageCode
+      : LocaleSettings.currentLocale.languageCode;
+  if (workspace.isX) {
+    final labels = context != null
+        ? xStrings(context)
+        : xStringsForLanguage(lang);
+    return [
+      VenireNavigationEntrySpec(
+        id: 'home',
+        label: labels.homeTab,
+        glyph: AppGlyphs.home,
+        defaultLayers: const VenireNavigationLayers(
+          M3EShapeKind.square,
+          M3EShapeKind.circle,
+        ),
+        energyFamily: VenireEnergyAccentFamily.blue,
+        icon: const GlyphIcon(AppGlyphs.home, fill: 0, size: 22),
+        selectedIcon: const GlyphIcon(AppGlyphs.home, fill: 1, size: 22),
+        kind: VenireNavigationEntryKind.page,
+      ),
+      VenireNavigationEntrySpec(
+        id: 'following',
+        label: labels.followingTab,
+        glyph: AppGlyphs.people,
+        defaultLayers: const VenireNavigationLayers(
+          M3EShapeKind.arch,
+          M3EShapeKind.flower,
+        ),
+        energyFamily: VenireEnergyAccentFamily.cyan,
+        icon: const GlyphIcon(AppGlyphs.people, fill: 0, size: 22),
+        selectedIcon: const GlyphIcon(AppGlyphs.people, fill: 1, size: 22),
+        kind: VenireNavigationEntryKind.page,
+      ),
+      VenireNavigationEntrySpec(
+        id: 'search',
+        label: labels.searchTab,
+        glyph: AppGlyphs.search,
+        defaultLayers: const VenireNavigationLayers(
+          M3EShapeKind.diamond,
+          M3EShapeKind.circle,
+        ),
+        energyFamily: VenireEnergyAccentFamily.yellow,
+        icon: const GlyphIcon(AppGlyphs.search, fill: 0, size: 22),
+        selectedIcon: const GlyphIcon(AppGlyphs.search, fill: 1, size: 22),
+        kind: VenireNavigationEntryKind.page,
+      ),
+      VenireNavigationEntrySpec(
+        id: 'notifications',
+        label: '通知',
+        glyph: AppGlyphs.bell,
+        defaultLayers: VenireNavigationLayers.forId('notifications'),
+        energyFamily: VenireEnergyAccentFamily.red,
+        icon: const GlyphIcon(AppGlyphs.bell, fill: 0, size: 22),
+        selectedIcon: const GlyphIcon(AppGlyphs.bell, fill: 1, size: 22),
+        kind: VenireNavigationEntryKind.page,
+      ),
+      VenireNavigationEntrySpec(
+        id: 'lists',
+        label: '列表',
+        glyph: AppGlyphs.layoutList,
+        defaultLayers: VenireNavigationLayers.forId('lists'),
+        energyFamily: VenireEnergyAccentFamily.violet,
+        icon: const GlyphIcon(AppGlyphs.layoutList, fill: 0, size: 22),
+        selectedIcon: const GlyphIcon(AppGlyphs.layoutList, fill: 1, size: 22),
+        kind: VenireNavigationEntryKind.page,
+      ),
+      VenireNavigationEntrySpec(
+        id: 'dm',
+        label: '私信',
+        glyph: AppGlyphs.comment,
+        defaultLayers: VenireNavigationLayers.forId('dm'),
+        energyFamily: VenireEnergyAccentFamily.green,
+        icon: const GlyphIcon(AppGlyphs.comment, fill: 0, size: 22),
+        selectedIcon: const GlyphIcon(AppGlyphs.comment, fill: 1, size: 22),
+        kind: VenireNavigationEntryKind.page,
+      ),
+      VenireNavigationEntrySpec(
+        id: 'overview',
+        label: labels.overviewTab,
+        glyph: AppGlyphs.account,
+        defaultLayers: const VenireNavigationLayers(
+          M3EShapeKind.softBurst,
+          M3EShapeKind.circle,
+        ),
+        energyFamily: VenireEnergyAccentFamily.violet,
+        icon: const GlyphIcon(AppGlyphs.account, fill: 0, size: 22),
+        selectedIcon: const GlyphIcon(AppGlyphs.account, fill: 1, size: 22),
+        kind: VenireNavigationEntryKind.page,
+      ),
+      VenireNavigationEntrySpec(
+        id: 'settings',
+        label: t.ptilo.tab_settings,
+        glyph: PtiloTab.settings.glyph,
+        defaultLayers: PtiloTab.settings.defaultLayers,
+        energyFamily: PtiloTab.settings.energyFamily,
+        icon: PtiloVectorIcon(PtiloTab.settings.icon, size: 22, filled: false),
+        selectedIcon: PtiloVectorIcon(
+          PtiloTab.settings.selectedIcon,
+          size: 22,
+          filled: true,
+        ),
+        kind: VenireNavigationEntryKind.page,
+      ),
+    ];
+  }
+  final labels = context != null
+      ? telegramStrings(context)
+      : telegramStringsForLanguage(lang);
+  return [
+    VenireNavigationEntrySpec(
+      id: 'chats',
+      label: labels.chats,
+      glyph: AppGlyphs.comment,
+      defaultLayers: const VenireNavigationLayers(
+        M3EShapeKind.square,
+        M3EShapeKind.circle,
+      ),
+      energyFamily: VenireEnergyAccentFamily.blue,
+      icon: const GlyphIcon(AppGlyphs.comment, fill: 0, size: 22),
+      selectedIcon: const GlyphIcon(AppGlyphs.comment, fill: 1, size: 22),
+      kind: VenireNavigationEntryKind.page,
+    ),
+    VenireNavigationEntrySpec(
+      id: 'messages',
+      label: labels.messages,
+      glyph: AppGlyphs.search,
+      defaultLayers: const VenireNavigationLayers(
+        M3EShapeKind.diamond,
+        M3EShapeKind.circle,
+      ),
+      energyFamily: VenireEnergyAccentFamily.yellow,
+      icon: const GlyphIcon(AppGlyphs.search, fill: 0, size: 22),
+      selectedIcon: const GlyphIcon(AppGlyphs.search, fill: 1, size: 22),
+      kind: VenireNavigationEntryKind.page,
+    ),
+    VenireNavigationEntrySpec(
+      id: 'account',
+      label: t.ptilo.tab_me,
+      glyph: PtiloTab.me.glyph,
+      defaultLayers: PtiloTab.me.defaultLayers,
+      energyFamily: PtiloTab.me.energyFamily,
+      icon: PtiloVectorIcon(PtiloTab.me.icon, size: 22, filled: false),
+      selectedIcon: PtiloVectorIcon(
+        PtiloTab.me.selectedIcon,
+        size: 22,
+        filled: true,
+      ),
+      kind: VenireNavigationEntryKind.page,
+    ),
+    VenireNavigationEntrySpec(
+      id: 'settings',
+      label: t.ptilo.tab_settings,
+      glyph: PtiloTab.settings.glyph,
+      defaultLayers: PtiloTab.settings.defaultLayers,
+      energyFamily: PtiloTab.settings.energyFamily,
+      icon: PtiloVectorIcon(PtiloTab.settings.icon, size: 22, filled: false),
+      selectedIcon: PtiloVectorIcon(
+        PtiloTab.settings.selectedIcon,
+        size: 22,
+        filled: true,
+      ),
+      kind: VenireNavigationEntryKind.page,
+    ),
+  ];
+}
+
 /// 构造 Ptilo 全部可配置导航条目规格（按当前站点/工作空间过滤并适配语义标签），
 /// 全量接入共享 FlClash Glyph 双态图标（未选中描边 / 选中填充）。
 List<VenireNavigationEntrySpec> buildPtiloNavigationEntrySpecs({
   PtiloWorkspaceDef? workspace,
   BuildContext? context,
 }) => [
-  for (final tab in allowedPtiloTabsForWorkspace(workspace))
-    VenireNavigationEntrySpec(
-      id: tab.name,
-      label: ptiloTabDisplayLabel(tab, workspace: workspace, context: context),
-      glyph: tab.glyph,
-      defaultLayers: tab.defaultLayers,
-      energyFamily: tab.energyFamily,
-      icon: PtiloVectorIcon(tab.icon, size: 22, filled: false),
-      selectedIcon: PtiloVectorIcon(tab.selectedIcon, size: 22, filled: true),
-      group: _groupLabelForTab(tab),
-      kind: VenireNavigationEntryKind.page,
-    ),
+  if (workspace != null && workspace.isStandaloneSite)
+    ..._buildStandaloneSiteEntrySpecs(workspace, context: context)
+  else
+    for (final tab in allowedPtiloTabsForWorkspace(workspace))
+      VenireNavigationEntrySpec(
+        id: tab.name,
+        label: ptiloTabDisplayLabel(tab, workspace: workspace, context: context),
+        glyph: tab.glyph,
+        defaultLayers: tab.defaultLayers,
+        energyFamily: tab.energyFamily,
+        icon: PtiloVectorIcon(tab.icon, size: 22, filled: false),
+        selectedIcon: PtiloVectorIcon(tab.selectedIcon, size: 22, filled: true),
+        group: _groupLabelForTab(tab),
+        kind: VenireNavigationEntryKind.page,
+      ),
   const VenireNavigationEntrySpec(
     id: PtiloSidebarActionIds.toggleUiMode,
     label: '切换移动端 UI',
@@ -294,34 +501,39 @@ List<String> resolvePtiloDesktopMainEntryIds(
   PtiloWorkspaceDef? workspace,
 }) {
   final allowed = buildPtiloNavigationEntrySpecs(workspace: workspace);
-  final allowedTabs = allowedPtiloTabsForWorkspace(workspace);
-  final defaultTabIds = [for (final tab in allowedTabs) tab.name];
-  if (settingsStore == null) return defaultTabIds;
+  final defaultPageIds = defaultPtiloPageIdsForWorkspace(workspace);
+  if (settingsStore == null) return defaultPageIds;
 
   final siteLayout = _siteDockLayoutFor(settingsStore, workspace);
+  final isStandalone = workspace?.isStandaloneSite ?? false;
   final rawOrder = siteLayout != null && siteLayout.containsKey('dockTabOrder')
       ? _decodeDynamicStringList(siteLayout['dockTabOrder'])
+      : isStandalone
+      ? const <String>[]
       : _decodeStringList(
           settingsStore.stringValue('navigation.dockTabOrder', ''),
         );
-  final hiddenNames = {
-    for (final tab in resolvePtiloDockHiddenTabs(
-      settingsStore,
-      workspace: workspace,
-    ))
-      tab.name,
-  };
+  final hiddenNames = isStandalone
+      ? (siteLayout != null && siteLayout.containsKey('dockHiddenTabs')
+            ? _decodeDynamicStringList(siteLayout['dockHiddenTabs']).toSet()
+            : const <String>{})
+      : {
+          for (final tab in resolvePtiloDockHiddenTabs(
+            settingsStore,
+            workspace: workspace,
+          ))
+            tab.name,
+        };
   final candidate = <String>[
     for (final id in rawOrder)
       if (!hiddenNames.contains(id)) id,
-    for (final tab in allowedTabs)
-      if (!hiddenNames.contains(tab.name) && !rawOrder.contains(tab.name))
-        tab.name,
+    for (final id in defaultPageIds)
+      if (!hiddenNames.contains(id) && !rawOrder.contains(id)) id,
   ];
   return resolveVenireMainEntryIds(
     stored: candidate,
     allowed: allowed,
-    fallback: defaultTabIds,
+    fallback: defaultPageIds,
   );
 }
 
@@ -354,13 +566,14 @@ List<String> resolvePtiloDesktopActionIds(
 }
 
 /// Full editable mobile layout, including shortcuts placed in the main section.
-List<String> _resolvePtiloMobileMainEntryIds(
+List<String> resolvePtiloMobileMainEntryIds(
   PtiloSettingsStore? settingsStore, {
   PtiloWorkspaceDef? workspace,
 }) {
   final allowed = buildPtiloNavigationEntrySpecs(workspace: workspace);
   final defaultMobileIds = _defaultMobileTabIdsForWorkspace(workspace);
   final siteLayout = _siteDockLayoutFor(settingsStore, workspace);
+  final isStandalone = workspace?.isStandaloneSite ?? false;
   if (siteLayout != null &&
       (siteLayout.containsKey('mobileDockTabOrder') ||
           siteLayout.containsKey('mobileDockHiddenTabs'))) {
@@ -376,7 +589,8 @@ List<String> _resolvePtiloMobileMainEntryIds(
       fallback: defaultMobileIds,
     );
   }
-  if (settingsStore != null &&
+  if (!isStandalone &&
+      settingsStore != null &&
       (settingsStore.hasKey('navigation.mobileDockTabOrder') ||
           settingsStore.hasKey('navigation.mobileDockHiddenTabs'))) {
     final order = _decodeStringList(
@@ -393,6 +607,17 @@ List<String> _resolvePtiloMobileMainEntryIds(
       allowed: allowed,
       fallback: defaultMobileIds,
     );
+  }
+  if (isStandalone) {
+    final desktopVisible = resolvePtiloDesktopMainEntryIds(
+      settingsStore,
+      workspace: workspace,
+    );
+    final mobile = desktopVisible
+        .where((id) => defaultMobileIds.contains(id))
+        .toList(growable: false);
+    if (mobile.isNotEmpty) return mobile.take(5).toList(growable: false);
+    return desktopVisible.take(5).toList(growable: false);
   }
   final desktopVisible = resolvePtiloDockVisibleTabs(
     settingsStore,
@@ -411,7 +636,7 @@ List<PtiloTab> resolvePtiloMobileVisibleTabs(
   PtiloSettingsStore? settingsStore, {
   PtiloWorkspaceDef? workspace,
 }) {
-  final ids = _resolvePtiloMobileMainEntryIds(
+  final ids = resolvePtiloMobileMainEntryIds(
     settingsStore,
     workspace: workspace,
   );
@@ -467,7 +692,7 @@ Future<void> showPtiloDockCustomizationDialog(
     workspace: effectiveWorkspace,
     context: context,
   );
-  final allowedTabs = allowedPtiloTabsForWorkspace(effectiveWorkspace);
+  final defaultPageIds = defaultPtiloPageIdsForWorkspace(effectiveWorkspace);
   final layers = resolvePtiloNavigationLayers(
     settingsStore,
     workspace: effectiveWorkspace,
@@ -487,7 +712,7 @@ Future<void> showPtiloDockCustomizationDialog(
     ),
   );
   final mobileDraft = dedupeVenireNavigationDraft(
-    main: _resolvePtiloMobileMainEntryIds(
+    main: resolvePtiloMobileMainEntryIds(
       settingsStore,
       workspace: effectiveWorkspace,
     ),
@@ -497,7 +722,7 @@ Future<void> showPtiloDockCustomizationDialog(
     ),
   );
   final defaultDesktop = VenireNavigationLayoutDraft(
-    main: [for (final tab in allowedTabs) tab.name],
+    main: defaultPageIds,
     actions: kDefaultPtiloDesktopActionIds,
   );
   final defaultMobile = VenireNavigationLayoutDraft(
@@ -659,8 +884,8 @@ Future<void> showPtiloDockCustomizationDialog(
           final actionsKey = mobile ? 'mobileActionIds' : 'desktopActionIds';
           sitePatch[orderKey] = clean.main;
           sitePatch[hiddenKey] = [
-            for (final tab in allowedTabs)
-              if (!clean.main.contains(tab.name)) tab.name,
+            for (final id in defaultPageIds)
+              if (!clean.main.contains(id)) id,
           ];
           sitePatch[actionsKey] = clean.actions;
         }

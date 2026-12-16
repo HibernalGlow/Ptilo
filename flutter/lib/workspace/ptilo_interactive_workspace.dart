@@ -1,8 +1,6 @@
 import '../features/discover/ptilo_site_home.dart';
 import '../features/telegram/ptilo_telegram_page.dart';
-import '../features/telegram/telegram_strings.dart' show telegramStrings;
 import '../features/x/ptilo_x_page.dart';
-import '../features/x/x_strings.dart' show xStrings;
 import 'ptilo_site_protocol.dart';
 
 import 'dart:async';
@@ -50,10 +48,12 @@ import 'package:ptilo_flutter/features/library/ptilo_watch_later_view.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_standalone_site_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
+import 'package:ptilo_flutter/shell/ptilo_window_startup_scheduler.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
 import 'package:ptilo_flutter/core/ptilo_performance.dart';
@@ -109,6 +109,7 @@ class PtiloInteractiveWorkspace extends StatefulWidget {
     this.client,
     this.settingsStore,
     this.embedded = false,
+    this.siteWindowKey,
   });
 
   final CapabilityDispatcher dispatcher;
@@ -118,6 +119,9 @@ class PtiloInteractiveWorkspace extends StatefulWidget {
   /// 作为宿主泳道嵌入式面板运行（紧凑顶部标签条，无侧栏）。
   final bool embedded;
 
+  /// Canonical site key when this subtree is hosted in a dedicated site window.
+  final String? siteWindowKey;
+
   @override
   State<PtiloInteractiveWorkspace> createState() =>
       _PtiloInteractiveWorkspaceState();
@@ -126,12 +130,15 @@ class PtiloInteractiveWorkspace extends StatefulWidget {
 class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     with RestorationMixin, WidgetsBindingObserver {
   late final PtiloWorkspaceController _controller;
+  late final VoidCallback _onSettingsPersisted =
+      _controller.scheduleDebouncedCloudAutoSync;
   late final PtiloSettingsStore _settingsStore;
   late final PtiloWorkspaceRegistryController _workspaceRegistry;
   late final PtiloFeedNavigationCoordinator _mobileRecommendNav;
   List<PtiloArtworkItem> _mobileRecommendWorks = const [];
   bool _viewportIdentityReady = false;
   bool _registryReady = false;
+  String? _siteWindowError;
   Future<void>? _galleryStartup;
   Widget? _lastGallery;
 
@@ -149,8 +156,15 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   set _activeTab(PtiloTab tab) => _tabName.value = tab.name;
 
   @override
-  String get restorationId =>
-      widget.embedded ? 'ptilo_panel' : 'ptilo_workspace';
+  String get restorationId => widget.embedded
+      ? 'ptilo_panel'
+      : widget.siteWindowKey == null
+      ? 'ptilo_workspace'
+      : 'ptilo_site_${widget.siteWindowKey}';
+
+  String? get _windowSessionKey => widget.siteWindowKey == null
+      ? null
+      : 'site-window:${widget.siteWindowKey}';
 
   @override
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
@@ -389,7 +403,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     );
     _settingsStore =
         widget.settingsStore ?? PtiloSettingsStore(client: _controller.client);
-    PtiloQjsSiteBridge.attachNetworkSettingsStore(_settingsStore);
+    PtiloQjsSiteBridge.attachNetworkSettingsStore(_settingsStore, owner: this);
     _mobileRecommendNav = PtiloFeedNavigationCoordinator(
       workspaceController: _controller,
       streamKey: 'recommend:all',
@@ -436,8 +450,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     );
     _syncBubbleRestoreSetting();
     _settingsStore.addListener(_syncBubbleRestoreSetting);
-    _settingsStore.onSettingsPersisted =
-        _controller.scheduleDebouncedCloudAutoSync;
+    _settingsStore.addSettingsPersistListener(this, _onSettingsPersisted);
     _controller.beforeCloudSyncFlush = _settingsStore.flushSettingsWrites;
     _controller.onCloudSyncApplied = () async {
       if (!mounted) return;
@@ -453,6 +466,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     };
     PtiloQuickReviewControlConfigStore.instance.attachSettingsStore(
       _settingsStore,
+      owner: this,
     );
     unawaited(PtiloQuickReviewControlConfigStore.instance.ensureHydrated());
     final settingsHydration = _settingsStore.ensureHydrated().then((_) {
@@ -470,7 +484,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     unawaited(_startSites(settingsHydration));
     // 延迟优化：首帧后静默预热 Rossi 图片阅读器与 Fushi 小说阅读器引擎，消除首次打开冷启动等待。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (mounted && widget.siteWindowKey == null) {
         VenireImageReaderHost.prewarm(context);
         VenireNovelReaderHost.prewarm(context);
       }
@@ -493,14 +507,16 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
 
   @override
   void dispose() {
-    PtiloQjsSiteBridge.detachNetworkSettingsStore(_settingsStore);
+    PtiloWindowStartupScheduler.instance.cancelOwner(this);
+    PtiloQjsSiteBridge.detachNetworkSettingsStore(_settingsStore, owner: this);
     WidgetsBinding.instance.removeObserver(this);
     _controller.beforeCloudSyncFlush = null;
     _controller.onCloudSyncApplied = null;
     PtiloQuickReviewControlConfigStore.instance.detachSettingsStore(
       _settingsStore,
+      owner: this,
     );
-    _settingsStore.onSettingsPersisted = null;
+    _settingsStore.removeSettingsPersistListener(this);
     _settingsStore.removeListener(_syncBubbleRestoreSetting);
     if (widget.settingsStore == null) _settingsStore.dispose();
     _workspaceRegistry.dispose();

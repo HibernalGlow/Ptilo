@@ -9,55 +9,121 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
   bool get _inStandaloneSite => _inTelegram || _inX;
 
   Future<void> _startSites(Future<void> settingsHydration) async {
-    await _workspaceRegistry.refresh();
+    final siteWindowKey = widget.siteWindowKey;
+    await PtiloWindowStartupScheduler.instance.schedule(
+      owner: this,
+      key: 'registry:${identityHashCode(this)}',
+      siteKey: siteWindowKey,
+      priority: siteWindowKey == null ? 0 : 10,
+      task: (cancellation) async {
+        await _workspaceRegistry.refresh();
+        if (!mounted || cancellation.isCancelled) return;
+        if (siteWindowKey != null) {
+          final workspaceId = await ensurePtiloWorkspaceForSiteKey(
+            siteWindowKey,
+            registry: _workspaceRegistry,
+            workspaceController: _controller,
+          );
+          if (!mounted || cancellation.isCancelled) return;
+          if (workspaceId == null) {
+            _updateWorkspace(() {
+              _siteWindowError = '该站点当前不可用';
+              _registryReady = true;
+            });
+            return;
+          }
+          _workspaceRegistry.pinActiveWorkspace(workspaceId);
+          final active = _workspaceRegistry.activeWorkspace;
+          if (active != null) {
+            final session = await _workspaceRegistry.getSession(
+              active.id,
+              sessionKey: _windowSessionKey,
+            );
+            if (!mounted || cancellation.isCancelled) return;
+            final savedTabName = session['activeTab']?.toString();
+            PtiloTab? savedTab;
+            if (savedTabName != null) {
+              for (final tab in PtiloTab.values) {
+                if (tab.name.toUpperCase() == savedTabName.toUpperCase() &&
+                    active.allowsTabName(tab.name)) {
+                  savedTab = tab;
+                  break;
+                }
+              }
+            }
+            final startupTab = savedTab ?? resolvePtiloWorkspaceHomeTab(active);
+            if (startupTab != null) _tabName.value = startupTab.name;
+            final savedQuery = session['searchQuery']?.toString();
+            if (savedQuery != null) _controller.setSearchDraft(savedQuery);
+            _syncSearchSourceForWorkspace(active, session: session);
+          }
+        }
+        _updateWorkspace(() => _registryReady = true);
+      },
+    );
     if (!mounted) return;
-    _updateWorkspace(() => _registryReady = true);
-    if (!_inStandaloneSite) await _ensureGalleryStarted(settingsHydration);
+    if (siteWindowKey == null && !_inStandaloneSite) {
+      await _ensureGalleryStarted(settingsHydration);
+    }
   }
 
   Future<void> _ensureGalleryStarted([Future<void>? settings]) =>
       _galleryStartup ??= _startGallery(settings);
 
-  Future<void> _startGallery(Future<void>? settings) async {
-    await Future.wait([
-      _controller.hydrateFromBackend(),
-      settings ?? _settingsStore.ensureHydrated(),
-    ]);
-    if (!mounted) return;
-    // When leaving a restored standalone site, the switch handler owns tab
-    // restoration. Applying the startup default would overwrite its snapshot.
-    final openingHome = settings != null && !_inStandaloneSite;
-    if (openingHome) {
-      final active = _workspaceRegistry.activeWorkspace;
-      if (active != null) {
-        final session = await _workspaceRegistry.getSession(active.id);
-        if (!mounted) return;
-        _syncSearchSourceForWorkspace(active, session: session);
-      }
-      _applyStartupHomeTab();
-    }
-    // The ad-hoc macOS debug build can prompt for the login keychain
-    // after a rebuild. Restore on account access or refresh instead.
-    final deferPawchive =
-        kDebugMode && !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
-    if (!_inStandaloneSite && !deferPawchive) {
-      unawaited(_controller.pawchiveAccount!.restore());
-    }
-    _updateWorkspace(() => _viewportIdentityReady = true);
-    if (openingHome) _prepareTab(_activeTab, restorePawchive: false);
-    unawaited(
-      _controller.refreshCloudSyncSchedule().then((_) {
-        if (mounted) {
-          unawaited(
-            _controller.syncQuickReviewCloudSilently(
-              force: true,
-              requireAutoEnabled: true,
-            ),
-          );
+  Future<void> _startGallery(
+    Future<void>? settings,
+  ) => PtiloWindowStartupScheduler.instance.schedule(
+    owner: this,
+    key: 'gallery:${identityHashCode(this)}',
+    priority: 0,
+    task: (cancellation) async {
+      await Future.wait([
+        _controller.hydrateFromBackend(),
+        settings ?? _settingsStore.ensureHydrated(),
+      ]);
+      if (!mounted || cancellation.isCancelled) return;
+      // When leaving a restored standalone site, the switch handler owns tab
+      // restoration. Applying the startup default would overwrite its snapshot.
+      final openingHome =
+          settings != null &&
+          !_inStandaloneSite &&
+          widget.siteWindowKey == null;
+      if (openingHome) {
+        final active = _workspaceRegistry.activeWorkspace;
+        if (active != null) {
+          final session = await _workspaceRegistry.getSession(active.id);
+          if (!mounted || cancellation.isCancelled) return;
+          _syncSearchSourceForWorkspace(active, session: session);
         }
-      }),
-    );
-  }
+        _applyStartupHomeTab();
+      }
+      // The ad-hoc macOS debug build can prompt for the login keychain
+      // after a rebuild. Restore on account access or refresh instead.
+      final deferPawchive =
+          kDebugMode &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.macOS;
+      if (!_inStandaloneSite && !deferPawchive) {
+        unawaited(_controller.pawchiveAccount!.restore());
+      }
+      _updateWorkspace(() => _viewportIdentityReady = true);
+      if (openingHome || widget.siteWindowKey != null) {
+        _prepareTab(_activeTab, restorePawchive: false);
+      }
+      unawaited(
+        _controller.refreshCloudSyncSchedule().then((_) {
+          if (mounted && !cancellation.isCancelled) {
+            unawaited(
+              _controller.syncQuickReviewCloudSilently(
+                force: true,
+                requireAutoEnabled: true,
+              ),
+            );
+          }
+        }),
+      );
+    },
+  );
 
   Widget _buildWorkspace() {
     return ListenableBuilder(
@@ -71,6 +137,9 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
       builder: (context, _) {
         if (!_registryReady) {
           return const Center(child: CircularProgressIndicator());
+        }
+        if (_siteWindowError case final error?) {
+          return Center(child: Text(error));
         }
         final telegram = _inTelegram;
         final xSite = _inX;
@@ -100,239 +169,429 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
     );
   }
 
-  Widget _telegramSite() => PtiloActiveSiteScope(
-    site: PtiloActiveSiteContext.resolve(
-      workspace: _workspaceRegistry.activeWorkspace,
-      controller: _controller,
-    ),
-    child: PtiloWorkspaceSwitcherScope(
-      registry: _workspaceRegistry,
-      workspaceController: _controller,
-      onSwitchWorkspace: _switchActiveWorkspace,
-      onWorkspaceSwitched: (active) => _applySwitchedWorkspace(active),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final mobile = _uiLayoutMode.resolveIsPhone(box.maxWidth);
-          final expanded = _settingsStore.boolValue(
-            'navigation.sidebarExpanded',
-            _sidebarExpanded,
-          );
-          final labels = telegramStrings(context);
-          return PtiloTelegramPage(
-            client: _controller.client,
-            workspaceController: _controller,
-            dispatcher: widget.dispatcher,
-            embedded: widget.embedded,
-            settingsStore: _settingsStore,
-            topBarBubble: _buildMobileTopBarBubble(),
-            onSync: _controller.triggerCloudSync,
-            onOpenSettings: () => _openSpecialPanelOrTab(
-              PtiloTab.settings,
-              SpecialPanelKind.settings,
-              'navigation.settingsInBubble',
-            ),
-            onOpenLayoutPopover: _showLayoutDensityPopover,
-            desktopMoreMenu: mobile ? null : _buildDesktopMoreMenu(),
-            siteTitle: mobile
-                ? PtiloMobileWorkspacePill(
-                    registry: _workspaceRegistry,
-                    workspaceController: _controller,
-                    onSwitchWorkspace: _switchActiveWorkspace,
-                  )
-                : null,
-            sidebar: mobile
-                ? null
-                : (section, select) {
-                    final chrome = VenireWindowChromeScope.maybeOf(context);
-                    final fuseIntoSidebar =
-                        (chrome?.topInset ?? 0) > 0 &&
-                        (chrome?.contentUnderTitleBar ?? false);
-                    final windowControls = fuseIntoSidebar
-                        ? (chrome?.trafficLightsArea ?? Size.zero)
-                        : Size.zero;
-                    return VenireSidebar(
-                      destinations: section == null
-                          ? const []
-                          : [
-                              VenireSidebarDestination(
-                                id: 'chats',
-                                label: labels.chats,
-                                icon: const Icon(Icons.chat_bubble_outline),
-                                selectedIcon: const Icon(Icons.chat_bubble),
-                              ),
-                              VenireSidebarDestination(
-                                id: 'messages',
-                                label: labels.messages,
-                                icon: const Icon(Icons.search),
-                              ),
-                              VenireSidebarDestination(
-                                id: 'account',
-                                label: t.ptilo.tab_me,
-                                icon: const Icon(Icons.person_outline_rounded),
-                                selectedIcon: const Icon(Icons.person_rounded),
-                              ),
-                            ],
-                      actions: [
-                        VenireSidebarAction(
-                          id: 'settings',
-                          label: t.ptilo.tab_settings,
-                          tooltip: t.ptilo.tab_settings,
-                          icon: const Icon(Icons.settings_outlined),
-                          onTap: () => _openSpecialPanelOrTab(
-                            PtiloTab.settings,
-                            SpecialPanelKind.settings,
-                            'navigation.settingsInBubble',
-                          ),
-                        ),
-                      ],
-                      windowControls: windowControls,
-                      topSpacerBuilder: windowControls.height > 0
-                          ? (_, height) =>
-                                VenireTrafficLightsSpacer(height: height)
-                          : null,
-                      togglePlacement: VenireSidebarTogglePlacement.bottom,
-                      expanded: expanded,
-                      selectedIndex: switch (section) {
-                        PtiloTelegramSection.messages => 1,
-                        PtiloTelegramSection.account => 2,
-                        _ => 0,
-                      },
-                      onToggle: () => _toggleSidebarExpanded(expanded),
-                      onSelected: (index) => select(switch (index) {
-                        1 => PtiloTelegramSection.messages,
-                        2 => PtiloTelegramSection.account,
-                        _ => PtiloTelegramSection.chats,
-                      }),
-                      workspaceConfig: buildPtiloSidebarWorkspaceConfig(
-                        context: context,
-                        registry: _workspaceRegistry,
-                        workspaceController: _controller,
-                        onSwitchWorkspace: _switchActiveWorkspace,
-                      ),
-                    );
-                  },
-          );
-        },
+  Widget _wrapStandaloneSite(
+    BuildContext context, {
+    required Widget Function(
+      BuildContext viewportContext,
+      bool isPhoneViewport,
+      bool effectiveSidebarExpanded,
+      PtiloWorkspaceEntryPlacement workspaceEntryPlacement,
+      bool reduceDockMotion,
+      MobileBubblePlacementDecision mobileBubbleDecision,
+    )
+    builder,
+  }) {
+    final resolvedTier = VenireMotionTier.resolveFromSettings(
+      rawTier: _settingsStore.stringValue('appearance.motionTier', ''),
+      legacyReducedMotion: _settingsStore.boolValue(
+        'appearance.reducedMotion',
+        false,
       ),
-    ),
-  );
-
-  Widget _xSite() => PtiloActiveSiteScope(
-    site: PtiloActiveSiteContext.resolve(
+    );
+    final reduceMotionSetting = _settingsStore.boolValue(
+      'appearance.reducedMotion',
+      false,
+    );
+    final hasMotionScope = VenireMotionScope.maybeOf(context) != null;
+    final reduceDockMotion =
+        (hasMotionScope
+            ? VenireMotionScope.isOff(context)
+            : resolvedTier.isOff) ||
+        reduceMotionSetting;
+    final uiLayoutMode = _uiLayoutMode;
+    final effectiveSidebarExpanded = _settingsStore.boolValue(
+      'navigation.sidebarExpanded',
+      _sidebarExpanded,
+    );
+    final mobileBubblePlacement = MobileBubblePlacement.fromSetting(
+      _settingsStore.stringValue(
+        'navigation.mobileBubblePlacement',
+        MobileBubblePlacement.floatingAboveDock.settingValue,
+      ),
+    );
+    final activeSite = PtiloActiveSiteContext.resolve(
       workspace: _workspaceRegistry.activeWorkspace,
       controller: _controller,
-    ),
-    child: PtiloWorkspaceSwitcherScope(
-      registry: _workspaceRegistry,
-      workspaceController: _controller,
-      onSwitchWorkspace: _switchActiveWorkspace,
-      onWorkspaceSwitched: (active) => _applySwitchedWorkspace(active),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final mobile = _uiLayoutMode.resolveIsPhone(box.maxWidth);
-          final expanded = _settingsStore.boolValue(
-            'navigation.sidebarExpanded',
-            _sidebarExpanded,
-          );
-          final labels = xStrings(context);
-          return PtiloXPage(
-            client: _controller.client,
+    );
+    final content = PtiloSyncStatusScope(
+      status: PtiloSyncStatus(
+        phase: _controller.syncPhase,
+        pendingCount: _controller.pendingSyncCount,
+        configured: _controller.cloudSyncConfigured,
+      ),
+      child: PtiloSiteIconStyleScope(
+        useUnifiedGlyph: _settingsStore.boolValue(
+          kPtiloUseUnifiedSiteGlyphIconsKey,
+          true,
+        ),
+        child: PtiloActiveSiteScope(
+          site: activeSite,
+          child: PtiloWorkspaceSwitcherScope(
+            registry: _workspaceRegistry,
             workspaceController: _controller,
-            dispatcher: widget.dispatcher,
-            embedded: widget.embedded,
-            settingsStore: _settingsStore,
-            topBarBubble: _buildMobileTopBarBubble(),
-            onSync: _controller.triggerCloudSync,
-            onOpenSettings: () => _openSpecialPanelOrTab(
-              PtiloTab.settings,
-              SpecialPanelKind.settings,
-              'navigation.settingsInBubble',
-            ),
-            onOpenLayoutPopover: _showLayoutDensityPopover,
-            desktopMoreMenu: mobile ? null : _buildDesktopMoreMenu(),
-            siteTitle: mobile
-                ? PtiloMobileWorkspacePill(
-                    registry: _workspaceRegistry,
-                    workspaceController: _controller,
-                    onSwitchWorkspace: _switchActiveWorkspace,
-                  )
-                : null,
-            sidebar: mobile
-                ? null
-                : (active, selectSection) => VenireSidebar(
-                    destinations: [
-                      VenireSidebarDestination(
-                        id: 'home',
-                        label: labels.homeTab,
-                        icon: const Icon(Icons.home_outlined),
-                        selectedIcon: const Icon(Icons.home_rounded),
-                      ),
-                      VenireSidebarDestination(
-                        id: 'following',
-                        label: labels.followingTab,
-                        icon: const Icon(Icons.people_outline),
-                        selectedIcon: const Icon(Icons.people_rounded),
-                      ),
-                      VenireSidebarDestination(
-                        id: 'search',
-                        label: labels.searchTab,
-                        icon: const Icon(Icons.search_rounded),
-                      ),
-                      const VenireSidebarDestination(
-                        id: 'notifications',
-                        label: '通知',
-                        icon: Icon(Icons.notifications_outlined),
-                        selectedIcon: Icon(Icons.notifications_rounded),
-                      ),
-                      const VenireSidebarDestination(
-                        id: 'lists',
-                        label: '列表',
-                        icon: Icon(Icons.list_alt_outlined),
-                        selectedIcon: Icon(Icons.list_alt_rounded),
-                      ),
-                      const VenireSidebarDestination(
-                        id: 'dm',
-                        label: '私信',
-                        icon: Icon(Icons.mail_outline_rounded),
-                        selectedIcon: Icon(Icons.mail_rounded),
-                      ),
-                      VenireSidebarDestination(
-                        id: 'overview',
-                        label: labels.overviewTab,
-                        icon: const Icon(Icons.verified_user_outlined),
-                        selectedIcon: const Icon(Icons.verified_user_rounded),
-                      ),
-                    ],
-                    expanded: expanded,
-                    selectedIndex: switch (active) {
-                      PtiloXSection.home => 0,
-                      PtiloXSection.following => 1,
-                      PtiloXSection.search => 2,
-                      PtiloXSection.notifications => 3,
-                      PtiloXSection.lists => 4,
-                      PtiloXSection.dm => 5,
-                      PtiloXSection.account => 6,
+            onSwitchWorkspace: _switchActiveWorkspace,
+            onWorkspaceSwitched: (active) => _applySwitchedWorkspace(active),
+            onCrossSiteReSearch: _crossSiteReSearch,
+            child: VenireResponsiveContainer(
+              inSwimlane: widget.embedded,
+              viewportClassResolver: uiLayoutMode.resolveViewportClassOverride,
+              child: Builder(
+                builder: (viewportContext) {
+                  final viewportWidth = VenireViewportScope.widthOf(
+                    viewportContext,
+                  );
+                  _lastViewportWidth = viewportWidth;
+                  final isPhoneViewport = VenireViewportScope.isCompactOf(
+                    viewportContext,
+                  );
+                  final workspaceEntryPlacement =
+                      resolvePtiloWorkspaceEntryPlacement(
+                        _settingsStore,
+                        mobile: isPhoneViewport,
+                      );
+                  final mobileBubbleDecision = resolveMobileBubblePlacement(
+                    isPhone: isPhoneViewport,
+                    hasWorkspaces: _controller.bubbles.workspaces.isNotEmpty,
+                    placement: mobileBubblePlacement,
+                    barState: _controller.bubbles.barState,
+                    isWorkspaceFocused: _controller.bubbles.isWorkspaceFocused,
+                  );
+                  final toggleShortcut = SingleActivator(
+                    LogicalKeyboardKey.keyM,
+                    shift: true,
+                    meta:
+                        !kIsWeb &&
+                        defaultTargetPlatform == TargetPlatform.macOS,
+                    control:
+                        kIsWeb || defaultTargetPlatform != TargetPlatform.macOS,
+                  );
+                  return CallbackShortcuts(
+                    bindings: {
+                      toggleShortcut: () =>
+                          _quickToggleUiLayoutMode(viewportWidth),
                     },
-                    onToggle: () => _toggleSidebarExpanded(expanded),
-                    onSelected: (index) => selectSection(switch (index) {
-                      0 => PtiloXSection.home,
-                      1 => PtiloXSection.following,
-                      2 => PtiloXSection.search,
-                      3 => PtiloXSection.notifications,
-                      4 => PtiloXSection.lists,
-                      5 => PtiloXSection.dm,
-                      _ => PtiloXSection.account,
-                    }),
-                    workspaceConfig: buildPtiloSidebarWorkspaceConfig(
-                      context: context,
+                    child: PtiloUiModeScope(
+                      mode: uiLayoutMode,
+                      isMobileUi: isPhoneViewport,
+                      onQuickToggle: () =>
+                          _quickToggleUiLayoutMode(viewportWidth),
+                      onSelectMode: (next) => _setUiLayoutMode(next),
+                      child: PtiloWorkspaceEntryScope(
+                        showHeaderEntry: workspaceEntryPlacement.showsHeader,
+                        child: builder(
+                          viewportContext,
+                          isPhoneViewport,
+                          effectiveSidebarExpanded,
+                          workspaceEntryPlacement,
+                          reduceDockMotion,
+                          mobileBubbleDecision,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (hasMotionScope) return content;
+    return VenireMotionScope(tier: resolvedTier, child: content);
+  }
+
+  Widget _buildStandaloneSiteShell({
+    required BuildContext viewportContext,
+    required String? activeId,
+    required bool effectiveSidebarExpanded,
+    required PtiloWorkspaceEntryPlacement workspaceEntryPlacement,
+    required bool reduceDockMotion,
+    required MobileBubblePlacementDecision mobileBubbleDecision,
+    required ValueChanged<String> onSelectId,
+    required Widget body,
+  }) {
+    final workspace = _workspaceRegistry.activeWorkspace;
+    final mobileIds = resolvePtiloMobileMainEntryIds(
+      _settingsStore,
+      workspace: workspace,
+    );
+    final bottomDockVisible =
+        !_controller.bubbles.isWorkspaceFocused &&
+        !_quickHubOpen &&
+        !mobileBubbleDecision.hideBottomDock &&
+        (activeId == null || mobileIds.contains(activeId));
+    return PtiloStandaloneSiteShell(
+      activeId: activeId,
+      settingsStore: _settingsStore,
+      workspace: workspace,
+      sidebarExpanded: effectiveSidebarExpanded,
+      bubbleController: _controller.bubbles,
+      workspaceConfig: buildPtiloSidebarWorkspaceConfig(
+        context: viewportContext,
+        registry: _workspaceRegistry,
+        workspaceController: _controller,
+        onSwitchWorkspace: _switchActiveWorkspace,
+        showHeader: workspaceEntryPlacement.showsHeader,
+        showQuickSwitchStrip: workspaceEntryPlacement.showsHeader,
+      ),
+      embedded: widget.embedded,
+      reduceDockMotion: reduceDockMotion,
+      bottomDockVisible: bottomDockVisible,
+      hideBottomDockOnScroll: _settingsStore.boolValue(
+        'navigation.bottomBarHideOnScroll',
+        true,
+      ),
+      showBottomDockBubble: mobileBubbleDecision.showInBottomDock,
+      showWorkspaceDockEntry: workspaceEntryPlacement.showsDock,
+      embedBubblesInSidebar:
+          _settingsStore.stringValue(
+            'navigation.floatingStageStyle',
+            'floating',
+          ) ==
+          'sidebar',
+      autoCompactNav: _settingsStore.boolValue(
+        'navigation.sidebarAutoCompactNav',
+        false,
+      ),
+      onToggleAutoCompactNav: () {
+        final cur = _settingsStore.boolValue(
+          'navigation.sidebarAutoCompactNav',
+          false,
+        );
+        unawaited(
+          _settingsStore.setValue('navigation.sidebarAutoCompactNav', !cur),
+        );
+      },
+      bubbleImageBuilder: _buildBubbleAvatarImage,
+      onSelectId: onSelectId,
+      onInvokeAction: _handleSidebarAction,
+      onToggleSidebarExpand: () =>
+          _toggleSidebarExpanded(effectiveSidebarExpanded),
+      onCustomizeNavigation: () => showPtiloDockCustomizationDialog(
+        viewportContext,
+        settingsStore: _settingsStore,
+        workspace: workspace,
+      ),
+      onSelectBubble: _selectAndHydrateBubble,
+      onDismissBubble: (id) => _controller.bubbles.dismissWorkspace(id),
+      body: body,
+    );
+  }
+
+  Widget _buildStandaloneSettingsView({
+    required bool isPhoneViewport,
+    required bool effectiveSidebarExpanded,
+    required VoidCallback onBackToDefaultSection,
+  }) {
+    final workspace = _workspaceRegistry.activeWorkspace;
+    final showBackButton = isPhoneViewport
+        ? !resolvePtiloMobileMainEntryIds(
+            _settingsStore,
+            workspace: workspace,
+          ).contains('settings')
+        : !resolvePtiloDesktopMainEntryIds(
+            _settingsStore,
+            workspace: workspace,
+          ).contains('settings');
+    return PtiloSettingsView(
+      controller: _controller,
+      settingsStore: _settingsStore,
+      sidebarExpanded: effectiveSidebarExpanded,
+      onToggleSidebarExpanded: () =>
+          _toggleSidebarExpanded(effectiveSidebarExpanded),
+      showBackButton: showBackButton,
+      onBack: showBackButton ? onBackToDefaultSection : null,
+      onSync: _controller.triggerCloudSync,
+      topBarBubble: _buildMobileTopBarBubble(),
+    );
+  }
+
+  Widget _telegramSite() => Builder(
+    builder: (context) => _wrapStandaloneSite(
+      context,
+      builder:
+          (
+            viewportContext,
+            isPhoneViewport,
+            effectiveSidebarExpanded,
+            workspaceEntryPlacement,
+            reduceDockMotion,
+            mobileBubbleDecision,
+          ) {
+            final focused = _controller.bubbles.isWorkspaceFocused;
+            final predictiveBackEnabled = _settingsStore.boolValue(
+              'navigation.predictiveBack',
+              true,
+            );
+            final stageStyle = switch (_settingsStore.stringValue(
+              'navigation.floatingStageStyle',
+              'floating',
+            )) {
+              'fused' => FloatingStageStyle.fused,
+              'sidebar' => FloatingStageStyle.sidebar,
+              _ => FloatingStageStyle.floating,
+            };
+            final bubbleStage = WorkspaceFloatingStage(
+              controller: _controller.bubbles,
+              isPhone: isPhoneViewport,
+              stageStyle: stageStyle,
+              predictiveBackEnabled: predictiveBackEnabled,
+              imageBuilder: _buildBubbleAvatarImage,
+              child: PtiloBubbleWorkspaceHost(
+                key: _bubbleHostKey,
+                controller: _controller,
+                settingsStore: _settingsStore,
+                onOpenDetail: _openDetail,
+                onHandoffNovelToFushi: handoffNovelForTest,
+                onHandoffToRossi: _handoffToRossiReader,
+                onHandoffWorks: _handoffWorks,
+                onSelectMainTab: _onSelectTab,
+                sidebarExpanded: effectiveSidebarExpanded,
+                onToggleSidebarExpanded: () =>
+                    _toggleSidebarExpanded(effectiveSidebarExpanded),
+              ),
+            );
+            return PtiloTelegramPage(
+              client: _controller.client,
+              workspaceController: _controller,
+              dispatcher: widget.dispatcher,
+              onHandoffWorks: _handoffWorks,
+              embedded: widget.embedded,
+              settingsStore: _settingsStore,
+              bubbleStage: bubbleStage,
+              bubbleFocused: focused,
+              topBarBubble: _buildMobileTopBarBubble(),
+              onSync: _controller.triggerCloudSync,
+              onOpenSettings: () => _openSpecialPanelOrTab(
+                PtiloTab.settings,
+                SpecialPanelKind.settings,
+                'navigation.settingsInBubble',
+              ),
+              onOpenLayoutPopover: _showLayoutDensityPopover,
+              desktopMoreMenu: isPhoneViewport ? null : _buildDesktopMoreMenu(),
+              siteTitle: isPhoneViewport
+                  ? PtiloMobileWorkspacePill(
                       registry: _workspaceRegistry,
                       workspaceController: _controller,
                       onSwitchWorkspace: _switchActiveWorkspace,
-                    ),
+                    )
+                  : null,
+              settingsBuilder: (_) => _buildStandaloneSettingsView(
+                isPhoneViewport: isPhoneViewport,
+                effectiveSidebarExpanded: effectiveSidebarExpanded,
+                onBackToDefaultSection: () {},
+              ),
+              shellBuilder: (section, select, body) =>
+                  _buildStandaloneSiteShell(
+                    viewportContext: viewportContext,
+                    activeId: switch (section) {
+                      PtiloTelegramSection.chats => 'chats',
+                      PtiloTelegramSection.messages => 'messages',
+                      PtiloTelegramSection.account => 'account',
+                      PtiloTelegramSection.settings => 'settings',
+                      null => null,
+                    },
+                    effectiveSidebarExpanded: effectiveSidebarExpanded,
+                    workspaceEntryPlacement: workspaceEntryPlacement,
+                    reduceDockMotion: reduceDockMotion,
+                    mobileBubbleDecision: mobileBubbleDecision,
+                    onSelectId: (id) => select(switch (id) {
+                      'messages' => PtiloTelegramSection.messages,
+                      'account' => PtiloTelegramSection.account,
+                      'settings' => PtiloTelegramSection.settings,
+                      _ => PtiloTelegramSection.chats,
+                    }),
+                    body: section == PtiloTelegramSection.settings
+                        ? _buildStandaloneSettingsView(
+                            isPhoneViewport: isPhoneViewport,
+                            effectiveSidebarExpanded: effectiveSidebarExpanded,
+                            onBackToDefaultSection: () =>
+                                select(PtiloTelegramSection.chats),
+                          )
+                        : body,
                   ),
-          );
-        },
-      ),
+            );
+          },
+    ),
+  );
+
+  Widget _xSite() => Builder(
+    builder: (context) => _wrapStandaloneSite(
+      context,
+      builder:
+          (
+            viewportContext,
+            isPhoneViewport,
+            effectiveSidebarExpanded,
+            workspaceEntryPlacement,
+            reduceDockMotion,
+            mobileBubbleDecision,
+          ) {
+            return PtiloXPage(
+              client: _controller.client,
+              workspaceController: _controller,
+              dispatcher: widget.dispatcher,
+              embedded: widget.embedded,
+              settingsStore: _settingsStore,
+              topBarBubble: _buildMobileTopBarBubble(),
+              onSync: _controller.triggerCloudSync,
+              onOpenSettings: () => _openSpecialPanelOrTab(
+                PtiloTab.settings,
+                SpecialPanelKind.settings,
+                'navigation.settingsInBubble',
+              ),
+              onOpenLayoutPopover: _showLayoutDensityPopover,
+              desktopMoreMenu: isPhoneViewport ? null : _buildDesktopMoreMenu(),
+              siteTitle: isPhoneViewport
+                  ? PtiloMobileWorkspacePill(
+                      registry: _workspaceRegistry,
+                      workspaceController: _controller,
+                      onSwitchWorkspace: _switchActiveWorkspace,
+                    )
+                  : null,
+              settingsBuilder: (_) => _buildStandaloneSettingsView(
+                isPhoneViewport: isPhoneViewport,
+                effectiveSidebarExpanded: effectiveSidebarExpanded,
+                onBackToDefaultSection: () {},
+              ),
+              shellBuilder: (active, selectSection, body) =>
+                  _buildStandaloneSiteShell(
+                    viewportContext: viewportContext,
+                    activeId: switch (active) {
+                      PtiloXSection.home => 'home',
+                      PtiloXSection.following => 'following',
+                      PtiloXSection.search => 'search',
+                      PtiloXSection.notifications => 'notifications',
+                      PtiloXSection.lists => 'lists',
+                      PtiloXSection.dm => 'dm',
+                      PtiloXSection.account => 'overview',
+                      PtiloXSection.settings => 'settings',
+                    },
+                    effectiveSidebarExpanded: effectiveSidebarExpanded,
+                    workspaceEntryPlacement: workspaceEntryPlacement,
+                    reduceDockMotion: reduceDockMotion,
+                    mobileBubbleDecision: mobileBubbleDecision,
+                    onSelectId: (id) => selectSection(switch (id) {
+                      'following' => PtiloXSection.following,
+                      'search' => PtiloXSection.search,
+                      'notifications' => PtiloXSection.notifications,
+                      'lists' => PtiloXSection.lists,
+                      'dm' => PtiloXSection.dm,
+                      'overview' => PtiloXSection.account,
+                      'settings' => PtiloXSection.settings,
+                      _ => PtiloXSection.home,
+                    }),
+                    body: active == PtiloXSection.settings
+                        ? _buildStandaloneSettingsView(
+                            isPhoneViewport: isPhoneViewport,
+                            effectiveSidebarExpanded: effectiveSidebarExpanded,
+                            onBackToDefaultSection: () =>
+                                selectSection(PtiloXSection.home),
+                          )
+                        : body,
+                  ),
+            );
+          },
     ),
   );
 }

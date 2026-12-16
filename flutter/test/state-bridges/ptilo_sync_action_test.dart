@@ -70,7 +70,18 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey(PtiloSyncPhase.syncing)), findsOneWidget);
     expect(find.byKey(const ValueKey('ptilo_sync_wavy_ring')), findsOneWidget);
-    expect(find.byType(RotationTransition), findsNothing);
+    expect(
+      find.byKey(const ValueKey('ptilo_sync_static_cloud')),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.byKey(const ValueKey('ptilo_sync_static_cloud')),
+        matching: find.byType(RotationTransition),
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(
       host(syncing, indicatorStyle: VenireImageLoadIndicatorStyle.circularRing),
@@ -80,12 +91,21 @@ void main() {
       find.byKey(const ValueKey('ptilo_sync_circular_ring')),
       findsOneWidget,
     );
+    expect(
+      find.byKey(const ValueKey('ptilo_sync_static_cloud')),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(
       host(syncing, indicatorStyle: VenireImageLoadIndicatorStyle.wavyBar),
     );
     await tester.pump();
     expect(find.byKey(const ValueKey('ptilo_sync_wavy_bar')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ptilo_sync_static_cloud')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(
       host(syncing, indicatorStyle: VenireImageLoadIndicatorStyle.morphShape),
@@ -95,6 +115,17 @@ void main() {
       find.byKey(const ValueKey('ptilo_sync_morph_indicator')),
       findsOneWidget,
     );
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      host(syncing, indicatorStyle: VenireImageLoadIndicatorStyle.percentOnly),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('ptilo_sync_morph_indicator')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(
       host(

@@ -333,25 +333,11 @@ class _PtiloSystemSettingsDetailPaneState
   Future<void> _showSiteNetworkEditor(
     BuildContext context, {
     required String siteId,
-  }) => showDialog<void>(
-    context: context,
-    builder: (dialogContext) => Dialog(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 640,
-          maxHeight: MediaQuery.sizeOf(dialogContext).height * .9,
-        ),
-        child: SingleChildScrollView(
-          child: PtiloSiteNetworkEditor(
-            controller: widget.controller,
-            settingsStore: widget.settingsStore,
-            initialSourceId: siteId,
-            showSourceSelector: false,
-            onClose: () => Navigator.of(dialogContext).pop(),
-          ),
-        ),
-      ),
-    ),
+  }) => showPtiloSiteNetworkEditorDialog(
+    context,
+    controller: widget.controller,
+    settingsStore: widget.settingsStore,
+    siteId: siteId,
   );
 
   List<Widget> _buildGesturePane(BuildContext context) {

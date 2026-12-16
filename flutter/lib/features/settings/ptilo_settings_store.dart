@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
@@ -23,6 +24,8 @@ class PtiloSettingsStore extends ChangeNotifier {
 
   final PtiloCoreClient client;
   VoidCallback? onSettingsPersisted;
+  final _settingsPersistListeners =
+      LinkedHashMap<Object, VoidCallback>.identity();
 
   bool _hydrated = false;
   Future<void>? _hydrating;
@@ -77,6 +80,23 @@ class PtiloSettingsStore extends ChangeNotifier {
   String? get lastError => _lastError;
   String? get lastDiagnosticsJson => _lastDiagnosticsJson;
   bool get runningDiagnostics => _runningDiagnostics;
+
+  void addSettingsPersistListener(Object owner, VoidCallback listener) {
+    // Shared settings should schedule one global sync even when several
+    // workspaces consume the same store. The newest live owner is the leader.
+    _settingsPersistListeners[owner] = listener;
+  }
+
+  void removeSettingsPersistListener(Object owner) {
+    _settingsPersistListeners.remove(owner);
+  }
+
+  void _notifySettingsPersisted() {
+    onSettingsPersisted?.call();
+    if (_settingsPersistListeners.isNotEmpty) {
+      _settingsPersistListeners.values.last.call();
+    }
+  }
 
   List<PtiloMeWidgetPlacement> boardPlacements(String boardId) =>
       List.unmodifiable(_boardPlacements[boardId] ?? const []);
@@ -284,7 +304,7 @@ class PtiloSettingsStore extends ChangeNotifier {
           PtiloImageCacheCoordinator.instance.clearFailures();
         }
         if (!_disposed && patch.keys.any((k) => !k.startsWith('cloudSync.'))) {
-          onSettingsPersisted?.call();
+          _notifySettingsPersisted();
         }
         return true;
       } catch (e) {
@@ -537,7 +557,7 @@ class PtiloSettingsStore extends ChangeNotifier {
           {'json': boardPayload},
         );
         if (response.ok) {
-          if (!_disposed) onSettingsPersisted?.call();
+          if (!_disposed) _notifySettingsPersisted();
           return true;
         }
       } catch (_) {

@@ -133,79 +133,82 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
   }
 
   Widget _withWorkspaceGestures(BuildContext context, Widget shellContent) =>
-PtiloGestureCommandLayer(
-          store: _controller.gestureStore,
-          controller: _controller,
-          activeArtwork: _selectedDetail,
-          onScrollToTop: () {
-            final primary = PrimaryScrollController.maybeOf(context);
-            if (primary != null && primary.hasClients) {
-              primary.animateTo(
-                0,
-                duration: VenireMotion.defaultEffects,
-                curve: VenireMotion.standardSpatialCurve,
+      PtiloGestureCommandLayer(
+        store: _controller.gestureStore,
+        controller: _controller,
+        activeArtwork: _selectedDetail,
+        onScrollToTop: () {
+          final primary = PrimaryScrollController.maybeOf(context);
+          if (primary != null && primary.hasClients) {
+            primary.animateTo(
+              0,
+              duration: VenireMotion.defaultEffects,
+              curve: VenireMotion.standardSpatialCurve,
+            );
+          }
+        },
+        onNavigateBack: () {
+          final action = _currentBackAction();
+          if (action != null) {
+            _dispatchStructuredBack(action);
+          } else {
+            _backToPreviousTab();
+          }
+        },
+        onRefreshCurrent: () {
+          switch (_activeTab) {
+            case PtiloTab.discover:
+              unawaited(_controller.refreshDiscoverShelves());
+            case PtiloTab.recommend:
+              if (_workspaceRegistry.activeWorkspace?.hasPluginHome ?? false) {
+                _siteHomeKey.currentState?.refresh();
+              } else {
+                unawaited(_controller.loadRecommendFeed(refresh: true));
+              }
+            case PtiloTab.ranking:
+              unawaited(
+                _controller.loadRankingFeed(
+                  _controller.activeRanking,
+                  refresh: true,
+                ),
               );
-            }
-          },
-          onNavigateBack: () {
-            final action = _currentBackAction();
-            if (action != null) {
-              _dispatchStructuredBack(action);
-            } else {
-              _backToPreviousTab();
-            }
-          },
-          onRefreshCurrent: () {
-            switch (_activeTab) {
-              case PtiloTab.discover:
-                unawaited(_controller.refreshDiscoverShelves());
-              case PtiloTab.recommend:
-                if (_workspaceRegistry.activeWorkspace?.hasPluginHome ??
-                    false) {
-                  _siteHomeKey.currentState?.refresh();
-                } else {
-                  unawaited(_controller.loadRecommendFeed(refresh: true));
-                }
-              case PtiloTab.ranking:
-                unawaited(
-                  _controller.loadRankingFeed(
-                    _controller.activeRanking,
-                    refresh: true,
-                  ),
-                );
-              case PtiloTab.following:
-                if (_workspaceRegistry.activeWorkspace?.resolveDefaultSearchInstanceId() == 'pawchive') {
-                  unawaited(_controller.pawchiveAccount?.restore());
-                } else {
-                  unawaited(_controller.loadFollowingFeed(refresh: true));
-                }
-              case PtiloTab.library:
-              case PtiloTab.keep:
-              case PtiloTab.watchLater:
-                unawaited(_controller.loadBookmarksAndHistory(refresh: true));
-              default:
-                unawaited(_controller.hydrateFromBackend());
-            }
-          },
-          onOpenSearch: () => _openSpecialPanelOrTab(
-            PtiloTab.search,
-            SpecialPanelKind.search,
-            'navigation.searchInBubble',
-          ),
-          onOpenSettings: () => _openSpecialPanelOrTab(
-            PtiloTab.settings,
-            SpecialPanelKind.settings,
-            'navigation.settingsInBubble',
-          ),
-          child: shellContent,
-        );
+            case PtiloTab.following:
+              if (_workspaceRegistry.activeWorkspace
+                      ?.resolveDefaultSearchInstanceId() ==
+                  'pawchive') {
+                unawaited(_controller.pawchiveAccount?.restore());
+              } else {
+                unawaited(_controller.loadFollowingFeed(refresh: true));
+              }
+            case PtiloTab.library:
+            case PtiloTab.keep:
+            case PtiloTab.watchLater:
+              unawaited(_controller.loadBookmarksAndHistory(refresh: true));
+            default:
+              unawaited(_controller.hydrateFromBackend());
+          }
+        },
+        onOpenSearch: () => _openSpecialPanelOrTab(
+          PtiloTab.search,
+          SpecialPanelKind.search,
+          'navigation.searchInBubble',
+        ),
+        onOpenSettings: () => _openSpecialPanelOrTab(
+          PtiloTab.settings,
+          SpecialPanelKind.settings,
+          'navigation.settingsInBubble',
+        ),
+        child: shellContent,
+      );
 
   void _prepareTab(PtiloTab tab, {bool restorePawchive = true}) {
     switch (tab) {
       case PtiloTab.search:
         _ensureSingleSiteSearchSourceSynced();
       case PtiloTab.following:
-        if (_workspaceRegistry.activeWorkspace?.resolveDefaultSearchInstanceId() == 'pawchive') {
+        if (_workspaceRegistry.activeWorkspace
+                ?.resolveDefaultSearchInstanceId() ==
+            'pawchive') {
           if (restorePawchive) {
             unawaited(_controller.pawchiveAccount?.restore());
           }
@@ -246,11 +249,27 @@ PtiloGestureCommandLayer(
     final id = _workspaceRegistry.activeWorkspaceId;
     if (id.isEmpty) return;
     unawaited(
-      _workspaceRegistry.saveSession(id, _captureWorkspaceSessionSnapshot()),
+      _workspaceRegistry.saveSession(
+        id,
+        _captureWorkspaceSessionSnapshot(),
+        sessionKey: _windowSessionKey,
+      ),
     );
   }
 
   Future<void> _switchActiveWorkspace(String targetWorkspaceId) async {
+    if (widget.siteWindowKey != null) {
+      final windowService = VenireShellScope.maybeOf(context)?.windowService;
+      if (windowService?.supportsWindowInstances != true) return;
+      await openPtiloWorkspaceInSiteWindow(
+        context,
+        targetWorkspaceId: targetWorkspaceId,
+        registry: _workspaceRegistry,
+        workspaceController: _controller,
+        windowService: windowService!,
+      );
+      return;
+    }
     final resolvedId = await ensurePtiloWorkspaceForTarget(
       targetWorkspaceId,
       registry: _workspaceRegistry,

@@ -1,6 +1,78 @@
 part of 'ptilo_workspace_controller.dart';
 
 extension PtiloSearchBubbles on PtiloWorkspaceController {
+  void openTelegramSearchBubble(
+    String query, {
+    int? channelId,
+    String? channelTitle,
+  }) {
+    final clean = query.trim();
+    if (clean.isEmpty) return;
+    final isChannelSearch = channelId != null;
+    final encodedQuery = base64Url
+        .encode(utf8.encode(clean))
+        .replaceAll('=', '');
+    final scope = isChannelSearch ? 'channel:$channelId' : 'global';
+    final workspaceId = 'telegram_search:$scope:$encodedQuery';
+    final title = channelTitle?.trim();
+    if (bubbles.workspaces.any((w) => w.workspaceId == workspaceId)) {
+      bubbles.selectWorkspace(workspaceId);
+      return;
+    }
+    bubbles.openCustomWorkspace(
+      workspaceId: workspaceId,
+      displayTitle: clean,
+      customKind: 'telegram_search',
+      preferredWindowMode: WorkspaceWindowMode.floating,
+      metadata: {
+        'scope': isChannelSearch ? 'channel' : 'global',
+        'query': clean,
+        if (channelId != null) 'chatId': '$channelId',
+        if (title?.isNotEmpty == true) 'chatTitle': title!,
+        'subtitle': title?.isNotEmpty == true ? title! : 'Telegram',
+      },
+    );
+  }
+
+  /// 在独立气泡中打开 Telegram 用户 / 群组 / 频道主页（与 Pixiv 画师气泡一致）。
+  void openTelegramProfileBubble({
+    required int chatId,
+    required String title,
+    String? username,
+    String? subtitle,
+    String kind = 'user',
+    bool verified = false,
+    bool online = false,
+    int? memberCount,
+    int? onlineCount,
+  }) {
+    final cleanTitle = title.trim().isEmpty ? 'Chat $chatId' : title.trim();
+    final id = 'telegram_profile:$chatId';
+    if (bubbles.workspaces.any((w) => w.workspaceId == id)) {
+      bubbles.selectWorkspace(id);
+      return;
+    }
+    bubbles.openCustomWorkspace(
+      workspaceId: id,
+      displayTitle: cleanTitle,
+      customKind: 'telegram_profile',
+      preferredWindowMode: WorkspaceWindowMode.floating,
+      metadata: {
+        'chatId': '$chatId',
+        'title': cleanTitle,
+        if (username != null && username.trim().isNotEmpty)
+          'username': username.trim(),
+        if (subtitle != null && subtitle.trim().isNotEmpty)
+          'subtitle': subtitle.trim(),
+        'kind': kind,
+        if (verified) 'verified': 'true',
+        if (online) 'online': 'true',
+        if (memberCount != null) 'memberCount': '$memberCount',
+        if (onlineCount != null) 'onlineCount': '$onlineCount',
+      },
+    );
+  }
+
   void openDetailTagSearch(String tag, PtiloArtworkItem artwork) {
     final query = tag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
     if (query.isEmpty) return;
