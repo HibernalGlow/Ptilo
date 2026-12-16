@@ -4,6 +4,7 @@ import 'package:ptilo_flutter/features/telegram/telegram_strings.dart'
 import 'package:ptilo_flutter/features/x/x_strings.dart' show xStrings;
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart' show VenireWindowTarget;
 
 import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
@@ -54,12 +55,23 @@ final class PtiloDirectSiteEntry {
   String get categoryId =>
       isCustomMultiSource ? 'custom_multi' : archetype.categoryId;
 
+  String? get siteNetworkSourceId =>
+      !isPixiv &&
+          !isCustomMultiSource &&
+          ptiloResolveRustEngineForSource(instanceId) != null
+      ? instanceId
+      : null;
+
   Color? get accentColor =>
       accentColorArgb != 0 ? Color(accentColorArgb) : null;
 
   VenireSidebarWorkspaceItem toSidebarItem({
     BuildContext? context,
     double logoSize = 24,
+    VoidCallback? onEditNetwork,
+    String? editNetworkTooltip,
+    VoidCallback? onOpenInNewWindow,
+    String? openInNewWindowTooltip,
   }) => VenireSidebarWorkspaceItem(
     id: targetId,
     name: name,
@@ -73,6 +85,10 @@ final class PtiloDirectSiteEntry {
     accentColor: accentColor,
     pinned: pinned,
     leading: ptiloSiteLogo(canonicalKey, size: logoSize),
+    onEdit: siteNetworkSourceId == null ? null : onEditNetwork,
+    editTooltip: siteNetworkSourceId == null ? null : editNetworkTooltip,
+    onOpenInNewWindow: isCustomMultiSource ? null : onOpenInNewWindow,
+    openInNewWindowTooltip: isCustomMultiSource ? null : openInNewWindowTooltip,
   );
 
   /// 将虚拟直达站点物化为单站 [PtiloWorkspaceDef]。
@@ -102,6 +118,12 @@ String ptiloCanonicalSiteKey(String? raw) {
   if (s == 'pawarchive') return 'pawchive';
   return s;
 }
+
+/// Canonical host identity for one Ptilo site window.
+VenireWindowTarget ptiloSiteWindowTarget(String siteKey) => VenireWindowTarget(
+  moduleId: 'ptilo',
+  instanceId: ptiloCanonicalSiteKey(siteKey),
+);
 
 String _initialsForSite(String name, String fallbackKey) {
   final cleaned = name.replaceAll(RegExp(r'[^A-Za-z0-9\u4e00-\u9fa5]'), '');
@@ -210,7 +232,8 @@ List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
         : tpl.name;
     final existingIcon = existing?.icon.trim() ?? '';
     final resolvedIcon =
-        existingIcon.isNotEmpty && !(isPixiv && existingIcon.toUpperCase() == 'PT')
+        existingIcon.isNotEmpty &&
+            !(isPixiv && existingIcon.toUpperCase() == 'PT')
         ? existingIcon
         : tpl.icon;
     final subtitle = existing != null && existing.subtitle.trim().isNotEmpty
@@ -372,6 +395,7 @@ Future<String?> ensurePtiloWorkspaceForTarget(
   String targetId, {
   required PtiloWorkspaceRegistryController registry,
   required PtiloWorkspaceController workspaceController,
+  bool preserveActiveWorkspace = false,
 }) async {
   if (registry.workspaces.any((w) => w.id == targetId)) {
     return targetId;
@@ -403,8 +427,39 @@ Future<String?> ensurePtiloWorkspaceForTarget(
     return matched.existingWorkspace!.id;
   }
   final materialized = matched.toWorkspaceDef();
-  await registry.upsert(materialized);
+  await registry.upsert(
+    materialized,
+    preserveActiveWorkspace: preserveActiveWorkspace,
+  );
   return materialized.id;
+}
+
+/// Resolves and materializes a canonical single-site workspace for a window.
+Future<String?> ensurePtiloWorkspaceForSiteKey(
+  String siteKey, {
+  required PtiloWorkspaceRegistryController registry,
+  required PtiloWorkspaceController workspaceController,
+}) async {
+  final canonicalKey = ptiloCanonicalSiteKey(siteKey);
+  final catalog = buildPtiloDirectSiteCatalog(
+    registry: registry,
+    workspaceController: workspaceController,
+    includeHidden: true,
+  );
+  PtiloDirectSiteEntry? target;
+  for (final entry in catalog) {
+    if (!entry.isCustomMultiSource && entry.canonicalKey == canonicalKey) {
+      target = entry;
+      break;
+    }
+  }
+  if (target == null) return null;
+  return ensurePtiloWorkspaceForTarget(
+    target.targetId,
+    registry: registry,
+    workspaceController: workspaceController,
+    preserveActiveWorkspace: true,
+  );
 }
 
 /// 解析当前激活站点在直达列表中的选中 ID，确保 `当前` 高亮始终准确命中。

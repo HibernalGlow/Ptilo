@@ -36,7 +36,8 @@ export 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 /// Ptilo Flutter 模块核心入口：
 /// - 独立版由 `vendor/ptilo/flutter/lib/main.dart` 直接装配运行；
 /// - Venire 聚合壳由 `flutter/modules/module_ptilo` 薄适配层转接挂载。
-final class PtiloModule implements VenireUiModule, VenireEmbeddedPanelModule {
+final class PtiloModule
+    implements VenireWindowedUiModule, VenireEmbeddedPanelModule {
   PtiloModule({PtiloCoreTransport? transport})
     : _client = PtiloCoreClient(
         transport:
@@ -104,6 +105,20 @@ final class PtiloModule implements VenireUiModule, VenireEmbeddedPanelModule {
       dispatcher: dispatcher,
       client: _client,
       settingsStore: settingsStore,
+    );
+  }
+
+  @override
+  Widget buildWindowWorkspace(
+    BuildContext context,
+    CapabilityDispatcher dispatcher,
+    VenireWindowTarget target,
+  ) {
+    return PtiloInteractiveWorkspace(
+      dispatcher: dispatcher,
+      client: _client,
+      settingsStore: settingsStore,
+      siteWindowKey: target.instanceId,
     );
   }
 
