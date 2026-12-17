@@ -286,6 +286,8 @@ const SUPPORTED_METHODS: &[&str] = &[
     "dictionary.list_versions",
     "dictionary.import",
     "dictionary.sync",
+    "dictionary.sync_progress",
+    "dictionary.check_updates",
     "dictionary.rollback",
     "dictionary.crosslink.build",
     "dictionary.override.set",
