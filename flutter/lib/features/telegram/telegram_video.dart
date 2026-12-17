@@ -155,7 +155,11 @@ class _MessageVideoState extends State<_MessageVideo> {
   @override
   void dispose() {
     final id = _id;
-    if (id != null) unawaited(_surface.releaseSource());
+    if (id != null) {
+      unawaited(_surface.releaseSource());
+    } else {
+      _surface.dispose();
+    }
     super.dispose();
   }
 
