@@ -15,6 +15,7 @@ import 'package:venire_telegram_ui/venire_telegram_ui.dart';
 import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
+import '../../shell/ptilo_structural_back_policy.dart';
 import '../../shell/ptilo_top_bar.dart';
 import '../../shell/ptilo_top_bar_config.dart';
 import '../../shell/ptilo_top_bar_host.dart';
@@ -36,6 +37,8 @@ import 'telegram_strings.dart';
 
 part 'telegram_account.dart';
 part 'telegram_chats.dart';
+part 'telegram_chat_adapters.dart';
+part 'telegram_chat_layout.dart';
 part 'telegram_thread.dart';
 part 'telegram_image.dart';
 part 'telegram_work.dart';
