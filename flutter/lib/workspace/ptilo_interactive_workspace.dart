@@ -177,6 +177,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   bool _visitedPawchiveCreators = false;
 
   final _tabName = RestorableString(PtiloTab.discover.name);
+  bool _hasRestoredTab = false;
   PtiloTab get _activeTab =>
       PtiloTab.values.asNameMap()[_tabName.value] ?? PtiloTab.discover;
   set _activeTab(PtiloTab tab) => _tabName.value = tab.name;
@@ -194,16 +195,20 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
 
   @override
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    final hadRestoredTab = bucket?.contains('active_tab') ?? false;
+    _hasRestoredTab = hadRestoredTab;
     registerForRestoration(_tabName, 'active_tab');
     registerForRestoration(_recommendR18, 'recommend_r18');
     registerForRestoration(_mobileSegment, 'recommend_mobile_segment');
     // 冷启动直接进入当前工作空间配置的默认首页 Tab。
     // Flutter 侧未启用状态恢复时 `_tabName` 始终回到 discover，必须在此显式覆盖。
-    final startupTab = resolvePtiloWorkspaceHomeTab(
-      _workspaceRegistry.activeWorkspace ??
-          PtiloWorkspaceDef.defaultPresets().first,
-    );
-    if (startupTab != null) _tabName.value = startupTab.name;
+    if (!hadRestoredTab) {
+      final startupTab = resolvePtiloWorkspaceHomeTab(
+        _workspaceRegistry.activeWorkspace ??
+            PtiloWorkspaceDef.defaultPresets().first,
+      );
+      if (startupTab != null) _tabName.value = startupTab.name;
+    }
   }
 
   final List<PtiloTab> _tabHistory = [];

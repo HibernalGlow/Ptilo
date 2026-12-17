@@ -206,7 +206,7 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
           if (!mounted || cancellation.isCancelled) return;
           _syncSearchSourceForWorkspace(active, session: session);
         }
-        _applyStartupHomeTab();
+        if (!_hasRestoredTab) _applyStartupHomeTab();
       }
       // The ad-hoc macOS debug build can prompt for the login keychain
       // after a rebuild. Restore on account access or refresh instead.
