@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
@@ -219,7 +220,9 @@ void main() {
   ) async {
     await _start(tester);
     final shelf = _discoverScrollable(tester);
-    final openChannel = find.text(t.ptilo.feed).hitTestable();
+    final openChannel = find
+        .byTooltip('${t.ptilo.feed}（长按调整密度）')
+        .hitTestable();
     await tester.tap(openChannel);
     await tester.pumpAndSettle();
     final back = find.byKey(const ValueKey('ptilo_discover_subchannel_back'));
@@ -344,10 +347,17 @@ PtiloNavigationShell _shell(WidgetTester tester) =>
 
 Future<PtiloWorkspaceController> _start(
   WidgetTester tester, {
-  double width = 1500,
+  double width = 1250,
   bool restore = false,
   PtiloCoreTransport? transport,
 }) async {
+  const secureStorage = MethodChannel(
+    'plugins.it_nomads.com/flutter_secure_storage',
+  );
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(secureStorage, (_) async => null);
+  addTearDown(() => messenger.setMockMethodCallHandler(secureStorage, null));
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 780);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -367,6 +377,10 @@ Future<PtiloWorkspaceController> _start(
     ),
   );
   await tester.pumpAndSettle();
+  if (_shell(tester).activeTab != PtiloTab.discover) {
+    _shell(tester).onTabSelect(PtiloTab.discover);
+    await tester.pumpAndSettle();
+  }
   final dynamic state = tester.state(find.byType(PtiloInteractiveWorkspace));
   return state.controllerForTest as PtiloWorkspaceController;
 }

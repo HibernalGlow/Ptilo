@@ -106,7 +106,7 @@ void main() {
             find.byKey(const ValueKey('ptilo_discover_super_grid')),
           )
           .crossAxisCount,
-      3,
+      4,
     );
     // The same 1600dp window is deliberately hosting a 760dp content pane.
     // Medium mode must not render the expanded text label for the feed action.

@@ -171,6 +171,7 @@ void main() {
       expect(workspace.bubbles.activeWorkspace?.workspaceId, bubbleId);
       expect(workspace.bubbleDetail(bubbleId, art.id), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 100));
     });
   }
 }
