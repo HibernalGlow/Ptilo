@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_tag_meaning_sheet.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_tag_dictionary_dialogs.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_tag_dictionary_preset_card.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+
+part 'ptilo_tag_dictionary_workbench_tabs.dart';
 
 const _kSearchSites = ['pixiv', 'danbooru', 'e621', 'gelbooru', 'pawchive'];
 const _kObservedServices = [
@@ -16,17 +23,20 @@ const _kObservedServices = [
 ];
 
 /// 多站点标签词典设置与工作台：
-/// - 在 Material 3 Expressive 与 EnergyUI（发丝描边、能量微光线、1+1=3 交叠徽标）间自动适配；
-/// - 全部持久化状态直连 Rust `dictionary.*` / `tags.*` 与 `PtiloSettingsStore`。
+/// - 明确展示各预设的「已下载 / 未下载 / 有上游更新 / 下载进度」状态；
+/// - 支持一键检查上游更新与流式下载/写入进度轮询；
+/// - 遵循 Material 3 Expressive 与 EnergyUI（零 VenireSwitchListTile / 紧凑微控件）。
 class PtiloTagDictionarySettingsSection extends StatefulWidget {
   const PtiloTagDictionarySettingsSection({
     super.key,
     required this.client,
     required this.settingsStore,
+    this.onDataChanged,
   });
 
   final PtiloCoreClient client;
   final PtiloSettingsStore settingsStore;
+  final VoidCallback? onDataChanged;
 
   @override
   State<PtiloTagDictionarySettingsSection> createState() =>
@@ -38,7 +48,8 @@ class _PtiloTagDictionarySettingsSectionState
   final _searchCtrl = TextEditingController();
 
   bool _loading = true;
-  bool _syncingPreset = false;
+  String? _syncingPresetId;
+  bool _checkingUpdates = false;
   bool _buildingCrossLink = false;
   int _activeTab = 0;
   String _searchSite = 'pixiv';
@@ -46,12 +57,18 @@ class _PtiloTagDictionarySettingsSectionState
   String? _statusMessage;
   bool _statusIsError = false;
 
+  Timer? _progressPollTimer;
   PtiloDictionaryStatus? _status;
   List<PtiloDictionaryPreset> _presets = const [];
+  Map<String, PtiloDictionaryUpstreamCheckItem> _upstreamByPreset = const {};
+  PtiloDictionaryUpdateCheckResult? _lastCheckResult;
+  Map<String, PtiloDictionarySyncProgress> _progressByPreset = const {};
   List<PtiloResolvedTagCard> _searchResults = const [];
   List<PtiloUserTagOverride> _overrides = const [];
   List<PtiloUserTagAlias> _aliases = const [];
   List<PtiloObservedArchiveTag> _observedTags = const [];
+
+  bool get _anySyncing => _syncingPresetId != null;
 
   @override
   void initState() {
@@ -61,9 +78,13 @@ class _PtiloTagDictionarySettingsSectionState
 
   @override
   void dispose() {
+    _progressPollTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
+
+  String get _mirror =>
+      widget.settingsStore.stringValue('aiTranslate.modelMirror', 'DIRECT');
 
   Future<void> _loadAll() async {
     setState(() {
@@ -87,6 +108,7 @@ class _PtiloTagDictionarySettingsSectionState
         _observedTags = results[4]! as List<PtiloObservedArchiveTag>;
         _loading = false;
       });
+      widget.onDataChanged?.call();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -97,18 +119,88 @@ class _PtiloTagDictionarySettingsSectionState
     }
   }
 
+  void _startProgressPolling(String presetId) {
+    _progressPollTimer?.cancel();
+    _progressPollTimer = Timer.periodic(
+      const Duration(milliseconds: 350),
+      (_) => unawaited(_pollSyncProgress(presetId)),
+    );
+  }
+
+  Future<void> _pollSyncProgress(String presetId) async {
+    try {
+      final items = await widget.client.dictionarySyncProgress(
+        preset: presetId,
+      );
+      if (!mounted || items.isEmpty) return;
+      setState(() {
+        final next = Map<String, PtiloDictionarySyncProgress>.from(
+          _progressByPreset,
+        );
+        for (final item in items) {
+          next[item.presetId] = item;
+        }
+        _progressByPreset = next;
+      });
+    } catch (_) {
+      // Ignore transient poll errors while sync is active.
+    }
+  }
+
   Future<void> _syncPreset(PtiloDictionaryPreset preset) async {
     final l10n = context.t.ptilo;
     setState(() {
-      _syncingPreset = true;
+      _syncingPresetId = preset.id;
       _statusMessage = l10n.tag_dict_syncing;
       _statusIsError = false;
+      _progressByPreset = {
+        ..._progressByPreset,
+        preset.id: PtiloDictionarySyncProgress(
+          presetId: preset.id,
+          site: ptiloPresetNamespace(preset),
+          phase: 'connecting',
+          downloadedBytes: 0,
+          progress: 0.04,
+          updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      };
     });
+    _startProgressPolling(preset.id);
     try {
-      final rep = await widget.client.dictionarySync(preset: preset.id);
+      final rep = await widget.client.dictionarySync(
+        preset: preset.id,
+        mirror: _mirror,
+      );
+      _progressPollTimer?.cancel();
       if (!mounted) return;
+      final updatedUpstream = Map<String, PtiloDictionaryUpstreamCheckItem>.from(
+        _upstreamByPreset,
+      );
+      final prevCheck = updatedUpstream[preset.id];
+      if (prevCheck != null) {
+        updatedUpstream[preset.id] = PtiloDictionaryUpstreamCheckItem(
+          presetId: prevCheck.presetId,
+          site: prevCheck.site,
+          installed: true,
+          localRevision: rep.revision,
+          localRowCount: rep.rowCount,
+          localUpdatedAtMs: DateTime.now().millisecondsSinceEpoch,
+          remoteEtag: prevCheck.remoteEtag,
+          remoteLastModified: prevCheck.remoteLastModified,
+          remoteLastModifiedMs: prevCheck.remoteLastModifiedMs,
+          remoteSizeBytes: prevCheck.remoteSizeBytes,
+          checkedUrl: prevCheck.checkedUrl,
+          status: 'up_to_date',
+          message: ptiloL10n(context, '已是最新', 'Up to date'),
+        );
+      }
+      final nextProgress = Map<String, PtiloDictionarySyncProgress>.from(
+        _progressByPreset,
+      )..remove(preset.id);
       setState(() {
-        _syncingPreset = false;
+        _syncingPresetId = null;
+        _progressByPreset = nextProgress;
+        _upstreamByPreset = updatedUpstream;
         _statusMessage = l10n.tag_dict_import_success(
           site: rep.siteNamespace,
           rev: rep.revision,
@@ -118,12 +210,78 @@ class _PtiloTagDictionarySettingsSectionState
       });
       await _loadAll();
     } catch (e) {
+      _progressPollTimer?.cancel();
       if (!mounted) return;
+      final nextProgress = Map<String, PtiloDictionarySyncProgress>.from(
+        _progressByPreset,
+      )..remove(preset.id);
       setState(() {
-        _syncingPreset = false;
+        _syncingPresetId = null;
+        _progressByPreset = nextProgress;
         _statusMessage = e.toString();
         _statusIsError = true;
       });
+    }
+  }
+
+  Future<void> _checkUpstreamUpdates() async {
+    setState(() {
+      _checkingUpdates = true;
+      _statusMessage = ptiloL10n(
+        context,
+        '正在检查上游词典更新…',
+        'Checking upstream dictionary updates…',
+      );
+      _statusIsError = false;
+    });
+    try {
+      final res = await widget.client.dictionaryCheckUpdates(mirror: _mirror);
+      if (!mounted) return;
+      final map = <String, PtiloDictionaryUpstreamCheckItem>{
+        for (final item in res.items) item.presetId: item,
+      };
+      final summary = res.updatesAvailable > 0
+          ? ptiloL10n(
+              context,
+              '上游检查完成：发现 ${res.updatesAvailable} 项词典有新版本可更新',
+              'Upstream check: ${res.updatesAvailable} update(s) available',
+            )
+          : res.failedCount > 0
+          ? ptiloL10n(
+              context,
+              '上游检查完成：${res.failedCount} 项探测失败，已安装词典暂无更新',
+              'Upstream check: ${res.failedCount} failed, no updates found',
+            )
+          : ptiloL10n(
+              context,
+              '上游检查完成：已下载词典均为最新版本',
+              'Upstream check: all downloaded dictionaries are up to date',
+            );
+      setState(() {
+        _checkingUpdates = false;
+        _lastCheckResult = res;
+        _upstreamByPreset = map;
+        _statusMessage = summary;
+        _statusIsError = false;
+      });
+      widget.onDataChanged?.call();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _checkingUpdates = false;
+        _statusMessage = e.toString();
+        _statusIsError = true;
+      });
+    }
+  }
+
+  Future<void> _updateAllAvailable() async {
+    final pending = _presets
+        .where((p) => _upstreamByPreset[p.id]?.hasUpdate == true)
+        .toList(growable: false);
+    for (final preset in pending) {
+      if (!mounted) break;
+      await _syncPreset(preset);
     }
   }
 
@@ -233,6 +391,10 @@ class _PtiloTagDictionarySettingsSectionState
         break;
       }
     }
+    final installedCount = ptiloCountInstalledPresets(st, _presets);
+    final updatesAvailable = _upstreamByPreset.values
+        .where((i) => i.hasUpdate)
+        .length;
 
     return VenireSurfaceCard(
       key: const ValueKey('ptilo_tag_dictionary_settings_section'),
@@ -288,93 +450,203 @@ class _PtiloTagDictionarySettingsSectionState
                 const SizedBox(height: 12),
                 if (st != null)
                   Wrap(
-                    spacing: 8,
+                    spacing: 6,
                     runSpacing: 6,
                     children: [
-                      _StatChip(
-                        label: l10n.tag_dict_stat_sites(count: st.siteCount),
+                      PtiloDictStatusPill(
+                        label: ptiloL10n(
+                          context,
+                          '已下载 $installedCount/${_presets.length}',
+                          'Downloaded $installedCount/${_presets.length}',
+                        ),
+                        backgroundColor: installedCount > 0
+                            ? scheme.primaryContainer
+                            : scheme.surfaceContainerHighest,
+                        foregroundColor: installedCount > 0
+                            ? scheme.onPrimaryContainer
+                            : scheme.onSurfaceVariant,
+                        icon: Icons.download_done_rounded,
                       ),
-                      _StatChip(
+                      PtiloDictStatusPill(
+                        label: l10n.tag_dict_stat_sites(count: st.siteCount),
+                        backgroundColor: scheme.surfaceContainerHighest,
+                        foregroundColor: scheme.onSurfaceVariant,
+                        icon: Icons.storage_rounded,
+                      ),
+                      PtiloDictStatusPill(
                         label: l10n.tag_dict_stat_overrides(
                           count: st.userOverrideCount,
                         ),
+                        backgroundColor: scheme.surfaceContainerHighest,
+                        foregroundColor: scheme.onSurfaceVariant,
+                        icon: Icons.edit_note_rounded,
                       ),
-                      _StatChip(
+                      PtiloDictStatusPill(
                         label: l10n.tag_dict_stat_aliases(
                           count: st.userAliasCount,
                         ),
+                        backgroundColor: scheme.surfaceContainerHighest,
+                        foregroundColor: scheme.onSurfaceVariant,
+                        icon: Icons.alt_route_rounded,
                       ),
-                      _StatChip(
+                      PtiloDictStatusPill(
                         label: l10n.tag_dict_stat_observed(
                           count: st.observedArchiveTagCount,
                         ),
+                        backgroundColor: scheme.surfaceContainerHighest,
+                        foregroundColor: scheme.onSurfaceVariant,
+                        icon: Icons.inventory_2_outlined,
                       ),
                     ],
                   ),
-                if (_loading || _syncingPreset || _buildingCrossLink) ...[
+                if (_loading || _checkingUpdates || _buildingCrossLink) ...[
                   const SizedBox(height: 10),
-                  const LinearProgressIndicator(),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: const LinearProgressIndicator(minHeight: 4),
+                  ),
                 ],
                 if (_statusMessage != null) ...[
                   const SizedBox(height: 10),
-                  Text(
-                    _statusMessage!,
-                    style: tt.bodySmall?.copyWith(
-                      color: _statusIsError ? scheme.error : scheme.primary,
-                      fontWeight: FontWeight.w600,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _statusIsError
+                          ? scheme.errorContainer.withValues(alpha: 0.45)
+                          : updatesAvailable > 0
+                          ? scheme.tertiaryContainer.withValues(alpha: 0.35)
+                          : scheme.primaryContainer.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _statusIsError
+                              ? Icons.error_outline_rounded
+                              : updatesAvailable > 0
+                              ? Icons.system_update_alt_rounded
+                              : Icons.info_outline_rounded,
+                          size: 15,
+                          color: _statusIsError
+                              ? scheme.error
+                              : updatesAvailable > 0
+                              ? scheme.onTertiaryContainer
+                              : scheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _statusMessage!,
+                            style: tt.bodySmall?.copyWith(
+                              color: _statusIsError
+                                  ? scheme.error
+                                  : scheme.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
                 const SizedBox(height: 12),
-                Text(
-                  l10n.tag_dict_presets_title,
-                  style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    for (final preset in _presets)
-                      VenireSurfaceCard(
-                        variant: VenireSurfaceVariant.outlined,
-                        borderRadius: tokens.cardRadius,
+                    Text(
+                      l10n.tag_dict_presets_title,
+                      style: tt.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('ptilo_dict_check_updates_btn'),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
+                          horizontal: 10,
+                          vertical: 6,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              preset.title,
-                              style: tt.labelLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${preset.site} · ~${preset.approxSizeMb} MB',
-                              style: tt.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            FilledButton.tonalIcon(
-                              key: ValueKey(
-                                'ptilo_dict_sync_preset_${preset.id}',
-                              ),
-                              onPressed: _syncingPreset
-                                  ? null
-                                  : () => _syncPreset(preset),
-                              icon: const Icon(Icons.sync_rounded, size: 16),
-                              label: Text(l10n.tag_dict_sync_preset),
-                            ),
-                          ],
+                      ),
+                      onPressed: _checkingUpdates || _anySyncing
+                          ? null
+                          : _checkUpstreamUpdates,
+                      icon: const Icon(Icons.update_rounded, size: 15),
+                      label: Text(
+                        _checkingUpdates
+                            ? ptiloL10n(context, '检查中…', 'Checking…')
+                            : ptiloL10n(context, '检查上游更新', 'Check Upstream'),
+                      ),
+                    ),
+                    if (updatesAvailable > 0)
+                      FilledButton.icon(
+                        key: const ValueKey('ptilo_dict_update_all_btn'),
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                        ),
+                        onPressed: _anySyncing ? null : _updateAllAvailable,
+                        icon: const Icon(Icons.upgrade_rounded, size: 15),
+                        label: Text(
+                          ptiloL10n(
+                            context,
+                            '更新全部 ($updatesAvailable)',
+                            'Update All ($updatesAvailable)',
+                          ),
+                        ),
+                      ),
+                    if (_lastCheckResult != null)
+                      Text(
+                        ptiloL10n(
+                          context,
+                          '线路 ${_lastCheckResult!.mirror}',
+                          'Mirror ${_lastCheckResult!.mirror}',
+                        ),
+                        style: tt.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final twoCols = constraints.maxWidth >= 620;
+                    final cardWidth = twoCols
+                        ? (constraints.maxWidth - 8) / 2
+                        : constraints.maxWidth;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final preset in _presets)
+                          SizedBox(
+                            width: cardWidth,
+                            child: PtiloTagDictionaryPresetCard(
+                              preset: preset,
+                              installedVersion: ptiloFindInstalledPresetVersion(
+                                st,
+                                preset,
+                              ),
+                              upstreamCheck: _upstreamByPreset[preset.id],
+                              syncProgress: _progressByPreset[preset.id],
+                              isSyncingThis: _syncingPresetId == preset.id,
+                              anySyncing: _anySyncing,
+                              onSync: () => _syncPreset(preset),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 12),
                 VenireSurfaceCard(
@@ -384,41 +656,48 @@ class _PtiloTagDictionarySettingsSectionState
                     horizontal: 12,
                     vertical: 10,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Text(
-                        l10n.tag_dict_crosslink_title,
-                        style: tt.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              l10n.tag_dict_crosslink_title,
+                              style: tt.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              l10n.tag_dict_crosslink_subtitle,
+                              style: tt.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              crossLinks != null
+                                  ? l10n.tag_dict_crosslink_current(
+                                      count: crossLinks.rowCount,
+                                    )
+                                  : l10n.tag_dict_crosslink_none,
+                              style: tt.bodySmall?.copyWith(
+                                color: crossLinks != null
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        l10n.tag_dict_crosslink_subtitle,
-                        style: tt.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        crossLinks != null
-                            ? l10n.tag_dict_crosslink_current(
-                                count: crossLinks.rowCount,
-                              )
-                            : l10n.tag_dict_crosslink_none,
-                        style: tt.bodySmall?.copyWith(
-                          color: crossLinks != null
-                              ? scheme.primary
-                              : scheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
+                      const SizedBox(width: 10),
                       FilledButton.tonalIcon(
                         key: const ValueKey('ptilo_dict_crosslink_build_btn'),
-                        onPressed: _syncingPreset || _buildingCrossLink
+                        onPressed: _anySyncing || _buildingCrossLink
                             ? null
                             : _buildCrossLinks,
                         icon: const Icon(Icons.link_rounded, size: 16),
@@ -470,34 +749,42 @@ class _PtiloTagDictionarySettingsSectionState
                     ),
                   ],
                 ),
-                const VenireDivider(),
-                VenireSwitchListTile(
-                  key: const ValueKey('ptilo_dict_online_lookup_switch'),
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.tag_dict_online_lookup_title),
-                  subtitle: Text(l10n.tag_dict_online_lookup_subtitle),
-                  value: onlineLookup,
-                  onChanged: (v) async {
-                    await widget.settingsStore.setValues({
-                      'tagDictionary.enableOnlineLookup': v,
-                    });
-                    if (mounted) setState(() {});
-                  },
-                ),
-                VenireSwitchListTile(
-                  key: const ValueKey('ptilo_dict_llm_fallback_switch'),
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.tag_dict_llm_fallback_title),
-                  subtitle: Text(l10n.tag_dict_llm_fallback_subtitle),
-                  value: llmFallback,
-                  onChanged: (v) async {
-                    await widget.settingsStore.setValues({
-                      'tagDictionary.enableLlmFallback': v,
-                    });
-                    if (mounted) setState(() {});
-                  },
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Tooltip(
+                      message: l10n.tag_dict_online_lookup_subtitle,
+                      child: PtiloExpressiveToggleChip(
+                        key: const ValueKey('ptilo_dict_online_lookup_switch'),
+                        label: l10n.tag_dict_online_lookup_title,
+                        icon: Icons.travel_explore_rounded,
+                        selected: onlineLookup,
+                        onTap: () async {
+                          await widget.settingsStore.setValues({
+                            'tagDictionary.enableOnlineLookup': !onlineLookup,
+                          });
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    ),
+                    Tooltip(
+                      message: l10n.tag_dict_llm_fallback_subtitle,
+                      child: PtiloExpressiveToggleChip(
+                        key: const ValueKey('ptilo_dict_llm_fallback_switch'),
+                        label: l10n.tag_dict_llm_fallback_title,
+                        icon: Icons.auto_awesome_outlined,
+                        selected: llmFallback,
+                        onTap: () async {
+                          await widget.settingsStore.setValues({
+                            'tagDictionary.enableLlmFallback': !llmFallback,
+                          });
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    ),
+                  ],
                 ),
                 const VenireDivider(),
                 SegmentedButton<int>(
@@ -536,389 +823,10 @@ class _PtiloTagDictionarySettingsSectionState
     );
   }
 
-  Widget _buildLookupTab(BuildContext context) {
-    final l10n = context.t.ptilo;
-    final tokens = context.venireTokens;
-    final tt = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final s in _kSearchSites)
-              ChoiceChip(
-                label: Text(s),
-                selected: _searchSite == s,
-                onSelected: (_) => setState(() => _searchSite = s),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                key: const ValueKey('ptilo_dict_search_field'),
-                controller: _searchCtrl,
-                onSubmitted: (_) => _runSearch(),
-                decoration: InputDecoration(
-                  hintText: l10n.tag_dict_query_hint,
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.tonalIcon(
-              key: const ValueKey('ptilo_dict_search_btn'),
-              onPressed: _runSearch,
-              icon: const Icon(Icons.search_rounded, size: 16),
-              label: Text(l10n.tag_dict_search_action),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (_searchResults.isEmpty)
-          Text(
-            l10n.tag_dict_empty_search,
-            style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          )
-        else
-          for (final card in _searchResults)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: VenireSurfaceCard(
-                variant: VenireSurfaceVariant.outlined,
-                borderRadius: tokens.cardRadius,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                onTap: () async {
-                  final changed = await showPtiloTagMeaningSheet(
-                    context,
-                    client: widget.client,
-                    siteNamespace: card.siteNamespace,
-                    service: card.subScope.isEmpty ? null : card.subScope,
-                    rawTag: card.rawTag,
-                    settingsStore: widget.settingsStore,
-                  );
-                  if (changed == true) {
-                    await _runSearch();
-                    await _loadAll();
-                  }
-                },
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${card.rawTag} → ${card.preferredDisplay?.displayName ?? card.canonicalTag}',
-                            style: tt.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            '${card.siteNamespace} · ${card.category} · ${card.postCount}',
-                            style: tt.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right_rounded, size: 18),
-                  ],
-                ),
-              ),
-            ),
-      ],
-    );
+  void _updateSearchSite(String site) => setState(() => _searchSite = site);
+
+  void _updateObservedService(String svc) {
+    setState(() => _observedService = svc);
+    _loadObservedOnly();
   }
-
-  Widget _buildUserLayerTab(BuildContext context) {
-    final l10n = context.t.ptilo;
-    final tt = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final tokens = context.venireTokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.tag_dict_overrides_title,
-                style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ),
-            FilledButton.tonalIcon(
-              key: const ValueKey('ptilo_dict_add_override_btn'),
-              onPressed: () async {
-                final ok = await showPtiloDictOverrideDialog(
-                  context,
-                  client: widget.client,
-                );
-                if (ok == true) await _loadAll();
-              },
-              icon: const Icon(Icons.add_rounded, size: 16),
-              label: Text(l10n.tag_dict_add_override),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (_overrides.isEmpty)
-          Text(
-            l10n.tag_dict_no_overrides,
-            style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          )
-        else
-          for (final ov in _overrides)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: VenireSurfaceCard(
-                variant: VenireSurfaceVariant.outlined,
-                borderRadius: tokens.cardRadius,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${ov.rawTag} → ${ov.displayName}',
-                            style: tt.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            '${ov.siteNamespace}${ov.subScope.isEmpty ? '' : '/${ov.subScope}'} · ${ov.isLocked ? l10n.tag_dict_locked_badge : l10n.tag_dict_unlocked_badge}',
-                            style: tt.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.tag_dict_edit,
-                      onPressed: () async {
-                        final ok = await showPtiloDictOverrideDialog(
-                          context,
-                          client: widget.client,
-                          initialSite: ov.siteNamespace,
-                          initialService: ov.subScope,
-                          initialRawTag: ov.rawTag,
-                          initialDisplayName: ov.displayName,
-                          initialLocked: ov.isLocked,
-                          initialNote: ov.note,
-                        );
-                        if (ok == true) await _loadAll();
-                      },
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                    ),
-                    IconButton(
-                      key: ValueKey('ptilo_dict_del_override_${ov.rawTag}'),
-                      tooltip: l10n.tag_dict_delete,
-                      onPressed: () async {
-                        await widget.client.dictionaryDeleteOverride(
-                          site: ov.siteNamespace,
-                          service: ov.subScope.isEmpty ? null : ov.subScope,
-                          rawTag: ov.rawTag,
-                          locale: ov.locale,
-                        );
-                        await _loadAll();
-                      },
-                      icon: Icon(
-                        Icons.delete_outline,
-                        color: scheme.error,
-                        size: 18,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.tag_dict_aliases_title,
-                style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ),
-            FilledButton.tonalIcon(
-              key: const ValueKey('ptilo_dict_add_alias_btn'),
-              onPressed: () async {
-                final ok = await showPtiloDictAliasDialog(
-                  context,
-                  client: widget.client,
-                );
-                if (ok == true) await _loadAll();
-              },
-              icon: const Icon(Icons.add_rounded, size: 16),
-              label: Text(l10n.tag_dict_add_alias),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (_aliases.isEmpty)
-          Text(
-            l10n.tag_dict_no_aliases,
-            style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          )
-        else
-          for (final al in _aliases)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: VenireSurfaceCard(
-                variant: VenireSurfaceVariant.outlined,
-                borderRadius: tokens.cardRadius,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${al.alias} ↦ ${al.targetCanonical} (${al.siteNamespace})',
-                      ),
-                    ),
-                    IconButton(
-                      key: ValueKey('ptilo_dict_del_alias_${al.alias}'),
-                      tooltip: l10n.tag_dict_delete,
-                      onPressed: () async {
-                        await widget.client.dictionaryDeleteAlias(
-                          site: al.siteNamespace,
-                          service: al.subScope.isEmpty ? null : al.subScope,
-                          alias: al.alias,
-                          locale: al.locale,
-                        );
-                        await _loadAll();
-                      },
-                      icon: Icon(
-                        Icons.delete_outline,
-                        color: scheme.error,
-                        size: 18,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-      ],
-    );
-  }
-
-  Widget _buildObservedTab(BuildContext context) {
-    final l10n = context.t.ptilo;
-    final tt = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final tokens = context.venireTokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          l10n.tag_dict_observed_hint,
-          style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final svc in _kObservedServices)
-              ChoiceChip(
-                key: ValueKey('ptilo_dict_observed_svc_$svc'),
-                label: Text(svc),
-                selected: _observedService == svc,
-                onSelected: (_) {
-                  setState(() => _observedService = svc);
-                  _loadObservedOnly();
-                },
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (_observedTags.isEmpty)
-          Text(
-            l10n.tag_dict_observed_empty,
-            style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          )
-        else
-          for (final tag in _observedTags)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: VenireSurfaceCard(
-                variant: VenireSurfaceVariant.outlined,
-                borderRadius: tokens.cardRadius,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tag.rawTag,
-                            style: tt.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            '${tag.service} · ${l10n.tag_dict_observed_posts(count: tag.postCount)}',
-                            style: tt.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    OutlinedButton(
-                      key: ValueKey(
-                        'ptilo_dict_observed_override_${tag.rawTag}',
-                      ),
-                      onPressed: () async {
-                        final ok = await showPtiloDictOverrideDialog(
-                          context,
-                          client: widget.client,
-                          initialSite: tag.siteNamespace,
-                          initialService: tag.service,
-                          initialRawTag: tag.rawTag,
-                        );
-                        if (ok == true) await _loadAll();
-                      },
-                      child: Text(l10n.tag_dict_create_override_for_tag),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-      ],
-    );
-  }
-}
-
-class _StatChip extends StatelessWidget {
-  const _StatChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) =>
-      Chip(label: Text(label), visualDensity: VisualDensity.compact);
 }
