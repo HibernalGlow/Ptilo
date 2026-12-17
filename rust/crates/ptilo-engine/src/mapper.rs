@@ -80,6 +80,12 @@ fn page_slots(illust: &Illust) -> Vec<String> {
     }
 }
 
+fn tag_details(tags: &[pixiv_client::models::common::Tag]) -> Vec<Value> {
+    tags.iter()
+        .map(|tag| json!({"name": tag.name, "translatedName": tag.translated_name}))
+        .collect()
+}
+
 fn author_followed(user: Option<&UserPreview>) -> Option<bool> {
     let user = user?;
     user.is_followed
@@ -89,15 +95,7 @@ fn author_followed(user: Option<&UserPreview>) -> Option<bool> {
 pub fn map_illust_summary(illust: &Illust) -> Value {
     let tags_raw = illust.tags.as_deref().unwrap_or(&[]);
     let tag_names: Vec<&str> = tags_raw.iter().map(|t| t.name.as_str()).collect();
-    let tag_details: Vec<Value> = tags_raw
-        .iter()
-        .map(|t| {
-            json!({
-                "name": t.name,
-                "translatedName": t.translated_name,
-            })
-        })
-        .collect();
+    let tag_details = tag_details(tags_raw);
 
     let author_id = illust
         .user
@@ -318,6 +316,7 @@ pub fn map_novel_summary(novel: &Novel) -> Value {
         "seriesId": novel.series.as_ref().and_then(|s| s.id),
         "seriesTitle": novel.series.as_ref().and_then(|s| s.title.as_deref()),
         "tags": tags,
+        "tagDetails": tag_details(novel.tags.as_deref().unwrap_or(&[])),
         "coverUrl": preview_url_from_image_urls(novel.image_urls.as_ref()),
         "caption": novel.caption.as_deref().unwrap_or_default(),
         "authorAvatarUrl": author_avatar,
@@ -469,14 +468,23 @@ fn page_previews_stay_aligned_with_originals() {
 fn feed_author_follow_state_preserves_unknown_and_nested_users() {
     for (user, expected) in [
         (json!({"id": 2, "is_followed": true}), json!(true)),
-        (json!({"user": {"id": 2, "is_followed": false}}), json!(false)),
+        (
+            json!({"user": {"id": 2, "is_followed": false}}),
+            json!(false),
+        ),
         (json!({"user": {"id": 2, "is_followed": true}}), json!(true)),
         (json!({"id": 2}), Value::Null),
     ] {
-        let work = json!({"id": 1, "title": "test", "user": user});
+        let work = json!({
+            "id": 1, "title": "test", "user": user,
+            "tags": [{"name":"夜", "translated_name":"night"}],
+        });
         let illust: Illust = serde_json::from_value(work.clone()).unwrap();
         let novel: Novel = serde_json::from_value(work).unwrap();
         assert_eq!(map_illust_summary(&illust)["authorFollowed"], expected);
         assert_eq!(map_novel_summary(&novel)["authorFollowed"], expected);
+        for item in [map_novel_summary(&novel), map_illust_summary(&illust)] {
+            assert_eq!(item["tagDetails"][0]["translatedName"], "night");
+        }
     }
 }

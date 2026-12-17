@@ -400,6 +400,11 @@ final class PtiloArtworkItem {
       bottomColor: palette.$2,
       artistStatus: status,
       artistStatusAccountId: artistStatusAccountId,
+      tagTranslations: {
+        for (final tag in dto.tagDetails)
+          if (tag.translatedName?.trim() case final name? when name.isNotEmpty && name != tag.name)
+            tag.name: name,
+      },
       previewUrl: dto.coverUrl,
       pageUrls: dto.coverUrl.isNotEmpty ? [dto.coverUrl] : const [],
       authorAvatarUrl: dto.authorAvatarUrl,
