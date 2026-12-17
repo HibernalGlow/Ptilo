@@ -16,6 +16,11 @@ import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 
+import '../web_media/ptilo_web_media_work_mapper.dart';
+
+export '../web_media/ptilo_web_media_detail_lifecycle.dart'
+    show PtiloWebMediaDetailLifecycle;
+
 /// Virtual URL prefix passed to RossiReader for Pixiv ugoira works so the
 /// reader resolves the Rust-encoded animated GIF on demand.
 const String kPtiloUgoiraSchemePrefix = 'ptilo-ugoira://';
@@ -172,26 +177,30 @@ OpenMediaRequest? buildPtiloMediaRequest({
   Iterable<String> videoUrls = const [],
   List<String> pageUrlsOverride = const [],
   ExternalImageFileResolver? imageFileResolver,
+  ReaderPlaybackHandoff? playbackHandoff,
+  ReaderPlaybackSurface? playbackSurface,
 }) {
   final isUgoira =
       art.mediaType == PtiloMediaLens.ugoira ||
       (detail?.summary.isUgoira ?? false);
-  // 视频页与图片页排在同一条 Reader 泳道里：先图片、后视频，
-  // 与详情页 _mediaPages() 的顺序保持一致，页码才能直接透传。
+  // 普通来源保持既有的图片/视频顺序归一化；网页媒体直接保留浏览器选择顺序。
+  final isWebpageWork = art.sourceId == 'webpage';
   final videos = videoUrls.isEmpty ? art.videoUrls : videoUrls.toSet();
   final basePages = pageUrlsOverride.isNotEmpty
       ? pageUrlsOverride
       : (detail != null && detail.pageUrls.isNotEmpty)
       ? detail.pageUrls
       : art.resolvedMediaUrls;
-  final rawPageUrls = [
-    for (final url in basePages)
-      if (!videos.contains(url)) url,
-    for (final url in basePages)
-      if (videos.contains(url)) url,
-    for (final url in videos)
-      if (!basePages.contains(url)) url,
-  ];
+  final rawPageUrls = isWebpageWork
+      ? List<String>.of(basePages)
+      : [
+          for (final url in basePages)
+            if (!videos.contains(url)) url,
+          for (final url in basePages)
+            if (videos.contains(url)) url,
+          for (final url in videos)
+            if (!basePages.contains(url)) url,
+        ];
   final fallbackCoverUrl = rawPageUrls.isNotEmpty
       ? rawPageUrls.first
       : art.previewUrl;
@@ -212,14 +221,29 @@ OpenMediaRequest? buildPtiloMediaRequest({
 
   if (pageUrls.isEmpty) return null;
 
-  final customHeaders = art.mediaHeaders.isEmpty ? null : art.mediaHeaders;
+  final customHeaders = isWebpageWork || art.mediaHeaders.isEmpty
+      ? null
+      : art.mediaHeaders;
   final headerProbeUrl = fallbackCoverUrl.isNotEmpty
       ? fallbackCoverUrl
       : pageUrls.first;
-  final effectiveHeaders = PtiloAsyncImage.effectiveNetworkHeadersFor(
-    headerProbeUrl,
-    headers: customHeaders,
-  );
+  final effectiveHeaders = isWebpageWork
+      ? PtiloWebMediaWorkRegistry.instance.readerHeadersFor(art)
+      : PtiloAsyncImage.effectiveNetworkHeadersFor(
+          headerProbeUrl,
+          headers: customHeaders,
+        );
+  Future<Map<String, String>> resolveHeadersForMedia(String mediaUrl) async =>
+      isWebpageWork
+      ? PtiloWebMediaWorkRegistry.instance.resolveReaderHeadersFor(
+          art,
+          mediaUrl,
+        )
+      : effectiveHeaders;
+  final baseSessionDelegate = sessionDelegate ?? const ReaderSessionDelegate();
+  final readerSessionDelegate = isWebpageWork
+      ? _webpageReaderSessionDelegate(art, baseSessionDelegate)
+      : baseSessionDelegate;
   Future<List<String?>>? downloadedPages;
   Future<List<String?>> loadDownloadedPages(PtiloCoreClient client) async {
     try {
@@ -305,14 +329,19 @@ OpenMediaRequest? buildPtiloMediaRequest({
     title: art.title,
     initialPage: page.clamp(0, pageUrls.length - 1),
     pageUrls: pageUrls,
+    videoUrls: videos,
     headers: effectiveHeaders,
+    mediaHeadersResolver: isWebpageWork
+        ? (mediaUrl) => PtiloWebMediaWorkRegistry.instance
+              .resolveReaderHeadersFor(art, mediaUrl)
+        : null,
     imageFileResolver:
         imageFileResolver ??
         (url) async {
           // 视频页不强制先下载再播放：已下载过的优先直接播本地，否则交回 null
           // 让阅读器在线流式播放（边看边存模式下由后台下载队列静默保存）。
           if (videos.contains(url)) {
-            if (client == null) return null;
+            if (isWebpageWork || client == null) return null;
             return resolveDownloadedExternalPath(
               client,
               url: url,
@@ -321,7 +350,10 @@ OpenMediaRequest? buildPtiloMediaRequest({
             );
           }
           // 外部站点（含 X / Telegram / Booru）优先直读已下载完成的本地文件。
-          if (client != null && !isPixivWork && art.id.trim().isNotEmpty) {
+          if (client != null &&
+              !isWebpageWork &&
+              !isPixivWork &&
+              art.id.trim().isNotEmpty) {
             final downloaded = await resolveDownloadedExternalPath(
               client,
               url: url,
@@ -331,7 +363,9 @@ OpenMediaRequest? buildPtiloMediaRequest({
             if (downloaded != null) return downloaded;
           }
           // 详情页已落盘的原图优先，无论 Kotlin 守护进程是否在线。
+          final requestHeaders = await resolveHeadersForMedia(url);
           final native =
+              !isWebpageWork &&
               client != null &&
               client.isLiveKotlinDaemon &&
               PtiloAsyncImage.shouldUseKotlinImageCache(
@@ -340,7 +374,7 @@ OpenMediaRequest? buildPtiloMediaRequest({
               );
           final key = native
               ? url
-              : PtiloImageCacheCoordinator.externalKey(url, effectiveHeaders);
+              : PtiloImageCacheCoordinator.externalKey(url, requestHeaders);
           final diskHit = await PtiloImageCacheCoordinator.instance
               .existingPath(key);
           if (diskHit != null) return diskHit;
@@ -352,7 +386,7 @@ OpenMediaRequest? buildPtiloMediaRequest({
             }
             return PtiloImageCacheCoordinator.instance.resolveWithHeaders(
               url,
-              effectiveHeaders,
+              requestHeaders,
             );
           }
           if (!isUgoira && isPixivWork && art.numericId > 0) {
@@ -389,14 +423,15 @@ OpenMediaRequest? buildPtiloMediaRequest({
             }
             return null;
           }
-          if (!PtiloAsyncImage.shouldUseKotlinImageCache(
-            url,
-            headers: customHeaders,
-          )) {
+          if (isWebpageWork ||
+              !PtiloAsyncImage.shouldUseKotlinImageCache(
+                url,
+                headers: customHeaders,
+              )) {
             // 外部来源：与详情页共用同一次带 headers 的落盘下载。
             return PtiloImageCacheCoordinator.instance.resolveWithHeaders(
               url,
-              effectiveHeaders,
+              requestHeaders,
             );
           }
           return PtiloImageCacheCoordinator.instance.resolveToLocalPath(
@@ -408,9 +443,38 @@ OpenMediaRequest? buildPtiloMediaRequest({
     coverUrl: art.cardThumbnailUrl,
     tags: art.tags,
     collection: collection,
-    sessionDelegate: sessionDelegate ?? const ReaderSessionDelegate(),
+    sessionDelegate: readerSessionDelegate,
+    playbackHandoff: playbackHandoff,
+    playbackSurface: playbackSurface,
   );
 }
+
+ReaderSessionDelegate _webpageReaderSessionDelegate(
+  PtiloArtworkItem art,
+  ReaderSessionDelegate delegate,
+) => ReaderSessionDelegate(
+  persistInHostHistory: delegate.persistInHostHistory,
+  initialBookmarked: delegate.initialBookmarked,
+  initialKept: delegate.initialKept,
+  initialWatchLater: delegate.initialWatchLater,
+  onProgressChanged: delegate.onProgressChanged,
+  onReaderClosed: () async {
+    try {
+      await delegate.onReaderClosed?.call();
+    } finally {
+      PtiloWebMediaWorkRegistry.instance.release(art);
+    }
+  },
+  onToggleBookmark: delegate.onToggleBookmark,
+  onToggleKeep: delegate.onToggleKeep,
+  onToggleWatchLater: delegate.onToggleWatchLater,
+  // Webpage work is session-only and must not be persisted as a download task.
+  onDownload: null,
+  onOpenAuthor: delegate.onOpenAuthor,
+  onOpenTag: delegate.onOpenTag,
+  onOpenInBubble: delegate.onOpenInBubble,
+  marksSync: delegate.marksSync,
+);
 
 /// Standalone opens the Rossi component locally. An embedded Ptilo panel
 /// dispatches directly to the Rossi workspace reader lane.
@@ -428,6 +492,8 @@ Future<CapabilityResult?> handoffIllustToRossi({
   List<String> pageUrlsOverride = const [],
   ExternalImageFileResolver? imageFileResolver,
   OpenMediaRequest? requestOverride,
+  ReaderPlaybackHandoff? playbackHandoff,
+  ReaderPlaybackSurface? playbackSurface,
 }) async {
   final request =
       requestOverride ??
@@ -441,6 +507,8 @@ Future<CapabilityResult?> handoffIllustToRossi({
         videoUrls: videoUrls,
         pageUrlsOverride: pageUrlsOverride,
         imageFileResolver: imageFileResolver,
+        playbackHandoff: playbackHandoff,
+        playbackSurface: playbackSurface,
       );
   if (request == null) {
     if (context.mounted) {
@@ -583,14 +651,14 @@ ReaderSessionDelegate buildPtiloNovelSessionDelegate(
                 accountId: accountId,
                 workKey: 'novel:$novelId',
               ))
-                if (_decodeMark(row['label']) case final m?) m,
+                ?_decodeMark(row['label']),
             ],
             loadHighlights: () async => [
               for (final row in await controller.client.listReaderHighlights(
                 accountId: accountId,
                 workKey: 'novel:$novelId',
               ))
-                if (_decodeMark(row['note']) case final m?) m,
+                ?_decodeMark(row['note']),
             ],
             saveBookmark: (m) => controller.client.addReaderBookmarkWithId(
               accountId: accountId,

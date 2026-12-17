@@ -28,7 +28,9 @@ mixin _SearchInteraction on State<PtiloSearchView> {
     final nowBooru = isBooruTagSearchSource(sourceId);
     _lastSyncedSourceId = sourceId;
     if (nowBooru && _booruChipMode) {
-      _committedBooruChips = chipsFromSearchQuery(widget.controller.searchQuery);
+      _committedBooruChips = chipsFromSearchQuery(
+        widget.controller.searchQuery,
+      );
       _queryController.clear();
     } else if (wasBooru && !nowBooru) {
       final combined = composeBooruSearchQuery(
@@ -87,7 +89,9 @@ mixin _SearchInteraction on State<PtiloSearchView> {
     _searchMode = widget.controller.searchMode;
     _lastSyncedSourceId = widget.controller.activeSearchSourceId;
     if (_isBooruSource && _booruChipMode) {
-      _committedBooruChips = chipsFromSearchQuery(widget.controller.searchQuery);
+      _committedBooruChips = chipsFromSearchQuery(
+        widget.controller.searchQuery,
+      );
       _queryController = TextEditingController();
     } else {
       _queryController = TextEditingController(
@@ -215,8 +219,29 @@ mixin _SearchInteraction on State<PtiloSearchView> {
       case PtiloSearchSmartRouteKind.tag:
         _searchWithTerm(id);
       case PtiloSearchSmartRouteKind.externalUrl:
-        VenireToast.show(context, '外部链接：$id');
+        _openWebMediaBrowser(id);
     }
+  }
+
+  void _openWebMediaBrowser(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      VenireToast.show(
+        context,
+        context.t.ptilo.web_media_invalid_page_url,
+        tone: VenireTone.warning,
+      );
+      return;
+    }
+    openPtiloBrowserBubble(
+      context,
+      widget.controller.workspace.bubbles,
+      initialUrl: uri,
+      launcher: widget.webMediaBrowserLauncher,
+    );
   }
 
   Future<void> _submitSearch(String raw) async {

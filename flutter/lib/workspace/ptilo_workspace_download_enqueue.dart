@@ -26,6 +26,7 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
 
   Future<void> enqueueSaveWhileReading(PtiloArtworkItem art) async {
     if (_disposed || !isSaveWhileReadingEnabled(art.sourceId)) return;
+    if (art.sourceId == 'webpage') return;
     final canonicalKey = '${art.sourceId}:${art.id}';
     if (!_saveWhileReadingInFlight.add(canonicalKey)) return;
     try {

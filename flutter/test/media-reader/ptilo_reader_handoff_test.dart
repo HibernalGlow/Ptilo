@@ -1,10 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart' show PtiloBridgeResponse;
 import 'package:ptilo_flutter/ptilo_app.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 
-import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_discover_view.dart';
 import 'package:venire_contracts/venire_contracts.dart';
@@ -67,6 +69,36 @@ final class _ReaderProvider implements VenireEmbeddedImageReaderProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+final class _DownloadDirectory extends Fake implements Directory {
+  @override
+  Future<Directory> create({bool recursive = false}) async => this;
+}
+
+final class _DownloadTransport implements PtiloCoreTransport {
+  final _loopback = LoopbackPtiloTransport();
+  final downloads = <Map<String, Object?>>[];
+  final metadata = <Map<String, Object?>>[];
+
+  @override
+  bool get isConnected => _loopback.isConnected;
+  @override
+  String get transportName => _loopback.transportName;
+  @override
+  Future<void> connect() => _loopback.connect();
+  @override
+  Future<void> disconnect() => _loopback.disconnect();
+
+  @override
+  Future<PtiloBridgeResponse> invoke(
+    String method, [
+    Map<String, Object?>? params,
+  ]) {
+    if (method == 'download.illust') downloads.add(params!);
+    if (method == 'download.save_work_metadata') metadata.add(params!);
+    return _loopback.invoke(method, params ?? const {});
+  }
+}
+
 final class _LaneDispatcher implements CapabilityDispatcher {
   final requests = <OpenMediaRequest>[];
   final downloads = <DownloadMediaRequest>[];
@@ -82,6 +114,14 @@ final class _LaneDispatcher implements CapabilityDispatcher {
   }
 }
 
+// The detail preview can keep animating while network images are pending.
+Future<void> _pumpTransition(WidgetTester tester) async {
+  await tester.pump();
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 150));
+  }
+}
+
 void main() {
   for (final embedded in [true, false]) {
     testWidgets(
@@ -91,6 +131,7 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         final provider = _ReaderProvider();
         final dispatcher = _LaneDispatcher();
+        final transport = _DownloadTransport();
         final shell = VenireShellController(
           modules: [provider],
           activeModuleId: embedded ? 'rossi' : 'ptilo',
@@ -111,6 +152,7 @@ void main() {
                 navigatorKey: navigator,
                 home: PtiloInteractiveWorkspace(
                   dispatcher: dispatcher,
+                  client: PtiloCoreClient(transport: transport),
                   embedded: embedded,
                 ),
               ),
@@ -119,12 +161,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // The configured home tab can differ from the feed used by this test.
+        tester
+            .widget<PtiloNavigationShell>(find.byType(PtiloNavigationShell))
+            .onTabSelect(PtiloTab.discover);
+        await tester.pumpAndSettle();
+
         // Open the fixture through the same callback as the feed cards,
         // then tap the real detail preview on the second page.
         tester
             .widget<PtiloDiscoverView>(find.byType(PtiloDiscoverView))
             .onOpenDetail(_art, page: 1);
-        await tester.pumpAndSettle();
+        await _pumpTransition(tester);
         final detail = find.byType(PtiloIllustInspectorPane);
         final preview = find.descendant(
           of: detail,
@@ -134,12 +182,24 @@ void main() {
           of: detail,
           matching: find.byTooltip(t.ptilo.download_original),
         );
-        await tester.ensureVisible(download.first);
-        await tester.pumpAndSettle();
-        await tester.tap(download.hitTestable().first);
-        await tester.pumpAndSettle();
-        expect(dispatcher.downloads.single.media.pageUrls, _pages);
-        expect(dispatcher.downloads.single.media.uri, 'ptilo://illust/9001');
+        if (download.hitTestable().evaluate().isEmpty) {
+          await tester.ensureVisible(download.first);
+        }
+        await _pumpTransition(tester);
+        // Do not touch the real download folder from a fake-async widget test.
+        await IOOverrides.runZoned(
+          () => tester.tap(download.hitTestable().first),
+          createDirectory: (_) => _DownloadDirectory(),
+        );
+        await _pumpTransition(tester);
+        // Pixiv downloads use Ptilo's own queue and shared work metadata.
+        expect(transport.downloads.single['illustId'], 9001);
+        expect(transport.downloads.single['size'], 'original');
+        final metadata = transport.metadata.single;
+        expect(metadata['source'], 'pixiv');
+        expect(metadata['workId'], '9001');
+        expect((metadata['metadata'] as Map)['pageUrls'], _pages);
+        expect(dispatcher.downloads, isEmpty);
         expect(dispatcher.requests, isEmpty);
         expect(provider.receivedRequest, isNull);
         expect(navigator.currentState!.canPop(), isFalse);
@@ -151,14 +211,14 @@ void main() {
         );
         if (restore.hitTestable().evaluate().isNotEmpty) {
           await tester.tap(restore.hitTestable().first);
-          await tester.pumpAndSettle();
+          await _pumpTransition(tester);
         }
         await tester.ensureVisible(preview);
-        await tester.pumpAndSettle();
+        await _pumpTransition(tester);
         expect(preview, findsOneWidget);
         // CarouselView overlays its own ink layer and routes taps via onTap.
         await tester.tapAt(tester.getCenter(preview));
-        await tester.pumpAndSettle();
+        await _pumpTransition(tester);
 
         final OpenMediaRequest request;
         if (embedded) {
@@ -175,7 +235,7 @@ void main() {
           expect(navigator.currentState!.canPop(), isTrue);
           request = provider.receivedRequest!;
           navigator.currentState!.pop();
-          await tester.pumpAndSettle();
+          await _pumpTransition(tester);
           expect(detail, findsOneWidget);
         }
         await tester.tap(
@@ -184,7 +244,7 @@ void main() {
               .hitTestable()
               .first,
         );
-        await tester.pumpAndSettle();
+        await _pumpTransition(tester);
         await tester.tap(
           find.text(
             t
@@ -192,7 +252,7 @@ void main() {
                 .hand_off_to_the_rossi_reader_for_lossless_full_screen_viewing,
           ),
         );
-        await tester.pumpAndSettle();
+        await _pumpTransition(tester);
         if (embedded) {
           expect(dispatcher.requests, hasLength(2));
           expect(dispatcher.requests.last.initialPage, 1);
@@ -202,7 +262,7 @@ void main() {
           expect(navigator.currentState!.canPop(), isTrue);
           expect(provider.receivedRequest!.initialPage, 1);
           navigator.currentState!.pop();
-          await tester.pumpAndSettle();
+          await _pumpTransition(tester);
         }
         if (embedded) {
           final controller = tester
@@ -212,11 +272,11 @@ void main() {
             SpecialPanelKind.quickReview,
           );
           controller.openBubbleDetail(bubble.workspaceId, _art, page: 1);
-          await tester.pumpAndSettle();
+          await _pumpTransition(tester);
           await tester.ensureVisible(preview);
-          await tester.pumpAndSettle();
+          await _pumpTransition(tester);
           await tester.tapAt(tester.getCenter(preview));
-          await tester.pumpAndSettle();
+          await _pumpTransition(tester);
           expect(dispatcher.requests, hasLength(3));
           expect(dispatcher.requests.last.initialPage, 1);
           expect(

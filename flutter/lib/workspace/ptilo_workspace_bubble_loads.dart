@@ -128,7 +128,9 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     if (!bubbles.workspaces.any((item) => item.workspaceId == workspaceId)) {
       return;
     }
-    unawaited(recordBrowseHistory(artwork));
+    if (artwork.sourceId != 'webpage') {
+      unawaited(recordBrowseHistory(artwork));
+    }
     _bubbleDetails[(workspaceId, artwork.id)] = (artwork: artwork, page: page);
     bubbles.openLocalDetail(workspaceId, artwork.id);
     _reportBubbleUsage(workspaceId);

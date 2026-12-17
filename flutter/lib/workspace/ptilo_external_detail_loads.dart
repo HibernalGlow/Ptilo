@@ -2,6 +2,7 @@ part of 'ptilo_external_sources_mixin.dart';
 
 extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
   Future<void> _loadExternalExtras(PtiloArtworkItem art) async {
+    if (art.sourceId == 'webpage') return;
     final epoch = _sourceEpoch;
     final source = sourceRegistry.byId(art.sourceId);
     String captionText = art.caption;
@@ -306,8 +307,9 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
       if (tagMetaMap?['items'] is List) {
         for (final entry in tagMetaMap!['items'] as List) {
           if (entry is Map) {
-            final rawName =
-                (entry['name'] ?? entry['tag'] ?? '').toString().trim();
+            final rawName = (entry['name'] ?? entry['tag'] ?? '')
+                .toString()
+                .trim();
             final count =
                 (entry['postCount'] ??
                         entry['post_count'] ??
