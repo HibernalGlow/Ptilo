@@ -326,14 +326,10 @@ class _PtiloDetailIdentityActionCardState
     final scheme = theme.colorScheme;
     final artwork = widget.artwork;
     final controller = widget.controller;
-    final originalTitle = artwork.displayTitle(
-      controller.translationStyle,
-      controller.translationEnabled,
-    );
-    final title = PtiloDetailTranslationScope.display(context, artwork.title);
+    final title = PtiloDetailTranslationScope.display(context, artwork.title, kind: PtiloTranslationContext.title);
     final author = PtiloDetailTranslationScope.display(
       context,
-      artwork.artistName.trim(),
+      artwork.artistName.trim(), kind: PtiloTranslationContext.author,
       separator: ' / ',
     );
     const target = MaterialTapTargetSize.shrinkWrap;
@@ -357,7 +353,7 @@ class _PtiloDetailIdentityActionCardState
                       Text(
                         title.trim().isEmpty
                             ? l10n.detail_untitled
-                            : (title == artwork.title ? originalTitle : title),
+                            : title,
                         key: const ValueKey('ptilo_detail_artwork_title'),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,

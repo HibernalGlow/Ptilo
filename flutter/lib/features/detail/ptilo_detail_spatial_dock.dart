@@ -79,12 +79,12 @@ class PtiloDetailThumbnailDockBar extends StatelessWidget {
     final rawAuthor = artwork.artistName.trim();
     final title = rawTitle.isEmpty
         ? context.t.ptilo.detail_untitled
-        : PtiloDetailTranslationScope.display(context, rawTitle);
+        : PtiloDetailTranslationScope.display(context, rawTitle, kind: PtiloTranslationContext.title);
     final author = rawAuthor.isEmpty
         ? context.t.ptilo.artist_homepage
         : PtiloDetailTranslationScope.display(
             context,
-            rawAuthor,
+            rawAuthor, kind: PtiloTranslationContext.author,
             separator: ' / ',
           );
     return Material(

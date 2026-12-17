@@ -155,7 +155,7 @@ class PtiloNovelInspectorPane extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  PtiloDetailTranslationScope.display(context, novel.title),
+                  PtiloDetailTranslationScope.display(context, novel.title, kind: PtiloTranslationContext.title),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.titleLarge?.copyWith(
@@ -206,7 +206,7 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                           child: Text(
                             PtiloDetailTranslationScope.display(
                               context,
-                              novel.artistName.trim(),
+                              novel.artistName.trim(), kind: PtiloTranslationContext.author,
                               separator: ' / ',
                             ),
                             maxLines: 1,

@@ -116,7 +116,7 @@ class PtiloDetailFullCommentsPane extends StatelessWidget {
                                     title: Text(
                                       PtiloDetailTranslationScope.display(
                                         context,
-                                        resolvedName,
+                                        resolvedName, kind: PtiloTranslationContext.author,
                                         separator: ' / ',
                                       ),
                                     ),
