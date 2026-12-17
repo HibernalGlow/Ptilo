@@ -15,6 +15,7 @@ import '../../../workspace/ptilo_card_settings_scope.dart';
 import '../../detail/ptilo_action_controls.dart';
 import '../../settings/ptilo_settings_store.dart';
 import '../presenter/x_user_presenter.dart';
+import '../x_strings.dart';
 import 'x_post_card.dart';
 
 /// X 用户资料页通过完整公共资料工作区展示 X 资料与动态，
@@ -60,18 +61,31 @@ class XUserProfileView extends StatefulWidget {
 }
 
 class _XUserProfileViewState extends State<XUserProfileView> {
-  late final XUserPresenter _presenter;
+  late XUserPresenter _presenter;
 
   @override
   void initState() {
     super.initState();
-    _presenter = XUserPresenter(
-      client: widget.client,
-      userId: widget.userId,
-      handle: widget.handle,
-      initialUser: widget.initialUser,
-    )..loadProfile();
+    _presenter = _createPresenter()..loadProfile();
   }
+
+  @override
+  void didUpdateWidget(covariant XUserProfileView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.userId != widget.userId ||
+        oldWidget.handle != widget.handle ||
+        oldWidget.client != widget.client) {
+      _presenter.dispose();
+      _presenter = _createPresenter()..loadProfile();
+    }
+  }
+
+  XUserPresenter _createPresenter() => XUserPresenter(
+    client: widget.client,
+    userId: widget.userId,
+    handle: widget.handle,
+    initialUser: widget.initialUser,
+  );
 
   @override
   void dispose() {
@@ -80,13 +94,60 @@ class _XUserProfileViewState extends State<XUserProfileView> {
   }
 
   Glyph _tabGlyph(String tabId) => switch (tabId) {
-    'posts' => AppGlyphs.viewAgenda,
+    'tweets' || 'posts' => AppGlyphs.viewAgenda,
     'replies' => AppGlyphs.comment,
     'media' => AppGlyphs.photos,
     'likes' => AppGlyphs.heart,
     'highlights' => AppGlyphs.star,
+    'articles' => AppGlyphs.article,
+    'reposts' => AppGlyphs.refresh,
     _ => AppGlyphs.sparkle,
   };
+
+  Widget _buildErrorBanner(
+    BuildContext context,
+    String code, {
+    required VoidCallback onRetry,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final msg = xStrings(context).errorForCode(code);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Material(
+        key: const ValueKey('x_user_profile_error_banner'),
+        color: cs.errorContainer,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                Icons.error_outline_rounded,
+                size: 18,
+                color: cs.onErrorContainer,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  msg,
+                  style: tt.bodySmall?.copyWith(color: cs.onErrorContainer),
+                ),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: onRetry,
+                child: Text(
+                  context.t.ptilo.retry,
+                  style: TextStyle(color: cs.onErrorContainer),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -266,9 +327,7 @@ class _XUserProfileViewState extends State<XUserProfileView> {
             tooltip: muting ? '取消屏蔽' : '屏蔽该用户',
             selected: muting,
             icon: Icon(
-              muting
-                  ? Icons.volume_up_outlined
-                  : Icons.volume_off_outlined,
+              muting ? Icons.volume_up_outlined : Icons.volume_off_outlined,
               size: 17,
             ),
             defaultPlacement: PtiloHeaderItemPlacement.overflow,
@@ -319,10 +378,45 @@ class _XUserProfileViewState extends State<XUserProfileView> {
               ? CustomScrollView(
                   slivers: [
                     SliverToBoxAdapter(child: hero),
-                    const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(child: Text('暂无内容')),
-                    ),
+                    if (_presenter.loading)
+                      const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (_presenter.errorCode != null)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  xStrings(context)
+                                      .errorForCode(_presenter.errorCode!),
+                                  key: const ValueKey('x_user_profile_error'),
+                                  textAlign: TextAlign.center,
+                                  style: tt.bodyMedium?.copyWith(
+                                    color: cs.error,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                FilledButton.tonal(
+                                  key: const ValueKey('x_user_profile_retry'),
+                                  onPressed: _presenter.loadProfile,
+                                  child: Text(context.t.ptilo.retry),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(child: Text('暂无内容')),
+                      ),
                   ],
                 )
               : ListenableBuilder(
@@ -331,10 +425,57 @@ class _XUserProfileViewState extends State<XUserProfileView> {
                     return CustomScrollView(
                       slivers: [
                         SliverToBoxAdapter(child: hero),
+                        if (_presenter.errorCode != null)
+                          SliverToBoxAdapter(
+                            child: _buildErrorBanner(
+                              context,
+                              _presenter.errorCode!,
+                              onRetry: _presenter.loadProfile,
+                            ),
+                          ),
                         if (timeline.loading && timeline.items.isEmpty)
                           const SliverFillRemaining(
                             hasScrollBody: false,
                             child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (timeline.items.isEmpty &&
+                            timeline.errorCode != null)
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      xStrings(context)
+                                          .errorForCode(timeline.errorCode!),
+                                      key: const ValueKey(
+                                        'x_user_timeline_error',
+                                      ),
+                                      textAlign: TextAlign.center,
+                                      style: tt.bodyMedium?.copyWith(
+                                        color: cs.error,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    FilledButton.tonal(
+                                      key: const ValueKey(
+                                        'x_user_timeline_retry',
+                                      ),
+                                      onPressed: () {
+                                        if (_presenter.user == null) {
+                                          _presenter.loadProfile();
+                                        }
+                                        timeline.refresh();
+                                      },
+                                      child: Text(context.t.ptilo.retry),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           )
                         else if (timeline.items.isEmpty)
                           SliverFillRemaining(

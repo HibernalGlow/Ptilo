@@ -164,7 +164,9 @@ extension _PtiloXFeedViews on _PtiloXPageState {
             ),
           ),
         ),
-        if (!_authenticated)
+        if (_capabilities == null && _busy)
+          const SliverToBoxAdapter(child: SizedBox.shrink())
+        else if (!_hasSession)
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: gap * 2),
             sliver: SliverToBoxAdapter(
@@ -306,7 +308,12 @@ extension _PtiloXFeedViews on _PtiloXPageState {
             ),
           ),
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(gap * 2, gap, gap * 2, gap * 2),
+          padding: EdgeInsets.fromLTRB(
+            gap * 2,
+            gap,
+            gap * 2,
+            gap * 2 + MediaQuery.paddingOf(context).bottom,
+          ),
           sliver: SliverToBoxAdapter(
             child: cursor != null && cursor.isNotEmpty
                 ? OutlinedButton(

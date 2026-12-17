@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../presenter/x_dm_presenter.dart';
@@ -80,6 +82,9 @@ class _XDmViewState extends State<XDmView> {
           child: p.rooms.isEmpty && !p.loadingRooms
               ? const Center(child: Text('暂无私信会话'))
               : ListView.builder(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.paddingOf(context).bottom,
+                  ),
                   itemCount: p.rooms.length + (p.hasMoreRooms ? 1 : 0),
                   itemBuilder: (context, index) {
                     if (index >= p.rooms.length) {
@@ -239,8 +244,19 @@ class _XDmViewState extends State<XDmView> {
             },
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.all(12),
+        AnimatedPadding(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsets.fromLTRB(
+            12,
+            12,
+            12,
+            12 +
+                math.max(
+                  MediaQuery.paddingOf(context).bottom,
+                  MediaQuery.viewInsetsOf(context).bottom,
+                ),
+          ),
           child: Row(
             children: [
               Expanded(

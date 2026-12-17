@@ -236,7 +236,12 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
     },
   );
 
-  Widget _buildWorkspace() {
+  Widget _buildWorkspace() => PtiloFeedArtistScope(
+    controller: _controller,
+    child: _buildWorkspaceBody(),
+  );
+
+  Widget _buildWorkspaceBody() {
     return ListenableBuilder(
       listenable: Listenable.merge([
         _controller,
@@ -261,36 +266,41 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
         if (telegram) _lastTelegram = _telegramSite();
         if (xSite) _lastX = _xSite();
         _touchActiveSiteSurface();
-        final action = !standalone && TickerMode.valuesOf(context).enabled
-            ? _currentBackAction()
+        final action = TickerMode.valuesOf(context).enabled
+            ? (standalone
+                  ? _currentStandaloneBackAction()
+                  : _currentBackAction())
             : null;
         return PopScope(
           canPop: action == null,
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop && action != null) _dispatchStructuredBack(action);
           },
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (_lastGallery case final gallery?)
-                PtiloRetainedSurface(
-                  key: const ValueKey('site_surface_gallery'),
-                  visible: !standalone,
-                  child: gallery,
-                ),
-              if (_lastTelegram case final telegramSite?)
-                PtiloRetainedSurface(
-                  key: const ValueKey('site_surface_telegram'),
-                  visible: telegram,
-                  child: telegramSite,
-                ),
-              if (_lastX case final xSiteWidget?)
-                PtiloRetainedSurface(
-                  key: const ValueKey('site_surface_x'),
-                  visible: xSite,
-                  child: xSiteWidget,
-                ),
-            ],
+          child: PtiloNestedBackScope(
+            onConsume: _consumeNestedBack,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (_lastGallery case final gallery?)
+                  PtiloRetainedSurface(
+                    key: const ValueKey('site_surface_gallery'),
+                    visible: !standalone,
+                    child: gallery,
+                  ),
+                if (_lastTelegram case final telegramSite?)
+                  PtiloRetainedSurface(
+                    key: const ValueKey('site_surface_telegram'),
+                    visible: telegram,
+                    child: telegramSite,
+                  ),
+                if (_lastX case final xSiteWidget?)
+                  PtiloRetainedSurface(
+                    key: const ValueKey('site_surface_x'),
+                    visible: xSite,
+                    child: xSiteWidget,
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -523,7 +533,7 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
             _settingsStore,
             workspace: workspace,
           ).contains('settings');
-    return PtiloSettingsView(
+    final settingsView = PtiloSettingsView(
       controller: _controller,
       settingsStore: _settingsStore,
       sidebarExpanded: effectiveSidebarExpanded,
@@ -533,6 +543,12 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
       onBack: showBackButton ? onBackToDefaultSection : null,
       onSync: _controller.triggerCloudSync,
       topBarBubble: _buildMobileTopBarBubble(),
+    );
+    if (!showBackButton) return settingsView;
+    return _StandaloneSettingsBackGuard(
+      active: !_controller.bubbles.isWorkspaceFocused,
+      onBack: onBackToDefaultSection,
+      child: settingsView,
     );
   }
 
@@ -766,4 +782,57 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
           },
     ),
   );
+}
+
+class _StandaloneSettingsBackGuard extends StatefulWidget {
+  const _StandaloneSettingsBackGuard({
+    required this.active,
+    required this.onBack,
+    required this.child,
+  });
+
+  final bool active;
+  final VoidCallback onBack;
+  final Widget child;
+
+  @override
+  State<_StandaloneSettingsBackGuard> createState() =>
+      _StandaloneSettingsBackGuardState();
+}
+
+class _StandaloneSettingsBackGuardState
+    extends State<_StandaloneSettingsBackGuard> {
+  bool _childConsumed = false;
+
+  void _consumeFromChild() {
+    _childConsumed = true;
+    PtiloNestedBackScope.consume(context);
+    scheduleMicrotask(
+      () => scheduleMicrotask(() => _childConsumed = false),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canIntercept =
+        widget.active && TickerMode.valuesOf(context).enabled;
+    return PopScope(
+      canPop: !canIntercept,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !canIntercept) return;
+        PtiloNestedBackScope.consume(context);
+        scheduleMicrotask(() {
+          final consumed = _childConsumed;
+          _childConsumed = false;
+          if (mounted && !consumed) {
+            widget.onBack();
+          }
+        });
+      },
+      child: PtiloNestedBackScope(
+        onConsume: _consumeFromChild,
+        child: widget.child,
+      ),
+    );
+  }
 }

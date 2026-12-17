@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/shell/ptilo_bottom_dock_suppression.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 /// 1:1 对齐 Ptilo CMP `DetailPresentationStyle`。
@@ -506,125 +507,197 @@ class PtiloDetailOverlayHost extends StatelessWidget {
     );
     final scheme = Theme.of(context).colorScheme;
     if (placement.isDocked) {
-      return PtiloDockedDetailRow(
-        placement: placement,
-        sidebarWidth: sidebarWidth,
-        detail: scopedDetail,
-        background: background,
-        availableWidth: availableWidth,
-        onResizeDelta: onResizeSidebarDelta,
-        onResizeEnd: onResizeSidebarEnd,
-        onCollapseSidebar: onResizeSidebarDelta != null ? onClose : null,
+      return _PtiloDetailDockSuppressor(
+        suppress: false,
+        child: PtiloDockedDetailRow(
+          placement: placement,
+          sidebarWidth: sidebarWidth,
+          detail: scopedDetail,
+          background: background,
+          availableWidth: availableWidth,
+          onResizeDelta: onResizeSidebarDelta,
+          onResizeEnd: onResizeSidebarEnd,
+          onCollapseSidebar: onResizeSidebarDelta != null ? onClose : null,
+        ),
       );
     }
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        background,
-        switch (placement) {
-          PtiloDetailPlacement.floatingRight ||
-          PtiloDetailPlacement.floatingLeft => GestureDetector(
-            onTap: onClose,
-            child: Container(
-              color: Colors.black.withValues(alpha: 0.18),
-              alignment: placement == PtiloDetailPlacement.floatingRight
-                  ? Alignment.centerRight
-                  : Alignment.centerLeft,
-              child: GestureDetector(
-                onTap: () {},
-                child: SizedBox(
-                  width: sidebarWidth.clamp(320.0, 480.0),
-                  height: double.infinity,
-                  child: Material(
-                    color: scheme.surfaceContainerLow,
-                    surfaceTintColor: Colors.transparent,
-                    shadowColor: Colors.black.withValues(alpha: 0.14),
-                    elevation: 2,
-                    shape: RoundedRectangleBorder(
-                      side: BorderSide(
-                        color: scheme.outlineVariant.withValues(alpha: 0.26),
+    return _PtiloDetailDockSuppressor(
+      suppress: true,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          background,
+          switch (placement) {
+            PtiloDetailPlacement.floatingRight ||
+            PtiloDetailPlacement.floatingLeft => GestureDetector(
+              onTap: onClose,
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.18),
+                alignment: placement == PtiloDetailPlacement.floatingRight
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
+                child: GestureDetector(
+                  onTap: () {},
+                  child: SizedBox(
+                    width: sidebarWidth.clamp(320.0, 480.0),
+                    height: double.infinity,
+                    child: Material(
+                      color: scheme.surfaceContainerLow,
+                      surfaceTintColor: Colors.transparent,
+                      shadowColor: Colors.black.withValues(alpha: 0.14),
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(
+                        side: BorderSide(
+                          color: scheme.outlineVariant.withValues(alpha: 0.26),
+                        ),
+                        borderRadius: BorderRadius.horizontal(
+                          left: placement == PtiloDetailPlacement.floatingRight
+                              ? const Radius.circular(24)
+                              : Radius.zero,
+                          right: placement == PtiloDetailPlacement.floatingLeft
+                              ? const Radius.circular(24)
+                              : Radius.zero,
+                        ),
                       ),
-                      borderRadius: BorderRadius.horizontal(
-                        left: placement == PtiloDetailPlacement.floatingRight
-                            ? const Radius.circular(24)
-                            : Radius.zero,
-                        right: placement == PtiloDetailPlacement.floatingLeft
-                            ? const Radius.circular(24)
-                            : Radius.zero,
-                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: scopedDetail,
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: scopedDetail,
                   ),
                 ),
               ),
             ),
-          ),
-          PtiloDetailPlacement.center => GestureDetector(
-            onTap: onClose,
-            child: Container(
-              color: Colors.black.withValues(alpha: 0.48),
-              padding: EdgeInsets.all(isPhone ? 0 : 14),
-              alignment: Alignment.center,
-              child: GestureDetector(
-                onTap: () {},
-                child: Material(
-                  color: scheme.surfaceContainerLow,
-                  surfaceTintColor: Colors.transparent,
-                  shadowColor: Colors.black.withValues(alpha: 0.14),
-                  elevation: isPhone ? 0 : 2,
-                  shape: RoundedRectangleBorder(
-                    side: isPhone
-                        ? BorderSide.none
-                        : BorderSide(
-                            color: scheme.outlineVariant.withValues(
-                              alpha: 0.24,
-                            ),
-                          ),
-                    borderRadius: BorderRadius.circular(isPhone ? 0 : 28),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: SizedBox.expand(child: scopedDetail),
-                ),
-              ),
-            ),
-          ),
-          PtiloDetailPlacement.dome => GestureDetector(
-            onTap: onClose,
-            child: Container(
-              color: Colors.black.withValues(alpha: 0.42),
-              alignment: Alignment.bottomCenter,
-              child: FractionallySizedBox(
-                widthFactor: 1.0,
-                heightFactor: isPhone ? 0.96 : 0.94,
+            PtiloDetailPlacement.center => GestureDetector(
+              onTap: onClose,
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.48),
+                padding: EdgeInsets.all(isPhone ? 0 : 14),
+                alignment: Alignment.center,
                 child: GestureDetector(
                   onTap: () {},
                   child: Material(
                     color: scheme.surfaceContainerLow,
                     surfaceTintColor: Colors.transparent,
                     shadowColor: Colors.black.withValues(alpha: 0.14),
-                    elevation: 2,
+                    elevation: isPhone ? 0 : 2,
                     shape: RoundedRectangleBorder(
-                      side: BorderSide(
-                        color: scheme.outlineVariant.withValues(alpha: 0.24),
-                      ),
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(32),
-                      ),
+                      side: isPhone
+                          ? BorderSide.none
+                          : BorderSide(
+                              color: scheme.outlineVariant.withValues(
+                                alpha: 0.24,
+                              ),
+                            ),
+                      borderRadius: BorderRadius.circular(isPhone ? 0 : 28),
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: scopedDetail,
+                    child: SizedBox.expand(child: scopedDetail),
                   ),
                 ),
               ),
             ),
-          ),
-          _ => const SizedBox.shrink(),
-        },
-      ],
+            PtiloDetailPlacement.dome => GestureDetector(
+              onTap: onClose,
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.42),
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  widthFactor: 1.0,
+                  heightFactor: isPhone ? 0.96 : 0.94,
+                  child: GestureDetector(
+                    onTap: () {},
+                    child: Material(
+                      color: scheme.surfaceContainerLow,
+                      surfaceTintColor: Colors.transparent,
+                      shadowColor: Colors.black.withValues(alpha: 0.14),
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(
+                        side: BorderSide(
+                          color: scheme.outlineVariant.withValues(alpha: 0.24),
+                        ),
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(32),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: scopedDetail,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            _ => const SizedBox.shrink(),
+          },
+        ],
+      ),
     );
   }
+}
+
+class _PtiloDetailDockSuppressor extends StatefulWidget {
+  const _PtiloDetailDockSuppressor({
+    required this.suppress,
+    required this.child,
+  });
+
+  final bool suppress;
+  final Widget child;
+
+  @override
+  State<_PtiloDetailDockSuppressor> createState() =>
+      _PtiloDetailDockSuppressorState();
+}
+
+class _PtiloDetailDockSuppressorState extends State<_PtiloDetailDockSuppressor> {
+  final Object _token = Object();
+  PtiloBottomDockSuppressionController? _controller;
+  bool _acquired = false;
+
+  void _sync() {
+    final nextController = PtiloBottomDockSuppressionScope.maybeOf(context);
+    final nextActive = widget.suppress && TickerMode.valuesOf(context).enabled;
+    if (!identical(nextController, _controller)) {
+      if (_acquired) {
+        _controller?.release(_token);
+        _acquired = false;
+      }
+      _controller = nextController;
+    }
+    if (nextActive && !_acquired) {
+      if (_controller != null) {
+        _controller!.acquire(_token);
+        _acquired = true;
+      }
+    } else if (!nextActive && _acquired) {
+      _controller?.release(_token);
+      _acquired = false;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PtiloDetailDockSuppressor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    if (_acquired) {
+      _controller?.release(_token);
+      _acquired = false;
+    }
+    _controller = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// 辅助过渡容器：保持 VenireMotion 弹簧手感。

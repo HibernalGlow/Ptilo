@@ -811,6 +811,15 @@ extension _PtiloXWorkHost on _PtiloXPageState {
         ),
     ];
 
+    final canInterceptBack =
+        !widget.bubbleFocused && TickerMode.valuesOf(context).enabled;
+    final predictiveAnimated =
+        widget.settingsStore?.boolValue(
+          'navigation.predictiveBackEnabled',
+          true,
+        ) ??
+        true;
+
     final workspaceController = widget.workspaceController;
     final dispatcher = widget.dispatcher;
     if (workspaceController != null) {
@@ -819,7 +828,7 @@ extension _PtiloXWorkHost on _PtiloXPageState {
         liked: liked,
         followed: followed,
       );
-      final isPhone = MediaQuery.sizeOf(context).width < 720;
+      final isPhone = VenireViewportScope.isCompactOf(context);
       return PtiloLiveDetailHost(
         artwork: artwork,
         controller: workspaceController,
@@ -827,6 +836,9 @@ extension _PtiloXWorkHost on _PtiloXPageState {
         detailContextId: PtiloDetailContextIds.other,
         isPhone: isPhone,
         initialPage: _activeInitialPage,
+        predictiveBackEnabled: canInterceptBack,
+        predictiveBackAnimated: predictiveAnimated,
+        interceptBack: canInterceptBack,
         background: background,
         detailTabs: tabs,
         activeDetailTabId: activeId,
@@ -834,7 +846,7 @@ extension _PtiloXWorkHost on _PtiloXPageState {
         onCloseDetailTab: _closeWorkTab,
         onReorderDetailTabs: _reorderWorkTabs,
         onCloseAllDetailTabs: _closeAllWorkTabs,
-        onClose: _closeAllWorkTabs,
+        onClose: () => _closeWorkTab(activeId),
         onOpenArtwork: (_, {int page = 0}) {},
         onOpenTagSearch: (_) {},
         onHandoffToRossi: dispatcher == null
@@ -947,17 +959,24 @@ extension _PtiloXWorkHost on _PtiloXPageState {
               )
             : detailPane;
 
-        return PtiloDetailOverlayHost(
-          placement: placement,
-          isPhone: isPhone,
-          sidebarWidth: _sidebarWidth,
-          availableWidth: box.maxWidth,
-          onResizeSidebarDelta: (delta) => setState(
-            () => _sidebarWidth = (_sidebarWidth + delta).clamp(280.0, 820.0),
+        return VenirePredictiveBackContainer(
+          enabled: canInterceptBack,
+          predictiveEnabled: predictiveAnimated,
+          interceptPopScope: canInterceptBack,
+          onBack: () {
+            PtiloNestedBackScope.consume(context);
+            _closeWorkTab(activeId);
+          },
+          child: PtiloDetailOverlayHost(
+            placement: placement,
+            isPhone: isPhone,
+            sidebarWidth: _sidebarWidth,
+            availableWidth: box.maxWidth,
+            onResizeSidebarDelta: _resizeWorkSidebar,
+            onClose: _closeAllWorkTabs,
+            background: background,
+            detail: wrappedDetail,
           ),
-          onClose: _closeAllWorkTabs,
-          background: background,
-          detail: wrappedDetail,
         );
       },
     );

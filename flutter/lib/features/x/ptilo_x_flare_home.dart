@@ -163,7 +163,8 @@ extension _PtiloXFlareHome on _PtiloXPageState {
   }
 
   void _restoreCachedFeeds() {
-    final accountId = _sessionAccount?['id']?.toString();
+    final accountId = _feedAccountId;
+    if (accountId == null || accountId.isEmpty) return;
     var changed = false;
     for (final entry in const [
       (PtiloXSection.home, 'for_you'),
@@ -185,7 +186,8 @@ extension _PtiloXFlareHome on _PtiloXPageState {
   }
 
   Future<void> _hydrateSocialCacheFeeds() async {
-    final accountId = _sessionAccount?['id']?.toString();
+    final accountId = _feedAccountId;
+    if (accountId == null || accountId.isEmpty) return;
     const entries = [
       (PtiloXSection.home, 'for_you'),
       (PtiloXSection.following, 'following'),
@@ -201,7 +203,7 @@ extension _PtiloXFlareHome on _PtiloXPageState {
             .cachedTimeline(feedKey, accountId: accountId)
             .catchError((_) => const <String, Object?>{}),
     ]);
-    if (!mounted) return;
+    if (!mounted || accountId != _feedAccountId) return;
     var changed = false;
     for (var i = 0; i < targets.length; i++) {
       final (section, _) = targets[i];
@@ -305,7 +307,8 @@ extension _PtiloXFlareHome on _PtiloXPageState {
 
   void _refreshActiveContext() {
     if (_busy) return;
-    if (!_authenticated || !_available) {
+    if (!_hasSession || !_available ||
+        (!_authenticated && _section == PtiloXSection.account)) {
       unawaited(_refreshCapabilities());
       return;
     }
@@ -342,7 +345,7 @@ extension _PtiloXFlareHome on _PtiloXPageState {
       listenable: _homeTabsPresenter,
       builder: (context, _) {
         final showHomeTabs =
-            _section == PtiloXSection.home && _authenticated && _available;
+            _section == PtiloXSection.home && _hasSession && _available;
         final activeTab = _homeTabsPresenter.activeTab;
         final tabs = showHomeTabs
             ? <PtiloHeaderTabOption<String>>[
@@ -697,7 +700,12 @@ extension _PtiloXFlareHome on _PtiloXPageState {
         return RefreshIndicator(
           onRefresh: presenter.refresh,
           child: ListView.builder(
-            padding: EdgeInsets.all(gap * 2),
+            padding: EdgeInsets.fromLTRB(
+              gap * 2,
+              gap * 2,
+              gap * 2,
+              gap * 2 + MediaQuery.paddingOf(context).bottom,
+            ),
             itemCount: presenter.items.length + (presenter.hasMore ? 1 : 0),
             itemBuilder: (context, index) {
               if (index >= presenter.items.length) {

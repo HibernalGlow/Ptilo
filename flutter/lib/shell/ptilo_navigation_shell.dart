@@ -10,6 +10,7 @@ import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/shell/ptilo_bottom_dock_suppression.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 
@@ -879,7 +880,15 @@ class _PhoneBottomDockScaffold extends StatefulWidget {
 }
 
 class _PhoneBottomDockScaffoldState extends State<_PhoneBottomDockScaffold> {
+  final PtiloBottomDockSuppressionController _dockSuppression =
+      PtiloBottomDockSuppressionController();
   bool _scrollHidden = false;
+
+  @override
+  void dispose() {
+    _dockSuppression.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant _PhoneBottomDockScaffold oldWidget) {
@@ -890,7 +899,11 @@ class _PhoneBottomDockScaffoldState extends State<_PhoneBottomDockScaffold> {
   }
 
   bool _onScrollUpdate(ScrollUpdateNotification notification) {
-    if (!widget.hideOnScroll || !widget.bottomDockVisible) return false;
+    if (!widget.hideOnScroll ||
+        !widget.bottomDockVisible ||
+        _dockSuppression.isSuppressed) {
+      return false;
+    }
     if (notification.metrics.axis != Axis.vertical) return false;
     final delta = notification.scrollDelta ?? 0.0;
     if (notification.metrics.pixels <= 0 && _scrollHidden) {
@@ -905,59 +918,70 @@ class _PhoneBottomDockScaffoldState extends State<_PhoneBottomDockScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveVisible =
-        widget.bottomDockVisible && (!widget.hideOnScroll || !_scrollHidden);
     final hasMobileSpaceOrb =
         widget.showWorkspaceDockEntry &&
         widget.workspaceConfig != null &&
         widget.workspaceConfig!.workspaces.length >= 2;
     final chromeTopInset = VenireWindowChromeScope.topInsetOf(context);
-    final stack = Stack(
-      children: [
-        Positioned.fill(
-          child: SafeArea(
-            top: chromeTopInset <= 0,
-            bottom: false,
-            child: NotificationListener<ScrollUpdateNotification>(
-              onNotification: _onScrollUpdate,
-              child: widget.body,
-            ),
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: _PtiloFloatingBottomDock(
-            layers: widget.layers,
-            layeredIcons: widget.layeredIcons,
-            activeTab: widget.activeTab,
-            visibleTabs: widget.visibleTabs,
-            hasCustomTabOrder: widget.hasCustomTabOrder,
-            reduceMotion: widget.reduceMotion,
-            visible: effectiveVisible,
-            style: widget.style,
-            labelMode: widget.labelMode,
-            activeArchetype: widget.activeArchetype,
-            workspaceConfig: widget.workspaceConfig,
-            showWorkspaceDockEntry: widget.showWorkspaceDockEntry,
-            onTabSelect: widget.onTabSelect,
-          ),
-        ),
-        if (effectiveVisible && widget.showBottomDockBubble)
-          Positioned(
-            right: 12,
-            bottom: hasMobileSpaceOrb ? 84 : 18,
-            child: SafeArea(
-              top: false,
-              child: BottomBarWorkspaceChip(
-                controller: widget.bubbleController,
-                onSelectWorkspace: widget.onSelectBubble,
-                imageBuilder: widget.bubbleImageBuilder,
+    final stack = ListenableBuilder(
+      listenable: _dockSuppression,
+      child: widget.body,
+      builder: (context, bodyChild) {
+        final effectiveVisible =
+            widget.bottomDockVisible &&
+            !_dockSuppression.isSuppressed &&
+            (!widget.hideOnScroll || !_scrollHidden);
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: SafeArea(
+                top: chromeTopInset <= 0,
+                bottom: false,
+                child: PtiloBottomDockSuppressionScope(
+                  controller: _dockSuppression,
+                  child: NotificationListener<ScrollUpdateNotification>(
+                    onNotification: _onScrollUpdate,
+                    child: bodyChild!,
+                  ),
+                ),
               ),
             ),
-          ),
-      ],
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _PtiloFloatingBottomDock(
+                layers: widget.layers,
+                layeredIcons: widget.layeredIcons,
+                activeTab: widget.activeTab,
+                visibleTabs: widget.visibleTabs,
+                hasCustomTabOrder: widget.hasCustomTabOrder,
+                reduceMotion: widget.reduceMotion,
+                visible: effectiveVisible,
+                style: widget.style,
+                labelMode: widget.labelMode,
+                activeArchetype: widget.activeArchetype,
+                workspaceConfig: widget.workspaceConfig,
+                showWorkspaceDockEntry: widget.showWorkspaceDockEntry,
+                onTabSelect: widget.onTabSelect,
+              ),
+            ),
+            if (effectiveVisible && widget.showBottomDockBubble)
+              Positioned(
+                right: 12,
+                bottom: hasMobileSpaceOrb ? 84 : 18,
+                child: SafeArea(
+                  top: false,
+                  child: BottomBarWorkspaceChip(
+                    controller: widget.bubbleController,
+                    onSelectWorkspace: widget.onSelectBubble,
+                    imageBuilder: widget.bubbleImageBuilder,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
     return Scaffold(
       resizeToAvoidBottomInset: false,

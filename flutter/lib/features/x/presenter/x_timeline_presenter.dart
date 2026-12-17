@@ -26,6 +26,13 @@ final class XTimelinePresenter extends ChangeNotifier {
   List<PtiloXPayload> _items = const [];
   String? _nextCursor;
   bool _loading = false;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
   bool _loaded = false;
   String? _errorCode;
 
@@ -82,7 +89,7 @@ final class XTimelinePresenter extends ChangeNotifier {
       _errorCode = _codeOf(e);
     } finally {
       _loading = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 

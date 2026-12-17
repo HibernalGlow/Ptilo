@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
 
@@ -23,6 +24,15 @@ final class PtiloXClient {
   final PtiloCoreTransport _transport;
   final VenireSecureStore _store;
   String? _reference;
+  Future<bool>? _restoreInFlight;
+
+  // Bind cached UI identity to the restored session without persisting its reference.
+  String? get sessionFingerprint {
+    final ref = _reference;
+    return ref == null ? null : sha256.convert(utf8.encode(ref)).toString();
+  }
+
+  bool get hasSessionRef => _reference != null;
 
   static const _capabilityAliases = {
     'searchPosts': 'search_posts',
@@ -152,6 +162,13 @@ final class PtiloXClient {
     final data = await _rpc('x.session.sync', saved);
     _reference = data['sessionRef'] as String;
     return true;
+  }
+
+  Future<bool> ensureRestored() {
+    if (_reference != null) return Future<bool>.value(true);
+    return _restoreInFlight ??= restore().whenComplete(
+      () => _restoreInFlight = null,
+    );
   }
 
   Future<void> push() async {

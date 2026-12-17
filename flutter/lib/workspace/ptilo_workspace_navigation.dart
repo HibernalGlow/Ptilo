@@ -463,6 +463,20 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
             _settingsStore.boolValue('navigation.confirmExitEnabled', true),
       );
 
+  PtiloStructuralBackAction? _currentStandaloneBackAction() =>
+      resolvePtiloStructuralBackAction(
+        bubbleBarState: _controller.bubbles.barState,
+        isWorkspaceFocused: _controller.bubbles.isWorkspaceFocused,
+        hasModalDetail: false,
+        hasQuickHub: _quickHubOpen,
+        hasRecommendR18: false,
+        hasTabHistory: false,
+        confirmExitEnabled:
+            !widget.embedded &&
+            (ModalRoute.of(context)?.isFirst ?? false) &&
+            _settingsStore.boolValue('navigation.confirmExitEnabled', true),
+      );
+
   void _consumeNestedBack() {
     _nestedBackConsumed = true;
     // Predictive back can run the child callback without invoking PopScope.

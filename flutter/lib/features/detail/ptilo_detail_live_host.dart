@@ -8,6 +8,7 @@ import 'translation/ptilo_detail_translation_scope.dart';
 import 'ptilo_detail_tabs_l10n.dart';
 
 import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
+import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_danmaku_overlay.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_comments_pane.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_dictionary_helper.dart';
@@ -24,6 +25,8 @@ import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_novel_body_loader.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+
+part 'ptilo_live_detail_tabs.dart';
 
 class PtiloLiveDetailHost extends StatefulWidget {
   const PtiloLiveDetailHost({
@@ -45,6 +48,7 @@ class PtiloLiveDetailHost extends StatefulWidget {
     this.detailContextId = PtiloDetailContextIds.other,
     this.predictiveBackEnabled,
     this.predictiveBackAnimated = true,
+    this.interceptBack = false,
     this.availableWidth,
     this.detailTabs = const <VenireSideDetailTab>[],
     this.detailTabLeading,
@@ -67,6 +71,7 @@ class PtiloLiveDetailHost extends StatefulWidget {
   /// 为 null 时保持旧行为（由外层自行包裹）。
   final bool? predictiveBackEnabled;
   final bool predictiveBackAnimated;
+  final bool interceptBack;
 
   /// 外层已通过统一 `LayoutBuilder` 测得可用宽度时直接透传，
   /// 避免在宿主内再嵌套 `LayoutBuilder` 导致 `background` 的 `GlobalKey` 跨布局构建边界迁移。
@@ -225,6 +230,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
   void _onSettingsChanged() {
     if (!mounted) return;
     _syncPresentationFromStore(notify: true);
+    setState(() {});
   }
 
   @override
@@ -269,7 +275,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     if (artwork.sourceId != 'telegram' && artwork.sourceId != 'x') {
       controller.loadArtworkDetailExtras(artwork);
     }
-    _dictCache.syncForArtwork(client: controller.client, artwork: artwork);
+
     // Recording notifies QuickReview listeners; defer it past the current
     // build so initState/didUpdateWidget never mark ancestors dirty mid-build.
     final page = _activePage;
@@ -478,15 +484,36 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     final caption = ptiloDetailPlainCaption(
       extras?.cleanedCaption ?? detail?.caption ?? art.caption,
     );
+    final fields = {
+      PtiloTranslationContext.title: [art.title],
+      PtiloTranslationContext.author: [
+        art.artistName.trim(),
+        for (final comment in comments) comment.userName,
+      ],
+      PtiloTranslationContext.tag: art.tags,
+      PtiloTranslationContext.body: [caption, for (final comment in comments) comment.comment],
+    };
+    final settings = widget.settingsStore;
+    final translation = settings == null ? null : PtiloContentTranslationSettings(settings);
+    _dictCache.syncForArtwork(
+      client: c.client,
+      artwork: art,
+      extraTerms: [
+        if (translation != null && translation.display != PtiloTranslationDisplay.originalOnly)
+          for (final entry in fields.entries)
+            if (entry.key != PtiloTranslationContext.tag &&
+                translation.order(entry.key).contains(PtiloTagTranslationOriginKind.dictionary))
+              ...entry.value,
+      ],
+    );
     final nativeTagTranslations = {
+      ...art.tagTranslations,
       for (final tag in detail?.summary.tagDetails ?? const <PtiloWorkTag>[])
         if (tag.translatedName?.trim().isNotEmpty == true)
           tag.name: tag.translatedName!,
     };
-    final tagTranslations = _dictCache.mergeWithNative(nativeTagTranslations);
+
     final tagOrigins = <String, PtiloTagTranslationOrigin>{
-      for (final tag in nativeTagTranslations.keys)
-        tag: const PtiloTagTranslationOrigin.official(),
       for (final entry in _dictCache.origins.entries)
         entry.key: PtiloTagTranslationOrigin.dictionary(entry.value),
     };
@@ -525,6 +552,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
               : art.seriesTitle,
         ),
         onOpenArtist: () {
+          if (art.artistId.startsWith('x:')) {
+            c.rememberXArtistHint(art);
+          }
           c.openArtistBubble(art.artistId, art.artistName);
         },
         onOpenSeries: resolvedSeriesTitle.isEmpty
@@ -550,6 +580,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
                   ),
                 ],
                 onOpenArtist: () {
+                  if (art.artistId.startsWith('x:')) {
+                    c.rememberXArtistHint(art);
+                  }
                   c.openArtistBubble(art.artistId, art.artistName);
                 },
                 onOpenChapter: (ch) => widget.onHandoffNovel(
@@ -655,6 +688,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         onClose: widget.onClose,
         onOpenArtwork: (item) => widget.onOpenArtwork(item),
         onOpenArtist: () {
+          if (art.artistId.startsWith('x:')) {
+            c.rememberXArtistHint(art);
+          }
           c.openArtistBubble(art.artistId, art.artistName);
         },
         onOpenSeries: resolvedIllustSeriesTitle.isEmpty
@@ -673,6 +709,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
                 onOpenReader: widget.onHandoffToRossi,
                 onHandoffWorks: widget.onHandoffWorks,
                 onOpenArtist: () {
+                  if (art.artistId.startsWith('x:')) {
+                    c.rememberXArtistHint(art);
+                  }
                   c.openArtistBubble(art.artistId, art.artistName);
                 },
               ),
@@ -753,6 +792,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       ),
       child: PtiloDetailTranslationScope(
         workKey: (art.sourceId, art.mediaType, art.id),
+        shareContentCache: true,
         client: c.client,
         settingsStore: widget.settingsStore,
         target:
@@ -767,26 +807,26 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
               'REPLACE',
             ) ==
             'BILINGUAL',
-        tagTranslations: tagTranslations,
+        fields: fields,
+        tagTranslations: nativeTagTranslations,
+        officialTranslations: {
+          (PtiloTranslationContext.title, art.title): art.translatedTitle,
+          (PtiloTranslationContext.author, art.artistName.trim()): art.translatedArtistName,
+        },
+        dictionaryTranslations: _dictCache.translations,
+        dictionaryPending: _dictCache.pending,
         tagOrigins: tagOrigins,
         tagCategories: _dictCache.categories,
-        texts: [
-          art.title,
-          art.artistName.trim(),
-          caption,
-          for (final tag in art.tags)
-            if (!tagTranslations.containsKey(tag)) tag,
-          for (final comment in comments) ...[
-            comment.userName,
-            comment.comment,
-          ],
-        ],
         child: Builder(
           builder: (context) {
             Widget buildForWidth(double width) {
               final placement = _effectivePlacementForWidth(width);
               final hostWrapsPredictiveBack =
-                  widget.predictiveBackEnabled != null;
+                  widget.predictiveBackEnabled != null || widget.interceptBack;
+              final backActive =
+                  (widget.predictiveBackEnabled ?? widget.interceptBack) &&
+                  !_showFullComments &&
+                  TickerMode.valuesOf(context).enabled;
               // 停靠形态下列表与详情在 Row 中并排，整体缩放即可；只有非停靠形态需要把
               // 真实列表移到缩放层之下作为目的地预览。
               final hostOwnsPredictiveBack =
@@ -867,10 +907,16 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
               );
               return hostWrapsPredictiveBack
                   ? VenirePredictiveBackContainer(
-                      enabled: widget.predictiveBackEnabled!,
+                      enabled: backActive,
                       predictiveEnabled: widget.predictiveBackAnimated,
+                      interceptPopScope: widget.interceptBack && backActive,
                       showDestinationScrim: !hostOwnsPredictiveBack,
-                      onBack: widget.onClose,
+                      onBack: () {
+                        if (widget.interceptBack) {
+                          PtiloNestedBackScope.consume(context);
+                        }
+                        widget.onClose();
+                      },
                       background: hostOwnsPredictiveBack
                           ? widget.background
                           : null,
@@ -889,110 +935,6 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
             );
           },
         ),
-      ),
-    );
-  }
-
-  List<VenireSideDetailTabMenuAction> _detailTabMenuActions(
-    BuildContext context, {
-    required VenireSideDetailTab tab,
-    required int index,
-  }) => ptiloBuildDetailTabMenuActions(
-    context,
-    tab: tab,
-    index: index,
-    total: widget.detailTabs.length,
-    close: widget.onCloseDetailTab,
-    closeOthers: widget.onCloseOtherDetailTabs,
-    closeToRight: widget.onCloseDetailTabsToRight,
-    closeAll: widget.onCloseAllDetailTabs,
-  );
-
-  Widget? _buildTabStrip(BuildContext context) {
-    final select = widget.onSelectDetailTab;
-    final tabs = widget.detailTabs;
-    // 只有一个作品时不显示标签栏：单个标签没有切换价值，还额外占用图片空间。
-    if (select == null || tabs.length <= 1) {
-      return null;
-    }
-    final cfg = _resolvedZoneConfig;
-    final maxTabWidth = cfg.effectiveTabsMaxWidth;
-    return VenireSideDetailTabStrip(
-      stripKey:
-          widget.detailStripKey ??
-          const ValueKey('ptilo_detail_multi_tab_strip'),
-      tabs: tabs,
-      activeTabId: widget.activeDetailTabId,
-      onSelectTab: select,
-      onCloseTab: widget.onCloseDetailTab,
-      closeTooltip: context.detailStrings.tabClose,
-      tabMenuActionsOf: (tab, index) =>
-          _detailTabMenuActions(context, tab: tab, index: index),
-      onReorderTabs: widget.onReorderDetailTabs,
-      leading: widget.detailTabLeading,
-      height: 48,
-      maxTabWidth: maxTabWidth,
-      maxLabelWidth: (maxTabWidth - 36).clamp(48, 240).toDouble(),
-      tabStyle: switch (cfg.tabsStyle) {
-        PtiloDetailTabsStyle.compact => VenireSideDetailTabStyle.compact,
-        PtiloDetailTabsStyle.coverOnly => VenireSideDetailTabStyle.coverOnly,
-        PtiloDetailTabsStyle.labelOnly => VenireSideDetailTabStyle.labelOnly,
-        PtiloDetailTabsStyle.standard => VenireSideDetailTabStyle.standard,
-      },
-      trailing: [
-        if (widget.onCloseAllDetailTabs != null)
-          IconButton(
-            key: const ValueKey('ptilo_detail_close_all_tabs'),
-            tooltip: tabs.length > 1
-                ? '${context.t.ptilo.detail_close} (${tabs.length})'
-                : context.t.ptilo.detail_close,
-            onPressed: widget.onCloseAllDetailTabs,
-            icon: tabs.length > 1
-                ? Badge.count(
-                    count: tabs.length,
-                    child: const GlyphIcon(AppGlyphs.close),
-                  )
-                : const GlyphIcon(AppGlyphs.close),
-          ),
-      ],
-    );
-  }
-
-  Widget _wrapDetailWithMultiTabs(
-    BuildContext context, {
-    required PtiloDetailPlacement placement,
-    required Widget body,
-    required Widget? strip,
-    required PtiloDetailTabsMode mode,
-  }) {
-    final inline = mode == PtiloDetailTabsMode.inline;
-    final hover = mode == PtiloDetailTabsMode.hover;
-    return SafeArea(
-      top:
-          strip != null &&
-          (inline || hover) &&
-          widget.isPhone &&
-          placement == PtiloDetailPlacement.center,
-      bottom: false,
-      left: false,
-      right: false,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Column(
-            children: [
-              if (inline && strip != null) strip,
-              Expanded(key: const ValueKey('detail_body'), child: body),
-            ],
-          ),
-          if (hover && strip != null)
-            VenireHoverDetailTabs(
-              strip: strip,
-              count: widget.detailTabs.length,
-              showLabel: context.detailStrings.workTabs,
-              hideLabel: context.detailStrings.hideWorkTabs,
-            ),
-        ],
       ),
     );
   }

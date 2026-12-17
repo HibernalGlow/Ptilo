@@ -16,6 +16,7 @@ import '../../core/ptilo_vector_icons.dart';
 import '../../core/ptilo_x_client.dart';
 import '../../i18n/strings.g.dart';
 import '../../shell/ptilo_page_badge.dart';
+import '../../shell/ptilo_structural_back_policy.dart';
 import '../../shell/ptilo_top_bar.dart';
 import '../../shell/ptilo_top_bar_config.dart';
 import '../../shell/ptilo_top_bar_host.dart';
@@ -53,6 +54,7 @@ import 'x_strings.dart';
 part 'ptilo_x_video.dart';
 part 'ptilo_x_work.dart';
 part 'ptilo_x_feed.dart';
+part 'ptilo_x_revoke.dart';
 part 'ptilo_x_sections.dart';
 part 'ptilo_x_flare_home.dart';
 part 'ptilo_x_optimistic_like.dart';
@@ -129,7 +131,10 @@ class PtiloXPage extends StatefulWidget {
 }
 
 class _PtiloXPageState extends State<PtiloXPage> {
-  late final PtiloXClient _x = widget.xClient ?? PtiloXClient(widget.client);
+  late final PtiloXClient _x =
+      widget.xClient ??
+      widget.workspaceController?.xClient ??
+      PtiloXClient(widget.client);
   late final XHomeTimelineTabsPresenter _homeTabsPresenter =
       XHomeTimelineTabsPresenter(
         client: _x,
@@ -156,7 +161,12 @@ class _PtiloXPageState extends State<PtiloXPage> {
   List<PtiloXPayload> _browserProfiles = const [];
   String? _selectedProfileId;
   bool _busy = false;
-  PtiloXSection _section = PtiloXSection.account;
+  bool _topChromeCollapsed = false;
+  PtiloXSection _section = PtiloXSection.home;
+  int _sessionEpoch = 0;
+  String? _cachedAccountId;
+  String? get _feedAccountId =>
+      _sessionAccount?['id']?.toString() ?? _cachedAccountId;
   PtiloFeedLayoutMode _fallbackLayoutMode = PtiloFeedLayoutMode.stream;
   String? _errorCode;
   String? _notice;
@@ -214,6 +224,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
       }
     }
     return _works.last;
+  }
+
+  void _resizeWorkSidebar(double delta) {
+    setState(() => _sidebarWidth = (_sidebarWidth + delta).clamp(280.0, 820.0));
   }
 
   void _syncDetailPresentation({bool notify = false}) {
@@ -306,44 +320,93 @@ class _PtiloXPageState extends State<PtiloXPage> {
   String _codeOf(Object error) =>
       error is PtiloBridgeError ? error.code : 'X_UNKNOWN';
 
-  Future<PtiloXPayload?> _refreshSessionStatus() async {
+  Future<PtiloXPayload?> _refreshSessionStatus({bool startup = false}) async {
+    final epoch = ++_sessionEpoch;
     final caps = await _x.capabilities();
-    if (!mounted) return null;
+    if (!mounted || epoch != _sessionEpoch) return null;
+    final fingerprint = _x.sessionFingerprint;
     setState(() {
       _capabilities = caps;
       _sessionAccount = null;
+      _clearFeeds();
       _profileItems = const [];
       _profileCursor = null;
       _profileLoaded = false;
+      if (!_hasSession) _section = PtiloXSection.account;
+      if (startup) _busy = false;
     });
-    if (caps['authenticated'] != true) return null;
-    final account = await _x.account();
-    if (!mounted) return null;
+    if (!_hasSession) return null;
+    if (startup) {
+      if (fingerprint != null) {
+        _cachedAccountId = _accountsPresenter.slots
+            .where(
+              (slot) => slot.sessionFingerprint == fingerprint && slot.id.isNotEmpty,
+            )
+            .firstOrNull?.id;
+        _restoreCachedFeeds();
+        unawaited(_hydrateSocialCacheFeeds());
+      }
+      if (widget.autoRefreshOnOpen) unawaited(_loadFeed(_section));
+    }
+    PtiloXPayload account;
+    try {
+      account = await _x.account();
+    } catch (error) {
+      if (!mounted || epoch != _sessionEpoch) return null;
+      if (!startup || _codeOf(error) == 'X_AUTHENTICATION_REQUIRED') rethrow;
+      return null;
+    }
+    if (!mounted ||
+        epoch != _sessionEpoch ||
+        fingerprint != _x.sessionFingerprint) {
+      return null;
+    }
     _accountsPresenter.recordActiveAccount(
       account,
-      browserProfileId: _selectedProfileId,
+      sessionFingerprint: fingerprint,
+      browserProfileId: startup ? null : _selectedProfileId,
     );
     unawaited(_notificationPresenter.refreshBadges());
+    final hydrate = _cachedAccountId != account['id']?.toString();
     setState(() {
+      if (_cachedAccountId != null && hydrate) _clearFeeds();
       _sessionAccount = account;
-      _section = PtiloXSection.home;
+      if (!startup) _section = PtiloXSection.home;
     });
+    if (hydrate) {
+      _restoreCachedFeeds();
+      unawaited(_hydrateSocialCacheFeeds());
+    }
+    if (startup && _section == PtiloXSection.account) {
+      unawaited(_loadProfileTimeline());
+    }
     return account;
+  }
+
+  void _clearFeeds() {
+    _cachedAccountId = null;
+    _feedItems.clear();
+    _feedCursors.clear();
+    _feedBatchMs.clear();
   }
 
   Future<void> _recordError(Object error) async {
     final code = _codeOf(error);
     var caps = _capabilities;
     if (code == 'X_AUTHENTICATION_REQUIRED') {
+      final epoch = ++_sessionEpoch;
       try {
         caps = await _x.capabilities();
       } catch (_) {}
+      if (epoch != _sessionEpoch) return;
     }
     if (!mounted) return;
     setState(() {
       _errorCode = code;
       if (code == 'X_AUTHENTICATION_REQUIRED') {
-        _capabilities = caps;
+        _capabilities = {...?caps, 'authenticated': false};
+        _clearFeeds();
+        _section = PtiloXSection.account;
         _sessionAccount = null;
         _profileItems = const [];
         _profileCursor = null;
@@ -355,47 +418,32 @@ class _PtiloXPageState extends State<PtiloXPage> {
   }
 
   Future<void> _bootstrap() async {
-    setState(() {
-      _busy = true;
-      _errorCode = null;
-    });
+    _busy = true;
+    unawaited(_hydrateLocalLikes());
+    if (_isDesktop) unawaited(_discoverProfiles());
     try {
-      await _hydrateLocalLikes();
-      try {
-        await _x.restore();
-      } catch (_) {}
-      try {
-        await _refreshSessionStatus();
-      } catch (e) {
-        await _recordError(e);
-      }
-      List<PtiloXPayload> profiles = const [];
-      String? defaultProfileId;
-      if (_isDesktop) {
-        try {
-          final discovered = await _x.listBrowserProfiles();
-          profiles = discovered.profiles;
-          defaultProfileId = discovered.defaultProfileId;
-        } catch (_) {
-          profiles = const [];
-        }
-      }
+      await _x.ensureRestored();
+      if (mounted) await _refreshSessionStatus(startup: true);
+    } catch (e) {
       if (!mounted) return;
       setState(() {
-        _browserProfiles = profiles;
-        _selectedProfileId ??= defaultProfileId;
+        _busy = false;
+        _section = PtiloXSection.account;
       });
-    } catch (e) {
       await _recordError(e);
-    } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-        _restoreCachedFeeds();
-        unawaited(_hydrateSocialCacheFeeds());
-        if (_authenticated && _available && widget.autoRefreshOnOpen) {
-          unawaited(_loadFeed(_section));
-        }
-      }
+    }
+  }
+
+  Future<void> _discoverProfiles() async {
+    try {
+      final discovered = await _x.listBrowserProfiles();
+      if (!mounted) return;
+      setState(() {
+        _browserProfiles = discovered.profiles;
+        _selectedProfileId ??= discovered.defaultProfileId;
+      });
+    } catch (_) {
+      // Manual import remains available without browser discovery.
     }
   }
 
@@ -539,80 +587,6 @@ class _PtiloXPageState extends State<PtiloXPage> {
     }
   }
 
-  Future<void> _revokeSession() async {
-    if (_busy) return;
-    final s = xStrings(context);
-    var removeRemote = false;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) => AlertDialog(
-          title: Text(s.revokeConfirmTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(s.revokeConfirmBody),
-              const SizedBox(height: 8),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: removeRemote,
-                onChanged: (v) =>
-                    setDialogState(() => removeRemote = v == true),
-                title: Text(s.revokeAlsoRemote),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx, false),
-              child: Text(
-                MaterialLocalizations.of(dialogCtx).cancelButtonLabel,
-              ),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogCtx, true),
-              child: Text(s.revokeButton),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted || confirmed != true) return;
-    setState(() {
-      _busy = true;
-      _errorCode = null;
-      _notice = null;
-    });
-    try {
-      await _x.revoke(removeRemote: removeRemote);
-      await _refreshSessionStatus();
-      if (!mounted) return;
-      setState(() {
-        _items = const [];
-        _nextCursor = null;
-        _profileItems = const [];
-        _profileCursor = null;
-        _profileLoaded = false;
-        _feedItems.clear();
-        _feedCursors.clear();
-        _feedBatchMs.clear();
-        _likedOverrides.clear();
-        _followedOverrides.clear();
-        _retweetedOverrides.clear();
-        _bookmarkedOverrides.clear();
-        _homeTabsPresenter.clearAll();
-        _works = const [];
-        _activeWorkId = null;
-        _notice = s.revokeSuccess;
-      });
-    } catch (e) {
-      await _recordError(e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   bool get _canRunCurrentQuery {
     if (!_available || !_authenticated || _busy) return false;
     return switch (_searchMode) {
@@ -624,7 +598,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
 
   bool _canLoadFeed(PtiloXSection section) =>
       _available &&
-      _authenticated &&
+      _hasSession &&
       (section == PtiloXSection.home
           ? _cap('homeTimeline')
           : _cap('followingTimeline'));
@@ -634,6 +608,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
       return;
     }
     if (!_canLoadFeed(section) || _busy) return;
+    final epoch = _sessionEpoch;
     final cursor = append ? _feedCursors[section] : null;
     if (append && (cursor == null || cursor.isEmpty)) return;
     setState(() {
@@ -648,7 +623,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
       final page = section == PtiloXSection.home
           ? await _x.homeTimeline(cursor: cursor)
           : await _x.followingTimeline(cursor: cursor);
-      if (!mounted) return;
+      if (!mounted || epoch != _sessionEpoch) return;
       final rows = (page['items'] as List? ?? const [])
           .whereType<Map>()
           .map((row) => Map<String, Object?>.from(row))
@@ -670,8 +645,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
         _feedCursors[section] = nextCursor;
         _feedBatchMs[section] = nowMs;
       });
+      if (_feedAccountId == null) return;
       _recommendHistory.recordBatch(
-        accountId: _sessionAccount?['id']?.toString(),
+        accountId: _feedAccountId,
         tabId: section == PtiloXSection.following ? 'following' : 'for_you',
         tabTitle: section == PtiloXSection.following ? '正在关注' : '推荐',
         items: rows,
@@ -687,7 +663,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
 
   void _selectSection(PtiloXSection section) {
     if (_section == section) return;
-    setState(() => _section = section);
+    setState(() {
+      _section = section;
+      _topChromeCollapsed = false;
+    });
     _restoreCachedFeeds();
     unawaited(_hydrateSocialCacheFeeds());
     if (widget.autoRefreshOnOpen &&
@@ -867,18 +846,56 @@ class _PtiloXPageState extends State<PtiloXPage> {
         !isEmbedded && widget.sidebar == null && widget.shellBuilder == null
         ? VenireWindowChromeScope.topInsetOf(context)
         : 0.0;
+    final isCompactX = VenireViewportScope.isCompactOf(context);
+    final collapseTopChrome = isCompactX && _topChromeCollapsed && _section != PtiloXSection.dm;
     final content = Scaffold(
       body: SafeArea(
         top: topInset == 0,
+        bottom: false,
         child: Column(
           children: [
             if (topInset > 0) SizedBox(height: topInset),
-            _buildUnifiedTopBar(context, s, gap),
+            ClipRect(
+              child: AnimatedAlign(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                heightFactor: collapseTopChrome ? 0.0 : 1.0,
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 180),
+                  opacity: collapseTopChrome ? 0.0 : 1.0,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildUnifiedTopBar(context, s, gap),
+                      if (widget.sidebar == null && widget.shellBuilder == null)
+                        _buildMobileSectionSwitch(context, s, gap),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             if (_busy) const LinearProgressIndicator(minHeight: 2),
-            if (widget.sidebar == null && widget.shellBuilder == null)
-              _buildMobileSectionSwitch(context, s, gap),
             Expanded(
-              child: switch (_section) {
+              child: NotificationListener<ScrollUpdateNotification>(
+                onNotification: (notification) {
+                  if (!isCompactX ||
+                      notification.metrics.axis != Axis.vertical ||
+                      _section == PtiloXSection.dm) {
+                    return false;
+                  }
+                  final delta = notification.scrollDelta ?? 0.0;
+                  final pixels = notification.metrics.pixels;
+                  if (pixels <= 8 && _topChromeCollapsed) {
+                    setState(() => _topChromeCollapsed = false);
+                  } else if (pixels > 48 && delta > 8 && !_topChromeCollapsed) {
+                    setState(() => _topChromeCollapsed = true);
+                  } else if (delta < -8 && _topChromeCollapsed) {
+                    setState(() => _topChromeCollapsed = false);
+                  }
+                  return false;
+                },
+                child: switch (_section) {
                 PtiloXSection.home => _buildFlareHomeSection(context, s, gap),
                 PtiloXSection.following => _buildTimelineTab(
                   context,
@@ -914,6 +931,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
                   widget.settingsBuilder?.call(context) ??
                       const SizedBox.shrink(),
               },
+              ),
             ),
           ],
         ),

@@ -77,8 +77,6 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
   bool _pendingAutoBookmarksLoad = false;
   final _selected = <String>{};
 
-  PtiloXClient? _xClient;
-
   PtiloWorkspaceController get _controller => widget.controller;
   String get _id => widget.workspace.workspaceId;
   String get _artistId => widget.artistId;
@@ -363,8 +361,8 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
   }
 
   Widget _buildXUserPage(BuildContext context) {
-    final xClient = _xClient ??= PtiloXClient(_controller.client);
-    final raw = _artistId.substring(2).trim();
+    final xClient = _controller.xClient;
+    final raw = _artistId.substring(2).trim().replaceFirst(RegExp(r'^@+'), '');
     final isNumeric = RegExp(r'^\d+$').hasMatch(raw);
     PtiloArtworkItem? knownWork;
     for (final w in widget.illustrations) {
@@ -381,13 +379,22 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         }
       }
     }
-    final knownHandle = (knownWork?.authorHandle ?? '').trim();
-    final knownAvatar = (knownWork?.authorAvatarUrl ?? '').trim();
-    final displayName = widget.workspace.displayTitle.trim();
+    final hint = _controller.xArtistHints[_artistId];
+    final knownHandle = (hint?.handle ?? knownWork?.authorHandle ?? '')
+        .trim()
+        .replaceFirst(RegExp(r'^@+'), '');
+    final knownAvatar = (hint?.avatarUrl ?? knownWork?.authorAvatarUrl ?? '')
+        .trim();
+    final rawDisplay = widget.workspace.displayTitle.trim();
+    final displayName = rawDisplay.isNotEmpty
+        ? rawDisplay
+        : (hint?.displayName ?? '').trim();
     final resolvedUserId = isNumeric ? raw : null;
     final resolvedHandle = isNumeric
         ? (knownHandle.isNotEmpty ? knownHandle : null)
-        : (raw.isNotEmpty ? raw : null);
+        : (raw.isNotEmpty
+              ? raw
+              : (knownHandle.isNotEmpty ? knownHandle : null));
     final initialUser = <String, Object?>{
       'id': ?resolvedUserId,
       'handle': ?resolvedHandle,

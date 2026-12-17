@@ -108,7 +108,12 @@ extension _PtiloXSections on _PtiloXPageState {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 960),
         child: ListView(
-          padding: EdgeInsets.all(gap * 2),
+          padding: EdgeInsets.fromLTRB(
+            gap * 2,
+            gap * 2,
+            gap * 2,
+            gap * 2 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             if (_capabilities != null && !_available) ...[
               _buildDegradedBanner(context, s, gap),
@@ -505,7 +510,12 @@ extension _PtiloXSections on _PtiloXPageState {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 960),
         child: ListView(
-          padding: EdgeInsets.all(gap * 2),
+          padding: EdgeInsets.fromLTRB(
+            gap * 2,
+            gap * 2,
+            gap * 2,
+            gap * 2 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             if (!_available) ...[
               _buildDegradedBanner(context, s, gap),

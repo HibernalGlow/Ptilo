@@ -32,6 +32,7 @@ final class XUserPresenter extends ChangeNotifier {
   PtiloXPayload? _user;
   String _activeTab = 'tweets';
   bool _loading = false;
+  bool _disposed = false;
   String? _errorCode;
   final Map<String, XTimelinePresenter> _tabPresenters = {};
 
@@ -40,19 +41,32 @@ final class XUserPresenter extends ChangeNotifier {
   bool get loading => _loading;
   String? get errorCode => _errorCode;
 
-  String get resolvedUserId =>
-      _user?['id']?.toString() ?? userId ?? '';
+  String get _cleanUserId {
+    final raw = userId?.trim() ?? '';
+    return raw.startsWith('x:') ? raw.substring(2).trim() : raw;
+  }
+
+  String get _cleanHandle =>
+      (handle ?? '').trim().replaceFirst(RegExp(r'^@+'), '');
+
+  String get resolvedUserId {
+    final loadedId = _user?['id']?.toString().trim() ?? '';
+    if (loadedId.isNotEmpty) return loadedId;
+    final cid = _cleanUserId;
+    if (cid.isNotEmpty && RegExp(r'^\d+$').hasMatch(cid)) return cid;
+    return '';
+  }
 
   XTimelinePresenter? get activeTimeline {
     final uid = resolvedUserId;
     if (uid.isEmpty) return null;
+    final tab = _activeTab;
     return _tabPresenters.putIfAbsent(
-      _activeTab,
+      '$uid:$tab',
       () => XTimelinePresenter(
         client: client,
-        id: 'user:$uid:$_activeTab',
-        loader: (cursor) =>
-            client.userTimeline(uid, tab: _activeTab, cursor: cursor),
+        id: 'user:$uid:$tab',
+        loader: (cursor) => client.userTimeline(uid, tab: tab, cursor: cursor),
       ),
     );
   }
@@ -61,22 +75,45 @@ final class XUserPresenter extends ChangeNotifier {
       error is PtiloBridgeError ? error.code : 'X_UNKNOWN';
 
   Future<void> loadProfile() async {
-    if (_loading) return;
+    if (_loading || _disposed) return;
     _loading = true;
     _errorCode = null;
     notifyListeners();
     try {
-      if (userId != null && userId!.isNotEmpty) {
-        _user = await client.userById(userId!);
-      } else if (handle != null && handle!.isNotEmpty) {
-        _user = await client.userByHandle(handle!);
+      if (!client.hasSessionRef) {
+        try {
+          await client.ensureRestored();
+        } catch (_) {}
       }
-      activeTimeline?.ensureLoaded();
+      if (_disposed) return;
+      final cid = _cleanUserId;
+      final chandle = _cleanHandle;
+      if (cid.isNotEmpty && RegExp(r'^\d+$').hasMatch(cid)) {
+        try {
+          _user = await client.userById(cid);
+        } on PtiloBridgeError catch (error) {
+          if (_disposed || error.code == 'X_AUTHENTICATION_REQUIRED') rethrow;
+          if (chandle.isNotEmpty) {
+            final fallback = await client.userByHandle(chandle);
+            if (fallback['id']?.toString() != cid) rethrow;
+            _user = fallback;
+          } else {
+            rethrow;
+          }
+        }
+      } else if (chandle.isNotEmpty) {
+        _user = await client.userByHandle(chandle);
+      }
     } catch (e) {
       _errorCode = _codeOf(e);
     } finally {
       _loading = false;
-      notifyListeners();
+      if (!_disposed) {
+        if (resolvedUserId.isNotEmpty) {
+          activeTimeline?.ensureLoaded();
+        }
+        notifyListeners();
+      }
     }
   }
 
@@ -125,6 +162,7 @@ final class XUserPresenter extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     for (final p in _tabPresenters.values) {
       p.dispose();
     }

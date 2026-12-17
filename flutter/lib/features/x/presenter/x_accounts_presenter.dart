@@ -16,6 +16,7 @@ final class XAccountSlot {
     required this.name,
     this.profileImageUrl,
     this.browserProfileId,
+    this.sessionFingerprint,
   });
 
   final String id;
@@ -23,12 +24,14 @@ final class XAccountSlot {
   final String name;
   final String? profileImageUrl;
   final String? browserProfileId;
+  final String? sessionFingerprint;
 
   Map<String, Object?> toJson() => {
     'id': id,
     'handle': handle,
     'name': name,
     if (profileImageUrl != null) 'profileImageUrl': profileImageUrl,
+    if (sessionFingerprint != null) 'sessionFingerprint': sessionFingerprint,
     if (browserProfileId != null) 'browserProfileId': browserProfileId,
   };
 
@@ -42,6 +45,7 @@ final class XAccountSlot {
       handle: handle,
       name: raw['name']?.toString() ?? handle,
       profileImageUrl: raw['profileImageUrl']?.toString(),
+      sessionFingerprint: raw['sessionFingerprint']?.toString(),
       browserProfileId: raw['browserProfileId']?.toString(),
     );
   }
@@ -62,6 +66,7 @@ final class XAccountsPresenter extends ChangeNotifier {
   void recordActiveAccount(
     PtiloXPayload account, {
     String? browserProfileId,
+    String? sessionFingerprint,
   }) {
     final id = account['id']?.toString() ?? '';
     final handle = account['handle']?.toString() ?? '';
@@ -71,6 +76,7 @@ final class XAccountsPresenter extends ChangeNotifier {
       handle: handle,
       name: account['name']?.toString() ?? handle,
       profileImageUrl: account['profileImageUrl']?.toString(),
+      sessionFingerprint: sessionFingerprint,
       browserProfileId:
           browserProfileId ??
           _slots

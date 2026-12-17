@@ -8,10 +8,17 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_media_player/venire_media_player.dart';
 import 'package:ptilo_flutter/core/ptilo_x_client.dart';
 import 'package:ptilo_flutter/features/x/ptilo_x_page.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
+
 import '../x_fixture.dart';
+
+part 'ptilo_x_profile_cases.dart';
+
+part 'ptilo_x_session_cases.dart';
 
 Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
@@ -36,6 +43,7 @@ Future<void> _pumpXPage(
   InMemoryXSecureStore store, {
   Size size = const Size(720, 1800),
   bool autoRefreshOnOpen = true,
+  PtiloSettingsStore? settingsStore,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -51,6 +59,7 @@ Future<void> _pumpXPage(
           client: fixture.client,
           xClient: PtiloXClient(fixture.client, store: store),
           autoRefreshOnOpen: autoRefreshOnOpen,
+          settingsStore: settingsStore,
         ),
       ),
     ),
@@ -102,155 +111,7 @@ void main() {
     });
   }
 
-  testWidgets('shows verified profile and loads its own timeline pages', (
-    tester,
-  ) async {
-    final fixture = XFixture(
-      authenticated: true,
-      available: true,
-      transport: 'twikit',
-    );
-    fixture.handlers['userTimeline'] = (params) {
-      expect(params['userId'], '1001');
-      if (params['cursor'] == 'profile-next') {
-        return {
-          'items': [
-            {'id': 'self-1', 'authorId': '1001', 'text': 'Own first post'},
-            {'id': 'self-2', 'authorId': '1001', 'text': 'Own second post'},
-            {
-              'id': 'self-1',
-              'authorId': '1001',
-              'text': 'Duplicate first post',
-            },
-          ],
-          'nextCursor': null,
-        };
-      }
-      return {
-        'items': [
-          {'id': 'self-1', 'authorId': '1001', 'text': 'Own first post'},
-        ],
-        'nextCursor': 'profile-next',
-      };
-    };
-
-    await _pumpXPage(tester, fixture, InMemoryXSecureStore());
-    await _selectMobileSection(tester, 'Profile');
-
-    expect(find.byKey(const ValueKey('x_profile_title')), findsOneWidget);
-    expect(find.textContaining('@test_account'), findsWidgets);
-    expect(find.text('Fixture account'), findsOneWidget);
-    expect(find.text('Own first post'), findsOneWidget);
-    expect(find.byKey(const ValueKey('x_profile_load_more')), findsOneWidget);
-    expect(find.byKey(const ValueKey('x_import_session_btn')), findsOneWidget);
-
-    final more = find.byKey(const ValueKey('x_profile_load_more'));
-    await tester.ensureVisible(more);
-    await tester.tap(more);
-    await _settle(tester);
-    expect(find.text('Own second post'), findsOneWidget);
-    expect(find.text('Own first post'), findsOneWidget);
-    expect(find.text('Duplicate first post'), findsNothing);
-    expect(
-      fixture.calls.where((call) => call.$1 == 'userTimeline'),
-      hasLength(2),
-    );
-    expect(
-      fixture.calls.lastWhere((call) => call.$1 == 'userTimeline').$2['cursor'],
-      'profile-next',
-    );
-  });
-
-  testWidgets('opening a timeline author shows the shared user profile page', (
-    tester,
-  ) async {
-    final fixture = XFixture(
-      authenticated: true,
-      available: true,
-      transport: 'twikit',
-    );
-    fixture.handlers['homeTimeline'] = (_) => {
-      'items': [
-        {
-          'id': 'author-post',
-          'authorId': 'artist-7',
-          'authorHandle': 'artist_seven',
-          'authorName': 'Artist Seven',
-          'text': 'Post from Artist Seven',
-        },
-      ],
-      'nextCursor': null,
-    };
-    fixture.handlers['userById'] = (_) => {
-      'id': 'artist-7',
-      'handle': 'artist_seven',
-      'name': 'Artist Seven',
-      'description': 'Profile opened from a post',
-    };
-    fixture.handlers['userTimeline'] = (_) => {
-      'items': <XData>[],
-      'nextCursor': null,
-    };
-
-    await _pumpXPage(tester, fixture, InMemoryXSecureStore());
-    await tester.tap(find.text('@artist_seven'));
-    await _settle(tester);
-
-    expect(find.byKey(const ValueKey('x_user_hero_banner')), findsOneWidget);
-    expect(find.byKey(const ValueKey('x_user_profile_tabs')), findsOneWidget);
-    expect(find.byKey(const ValueKey('x_user_follow_btn')), findsOneWidget);
-    expect(find.text('Profile opened from a post'), findsOneWidget);
-    expect(fixture.calls.where((call) => call.$1 == 'userById'), hasLength(1));
-  });
-
-  testWidgets('profile request failure stays an error and can be retried', (
-    tester,
-  ) async {
-    final fixture = XFixture(
-      authenticated: true,
-      available: true,
-      transport: 'twikit',
-    );
-    var fail = true;
-    fixture.handlers['userTimeline'] = (_) {
-      if (fail) {
-        throw const PtiloBridgeError(
-          code: 'X_RATE_LIMITED',
-          message: 'rate limited',
-        );
-      }
-      return {'items': <XData>[], 'nextCursor': null};
-    };
-
-    await _pumpXPage(tester, fixture, InMemoryXSecureStore());
-    await _selectMobileSection(tester, 'Profile');
-    await _settle(tester);
-    expect(find.byKey(const ValueKey('x_error_message')), findsOneWidget);
-    expect(find.text('No results'), findsNothing);
-
-    fail = false;
-    await tester.tap(find.byKey(const ValueKey('x_profile_refresh')));
-    await _settle(tester);
-    expect(find.text('No results'), findsOneWidget);
-    expect(find.byKey(const ValueKey('x_error_message')), findsNothing);
-  });
-
-  testWidgets(
-    'unverified profile shows session recovery and no empty profile',
-    (tester) async {
-      final fixture = XFixture(available: true, transport: 'twikit');
-
-      await _pumpXPage(tester, fixture, InMemoryXSecureStore());
-      await _selectMobileSection(tester, 'Profile');
-
-      expect(find.byKey(const ValueKey('x_profile_title')), findsNothing);
-      expect(
-        find.byKey(const ValueKey('x_import_session_btn')),
-        findsOneWidget,
-      );
-      expect(fixture.calls.where((call) => call.$1 == 'userTimeline'), isEmpty);
-    },
-  );
+  _profileAndDetailCases();
 
   testWidgets('editing a search clears its previous request error', (
     tester,
@@ -515,216 +376,7 @@ void main() {
     },
   );
 
-  testWidgets(
-    'imports Cookie Editor JSON, clears input immediately, and never echoes secrets',
-    (tester) async {
-      var authed = false;
-      final fixture = XFixture(authenticated: false, available: false);
-      final store = InMemoryXSecureStore();
-      fixture.handlers['session.importBrowserJson'] = (_) {
-        authed = true;
-        return {
-          'sessionRef': 'ref-1',
-          'envelope': {
-            'version': 1,
-            'reference': 'r1',
-            'nonce': 'nonce',
-            'ciphertext': 'sealed',
-          },
-        };
-      };
-      fixture.handlers['capabilities'] = (_) => {
-        'authenticated': authed,
-        'available': false,
-        'transport': 'disabled',
-        'searchPosts': false,
-        'searchUsers': false,
-        'userTimeline': false,
-        'like': false,
-        'follow': false,
-      };
-      await _pumpXPage(tester, fixture, store);
-
-      const secretJson =
-          '[{"name":"auth_token","value":"secret_auth_999"},{"name":"ct0","value":"secret_ct0_888"}]';
-      final inputFinder = find.byKey(const ValueKey('x_cookie_json_input'));
-      await tester.enterText(inputFinder, secretJson);
-      await _settle(tester);
-
-      final importBtn = find.byKey(const ValueKey('x_import_session_btn'));
-      await tester.ensureVisible(importBtn);
-      await tester.tap(importBtn);
-      await _settle(tester);
-
-      final importCall = fixture.calls.singleWhere(
-        (c) => c.$1 == 'session.importBrowserJson',
-      );
-      expect(importCall.$2['browserJson'], secretJson);
-      expect(find.textContaining('secret_auth_999'), findsNothing);
-      expect(find.textContaining('secret_ct0_888'), findsNothing);
-      expect(find.byKey(const ValueKey('x_notice_message')), findsOneWidget);
-      expect(find.byKey(const ValueKey('x_degraded_banner')), findsOneWidget);
-      await _selectMobileSection(tester, 'Profile');
-      final inputWidget = tester.widget<TextField>(inputFinder);
-      expect(inputWidget.controller!.text, isEmpty);
-      expect(find.byKey(const ValueKey('x_verified_account')), findsOneWidget);
-      expect(find.textContaining('@test_account'), findsAtLeastNWidgets(2));
-      expect(fixture.calls.where((c) => c.$1 == 'account'), hasLength(1));
-      expect(fixture.storedSession, isNotNull);
-    },
-  );
-
-  testWidgets('clears a restored session rejected by X during account check', (
-    tester,
-  ) async {
-    var authenticated = true;
-    final fixture = XFixture(authenticated: true, available: true);
-    final store = InMemoryXSecureStore()
-      ..values['ptilo.x.session.v1'] = jsonEncode({
-        'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-        'envelope': {'ciphertext': 'saved-envelope'},
-      });
-    fixture.handlers['capabilities'] = (_) => {
-      'authenticated': authenticated,
-      'available': true,
-      'transport': 'twikit',
-      'searchPosts': authenticated,
-      'searchUsers': authenticated,
-      'userTimeline': authenticated,
-      'like': authenticated,
-      'follow': authenticated,
-    };
-    fixture.handlers['account'] = (_) {
-      authenticated = false;
-      throw const PtiloBridgeError(
-        code: 'X_AUTHENTICATION_REQUIRED',
-        message: 'expired session',
-      );
-    };
-
-    await _pumpXPage(tester, fixture, store);
-
-    expect(store.values, isEmpty);
-    expect(fixture.storedSession, isNull);
-    expect(find.byKey(const ValueKey('x_verified_account')), findsNothing);
-    expect(find.text('No local session'), findsOneWidget);
-    await _selectMobileSection(tester, 'Search & timeline');
-    final submit = tester.widget<FilledButton>(
-      find.byKey(const ValueKey('x_search_submit_btn')),
-    );
-    expect(submit.onPressed, isNull);
-    expect(fixture.calls.where((c) => c.$1 == 'searchPosts'), isEmpty);
-  });
-
-  testWidgets('keeps a session after a temporary account verification error', (
-    tester,
-  ) async {
-    final fixture = XFixture(authenticated: true, available: true);
-    final store = InMemoryXSecureStore()
-      ..values['ptilo.x.session.v1'] = jsonEncode({
-        'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-        'envelope': {'ciphertext': 'saved-envelope'},
-      });
-    fixture.handlers['account'] = (_) => throw const PtiloBridgeError(
-      code: 'X_REQUEST_FAILED',
-      message: 'network unavailable',
-    );
-
-    await _pumpXPage(tester, fixture, store);
-
-    expect(fixture.storedSession, isNotNull);
-    expect(find.byKey(const ValueKey('x_account_unverified')), findsOneWidget);
-    await _selectMobileSection(tester, 'Search & timeline');
-    final submit = tester.widget<FilledButton>(
-      find.byKey(const ValueKey('x_search_submit_btn')),
-    );
-    expect(submit.onPressed, isNull);
-    expect(fixture.calls.where((c) => c.$1 == 'searchPosts'), isEmpty);
-  });
-
-  testWidgets('supports WebDAV push, pull, and revoke with remote option', (
-    tester,
-  ) async {
-    var authed = true;
-    final fixture = XFixture(authenticated: true, available: false);
-    final store = InMemoryXSecureStore()
-      ..values['ptilo.x.session.v1'] = jsonEncode({
-        'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-        'envelope': {'ciphertext': 'saved-envelope'},
-      });
-    fixture.handlers['capabilities'] = (_) => {
-      'authenticated': authed,
-      'available': false,
-      'transport': 'disabled',
-      'searchPosts': false,
-      'searchUsers': false,
-      'userTimeline': false,
-      'like': false,
-      'follow': false,
-    };
-    var currentRef = 'ref-restored';
-    fixture.handlers['session.pull'] = (_) {
-      currentRef = 'ref-pulled';
-      return {
-        'sessionRef': currentRef,
-        'envelope': {
-          'version': 1,
-          'reference': 'r2',
-          'nonce': 'nonce',
-          'ciphertext': 'sealed',
-        },
-        'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-      };
-    };
-    fixture.handlers['session.revoke'] = (params) {
-      if (params['sessionRef'] == currentRef) {
-        authed = false;
-      }
-      return {'revoked': true};
-    };
-    await _pumpXPage(tester, fixture, store);
-    await _selectMobileSection(tester, 'Profile');
-
-    final pushBtn = find.byKey(const ValueKey('x_push_session_btn'));
-    await tester.ensureVisible(pushBtn);
-    await tester.tap(pushBtn);
-    await _settle(tester);
-    expect(fixture.calls.where((c) => c.$1 == 'session.push'), hasLength(1));
-
-    final pullBtn = find.byKey(const ValueKey('x_pull_session_btn'));
-    await tester.ensureVisible(pullBtn);
-    await tester.tap(pullBtn);
-    await _settle(tester);
-    expect(fixture.calls.where((c) => c.$1 == 'session.pull'), hasLength(1));
-
-    await _selectMobileSection(tester, 'Profile');
-    final revokeBtn = find.byKey(const ValueKey('x_revoke_session_btn'));
-    await tester.ensureVisible(revokeBtn);
-    await tester.tap(revokeBtn);
-    await _settle(tester);
-
-    await tester.tap(find.byType(CheckboxListTile));
-    await _settle(tester);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(FilledButton),
-      ),
-    );
-    await _settle(tester);
-
-    expect(
-      fixture.calls.where(
-        (c) => c.$1 == 'session.revoke' && c.$2['sessionRef'] == 'ref-pulled',
-      ),
-      hasLength(1),
-    );
-    expect(
-      fixture.calls.where((c) => c.$1 == 'session.removeRemote'),
-      hasLength(1),
-    );
-    expect(store.values['ptilo.x.session.v1'], isNull);
-  });
+  _sessionCases();
 
   testWidgets(
     'runs search, pagination, like, and surfaces X_RESULT_UNKNOWN without auto-replay',
@@ -961,94 +613,6 @@ void main() {
     expect(find.byKey(const ValueKey('x_verified_account')), findsOneWidget);
     expect(fixture.storedSession, isNotNull);
   });
-
-  testWidgets(
-    'switches between Flare social feed and waterfall and opens image detail on tap',
-    (tester) async {
-      final fixture = XFixture(
-        authenticated: true,
-        available: true,
-        transport: 'twikit',
-      );
-      fixture.handlers['homeTimeline'] = (_) => {
-        'items': [
-          {
-            'id': 'photo-post-1',
-            'authorId': 'u-99',
-            'authorHandle': 'flare_artist',
-            'authorName': 'Flare Artist',
-            'text': 'Sunset study over the bay',
-            'createdAt': '2026-12-15T05:00:00Z',
-            'replyCount': 4,
-            'retweetCount': 12,
-            'favoriteCount': 88,
-            'media': [
-              {
-                'kind': 'photo',
-                'previewUrl': 'https://img.example/sunset-1.jpg',
-                'width': 1200,
-                'height': 900,
-              },
-              {
-                'kind': 'photo',
-                'previewUrl': 'https://img.example/sunset-2.jpg',
-                'width': 1200,
-                'height': 900,
-              },
-            ],
-          },
-        ],
-        'nextCursor': null,
-      };
-      final store = InMemoryXSecureStore();
-      await _pumpXPage(tester, fixture, store);
-
-      // Default mode is Flare-styled social feed.
-      expect(find.byKey(const ValueKey('x_view_mode_switch')), findsOneWidget);
-      expect(find.text('@flare_artist'), findsOneWidget);
-      expect(find.text('Sunset study over the bay'), findsOneWidget);
-
-      // Tapping an image in feed opens the detail pane at that media index.
-      final secondTile = find.byKey(
-        const ValueKey('x_media_tile_photo-post-1_1'),
-      );
-      expect(secondTile, findsOneWidget);
-      await tester.tap(secondTile);
-      await _settle(tester);
-      expect(find.byKey(const ValueKey('x_work_detail_pane')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('x_detail_image_photo-post-1_1')),
-        findsOneWidget,
-      );
-
-      // Close detail pane.
-      await tester.tap(find.byKey(const ValueKey('x_detail_close_btn')));
-      await _settle(tester);
-      expect(find.byKey(const ValueKey('x_work_detail_pane')), findsNothing);
-
-      // Switch to Waterfall mode and tap media card to open detail pane.
-      await tester.tap(find.text('Waterfall'));
-      await _settle(tester);
-      expect(
-        find.byKey(const ValueKey('x_waterfall_grid_home')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('x_waterfall_card_photo-post-1')),
-        findsOneWidget,
-      );
-
-      await tester.tap(
-        find.byKey(const ValueKey('x_media_tile_photo-post-1_0')),
-      );
-      await _settle(tester);
-      expect(find.byKey(const ValueKey('x_work_detail_pane')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('x_detail_image_photo-post-1_0')),
-        findsOneWidget,
-      );
-    },
-  );
 
   testWidgets(
     'like saves locally optimistically without blocking and notifies on background mirror failure',

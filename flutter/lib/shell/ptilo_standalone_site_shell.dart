@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_bottom_dock_suppression.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -428,7 +431,15 @@ class _StandalonePhoneBottomDockScaffold extends StatefulWidget {
 
 class _StandalonePhoneBottomDockScaffoldState
     extends State<_StandalonePhoneBottomDockScaffold> {
+  final PtiloBottomDockSuppressionController _dockSuppression =
+      PtiloBottomDockSuppressionController();
   bool _scrollHidden = false;
+
+  @override
+  void dispose() {
+    _dockSuppression.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant _StandalonePhoneBottomDockScaffold oldWidget) {
@@ -439,7 +450,11 @@ class _StandalonePhoneBottomDockScaffoldState
   }
 
   bool _onScrollUpdate(ScrollUpdateNotification notification) {
-    if (!widget.hideOnScroll || !widget.bottomDockVisible) return false;
+    if (!widget.hideOnScroll ||
+        !widget.bottomDockVisible ||
+        _dockSuppression.isSuppressed) {
+      return false;
+    }
     if (notification.metrics.axis != Axis.vertical) return false;
     final delta = notification.scrollDelta ?? 0.0;
     if (notification.metrics.pixels <= 0 && _scrollHidden) {
@@ -454,10 +469,8 @@ class _StandalonePhoneBottomDockScaffoldState
 
   @override
   Widget build(BuildContext context) {
-    final effectiveVisible =
-        widget.bottomDockVisible &&
-        widget.mobileIds.isNotEmpty &&
-        (!widget.hideOnScroll || !_scrollHidden);
+    final mq = MediaQuery.of(context);
+    final keyboardOpen = mq.viewInsets.bottom > 0;
     final selected = widget.activeId == null
         ? -1
         : widget.mobileIds.indexOf(widget.activeId!);
@@ -466,74 +479,98 @@ class _StandalonePhoneBottomDockScaffoldState
         widget.workspaceConfig != null &&
         widget.workspaceConfig!.workspaces.length >= 2;
     final isDocked = widget.style == VenireDockStyle.expressiveDocked;
+    final dockHeight = isDocked ? 72.0 : 74.0;
     final chromeTopInset = VenireWindowChromeScope.topInsetOf(context);
 
-    final stack = Stack(
-      children: [
-        Positioned.fill(
-          child: SafeArea(
-            top: chromeTopInset <= 0,
-            bottom: false,
-            child: NotificationListener<ScrollUpdateNotification>(
-              onNotification: _onScrollUpdate,
-              child: widget.body,
-            ),
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: VenireFloatingNavigation(
-            reduceMotion: widget.reduceMotion,
-            visible: effectiveVisible,
-            selectedIndex: selected < 0 ? null : selected,
-            style: widget.style,
-            labelMode: widget.labelMode,
-            hub: showSpaceOrb
-                ? VenireMobileWorkspaceDockButton(
-                    config: widget.workspaceConfig!,
-                    compact: isDocked,
-                  )
-                : null,
-            hubAnchor: isDocked
-                ? VenireDockAnchor.bottomEnd
-                : VenireDockAnchor.floatingBeside,
-            onDestinationSelected: (index) =>
-                widget.onSelectEntry(widget.mobileIds[index]),
-            destinations: [
-              for (final id in widget.mobileIds)
-                () {
-                  final spec = widget.specById[id]!;
-                  return VenireFloatingDestination(
-                    energyFamily: spec.energyFamily,
-                    layers: spec.isAction
-                        ? null
-                        : (widget.layers[id] ?? spec.defaultLayers),
-                    layeredIcon: widget.layeredIcons,
-                    label: spec.label,
-                    glyph: spec.glyph,
-                    icon: spec.icon,
-                    selectedIcon: spec.selectedIcon,
-                  );
-                }(),
-            ],
-          ),
-        ),
-        if (effectiveVisible && widget.showBottomDockBubble)
-          Positioned(
-            right: 12,
-            bottom: showSpaceOrb ? 84 : 18,
-            child: SafeArea(
-              top: false,
-              child: BottomBarWorkspaceChip(
-                controller: widget.bubbleController,
-                onSelectWorkspace: widget.onSelectBubble,
-                imageBuilder: widget.bubbleImageBuilder,
+    final stack = ListenableBuilder(
+      listenable: _dockSuppression,
+      child: widget.body,
+      builder: (context, bodyChild) {
+        final effectiveVisible =
+            !keyboardOpen &&
+            widget.bottomDockVisible &&
+            !_dockSuppression.isSuppressed &&
+            widget.mobileIds.isNotEmpty &&
+            (!widget.hideOnScroll || !_scrollHidden);
+        final effectiveBottomPadding = effectiveVisible
+            ? math.max(mq.padding.bottom, mq.viewPadding.bottom + dockHeight)
+            : mq.padding.bottom;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: MediaQuery(
+                data: mq.copyWith(
+                  padding: mq.padding.copyWith(bottom: effectiveBottomPadding),
+                ),
+                child: SafeArea(
+                  top: chromeTopInset <= 0,
+                  bottom: false,
+                  child: PtiloBottomDockSuppressionScope(
+                    controller: _dockSuppression,
+                    child: NotificationListener<ScrollUpdateNotification>(
+                      onNotification: _onScrollUpdate,
+                      child: bodyChild!,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-      ],
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: VenireFloatingNavigation(
+                reduceMotion: widget.reduceMotion,
+                visible: effectiveVisible,
+                selectedIndex: selected < 0 ? null : selected,
+                style: widget.style,
+                labelMode: widget.labelMode,
+                hub: showSpaceOrb
+                    ? VenireMobileWorkspaceDockButton(
+                        config: widget.workspaceConfig!,
+                        compact: isDocked,
+                      )
+                    : null,
+                hubAnchor: isDocked
+                    ? VenireDockAnchor.bottomEnd
+                    : VenireDockAnchor.floatingBeside,
+                onDestinationSelected: (index) =>
+                    widget.onSelectEntry(widget.mobileIds[index]),
+                destinations: [
+                  for (final id in widget.mobileIds)
+                    () {
+                      final spec = widget.specById[id]!;
+                      return VenireFloatingDestination(
+                        energyFamily: spec.energyFamily,
+                        layers: spec.isAction
+                            ? null
+                            : (widget.layers[id] ?? spec.defaultLayers),
+                        layeredIcon: widget.layeredIcons,
+                        label: spec.label,
+                        glyph: spec.glyph,
+                        icon: spec.icon,
+                        selectedIcon: spec.selectedIcon,
+                      );
+                    }(),
+                ],
+              ),
+            ),
+            if (effectiveVisible && widget.showBottomDockBubble)
+              Positioned(
+                right: 12,
+                bottom: showSpaceOrb ? 84 : 18,
+                child: SafeArea(
+                  top: false,
+                  child: BottomBarWorkspaceChip(
+                    controller: widget.bubbleController,
+                    onSelectWorkspace: widget.onSelectBubble,
+                    imageBuilder: widget.bubbleImageBuilder,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
 
     return Scaffold(

@@ -902,12 +902,9 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
       child: shellContent,
     );
     final gestureWrapped = _withWorkspaceGestures(context, syncAwareContent);
-    final nestedBackContent = PtiloNestedBackScope(
-      onConsume: _consumeNestedBack,
-      child: VenireMagneticLensScope(
-        enabled: _settingsStore.boolValue('cards.masonryHoverMagnifier', false),
-        child: gestureWrapped,
-      ),
+    final nestedBackContent = VenireMagneticLensScope(
+      enabled: _settingsStore.boolValue('cards.masonryHoverMagnifier', false),
+      child: gestureWrapped,
     );
     if (hasMotionScope) return nestedBackContent;
     return VenireMotionScope(tier: resolvedTier, child: nestedBackContent);
