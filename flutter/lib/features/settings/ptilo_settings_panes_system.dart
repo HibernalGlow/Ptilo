@@ -9,7 +9,6 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_gesture_commands/venire_gesture_commands.dart';
 
-import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_booru_and_filter_dialogs.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_download_path_planner_card.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_diagnostics_center_pane.dart';
@@ -17,7 +16,6 @@ import 'package:ptilo_flutter/features/settings/ptilo_fushi_media_player_pane.da
 import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart';
 import 'package:ptilo_flutter/features/library/ptilo_site_tag_panel.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_ai_translate_live_stage.dart';
-import 'package:ptilo_flutter/features/settings/ptilo_tag_dictionary_settings_section.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bookmark_novel_download_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_mute_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_permission_center_pane.dart';
@@ -445,153 +443,14 @@ class _PtiloSystemSettingsDetailPaneState
     ];
   }
 
-  List<Widget> _buildAiTranslatePane(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    const models = [
-      ('Real-ESRGAN', '4MB', '通用动漫超分，速度快'),
-      ('Real-CUGAN', '4MB', '动漫专用，线条更锐利'),
-      ('U2Net-P', '4MB', '通用快速抠图，体积小'),
-      ('ISNet-Anime', '84MB', '动漫角色专用，发丝精细'),
-    ];
-
-    return [
-      VenireSettingsWideSlot(
-        child: PtiloAiTranslateLiveStage(
-          controller: widget.controller,
-          settingsStore: widget.settingsStore,
-        ),
+  List<Widget> _buildAiTranslatePane(BuildContext context) => [
+    VenireSettingsWideSlot(
+      child: PtiloAiTranslateLiveStage(
+        controller: widget.controller,
+        settingsStore: widget.settingsStore,
       ),
-      PtiloSettingsGroupCard(
-        title: ptiloL10n(
-          context,
-          'MediaAI 端侧离线模型 (6/8)',
-          'MediaAI Offline Models (6/8)',
-        ),
-        subtitle: ptiloL10n(
-          context,
-          '已占用本地空间 293.1 MB · 缺失时在 AI 工坊自动引导下载',
-          '293.1 MB local storage · auto-guided download when missing',
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < models.length; i++)
-              PtiloSegmentedTile(
-                index: i,
-                count: models.length,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                models[i].$1,
-                                style: tt.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: scheme.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  models[i].$2,
-                                  style: tt.labelSmall?.copyWith(
-                                    fontSize: 10,
-                                    color: scheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Text(
-                            models[i].$3,
-                            style: tt.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          GlyphIcon(
-                            AppGlyphs.check,
-                            size: 13,
-                            color: scheme.onPrimaryContainer,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            ptiloL10n(context, '已就绪', 'Ready'),
-                            style: tt.labelSmall?.copyWith(
-                              color: scheme.onPrimaryContainer,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 10),
-            FilledButton.tonalIcon(
-              key: const ValueKey('settings_open_ai_compare_preview'),
-              onPressed: () {
-                final pool = widget.controller.knownArtworksPool;
-                final sample = pool.isNotEmpty
-                    ? pool.first
-                    : PtiloWorkspaceController.catalog.first;
-                showPtiloAiCompareDialog(
-                  context,
-                  title: sample.displayTitle(
-                    widget.controller.translationStyle,
-                    widget.controller.translationEnabled,
-                  ),
-                  originalUrl: sample.previewUrl,
-                  enhancedUrl: sample.previewUrl,
-                  client: widget.controller.client,
-                  fallbackTopColor: sample.topColor,
-                  fallbackBottomColor: sample.bottomColor,
-                );
-              },
-              icon: const GlyphIcon(AppGlyphs.flip, size: 16),
-              label: Text(
-                ptiloL10n(context, 'AI 分屏对比预览', 'AI Split Compare Preview'),
-              ),
-            ),
-          ],
-        ),
-      ),
-      VenireSettingsWideSlot(
-        child: PtiloTagDictionarySettingsSection(
-          client: widget.controller.client,
-          settingsStore: widget.settingsStore,
-        ),
-      ),
-    ];
-  }
+    ),
+  ];
 
   List<Widget> _buildMutePane(BuildContext context) => [
     VenireSettingsWideSlot(

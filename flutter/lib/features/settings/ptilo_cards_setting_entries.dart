@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide WidgetSpan;
+import 'package:ptilo_flutter/features/detail/translation/ptilo_detail_translation_scope.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_layout_density_sheet.dart';
@@ -168,6 +169,7 @@ class _PtiloRealArtworkPreviewCardState
     void noop() {}
 
     final card = PtiloCardSettingsScope(
+      translateContent: false,
       store: widget.store,
       child: PtiloOverlayArtworkCard(
         artwork: widget.artwork,
@@ -212,6 +214,9 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
   final sectionLabel = ptiloL10n(context, '画框与卡片', 'Cards');
 
   final showTitle = store.boolValue('cards.cardShowTitle', true);
+  final contentStrings = ptiloContentStrings(context);
+  final followCheck = store.boolValue('cards.followCheck', true);
+  final followTint = store.boolValue('cards.followTint', true);
   final showAuthor = store.boolValue('cards.cardShowAuthor', true);
   final showAvatar = store.boolValue('cards.cardShowAuthorAvatar', true);
   final showBadges = store.boolValue('cards.cardShowBadges', true);
@@ -456,8 +461,11 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
     ),
     VenireSettingEntry(
       id: 'cards.author',
-      keys: const ['cards.cardShowAuthor', 'cards.cardShowAuthorAvatar'],
-      label: t.ptilo.show_artist_name,
+      keys: const [
+        'cards.cardShowAuthor', 'cards.cardShowAuthorAvatar',
+        'cards.followCheck', 'cards.followTint',
+      ],
+      label: contentStrings.authorIndicators,
       sectionLabel: sectionLabel,
       icon: Icons.person_outline_rounded,
       importance: 3,
@@ -465,35 +473,39 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       visible: true,
       onOpenInSettings: onOpenCardsSettings,
       editorBuilder: (_) => Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: AlignmentDirectional.centerStart,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PtiloExpressiveToggleChip(
-                label: ptiloL10n(context, '画师名', 'Name'),
-                selected: showAuthor,
-                leading: Icon(
-                  Icons.person_rounded,
-                  size: 12,
-                  color: showAuthor ? scheme.primary : scheme.onSurfaceVariant,
-                ),
-                onTap: () => setBool('cards.cardShowAuthor', !showAuthor),
+        padding: const EdgeInsets.only(top: 2),
+        child: Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            PtiloExpressiveToggleChip(
+              label: ptiloL10n(context, '画师名', 'Name'),
+              selected: showAuthor,
+              icon: Icons.person_rounded,
+              onTap: () => setBool('cards.cardShowAuthor', !showAuthor),
+            ),
+            PtiloExpressiveToggleChip(
+              label: ptiloL10n(context, '头像', 'Avatar'),
+              selected: showAvatar,
+              leading: VenireCreatorAvatar(
+                name: ptiloSamplePreviewArtwork.artistName,
+                size: 15,
               ),
-              const SizedBox(width: 6),
-              PtiloExpressiveToggleChip(
-                label: ptiloL10n(context, '头像', 'Avatar'),
-                selected: showAvatar,
-                leading: VenireCreatorAvatar(
-                  name: ptiloSamplePreviewArtwork.artistName,
-                  size: 15,
-                ),
-                onTap: () => setBool('cards.cardShowAuthorAvatar', !showAvatar),
-              ),
-            ],
-          ),
+              onTap: () => setBool('cards.cardShowAuthorAvatar', !showAvatar),
+            ),
+            PtiloExpressiveToggleChip(
+              key: const ValueKey('ptilo_follow_check'),
+              label: contentStrings.followCheck,
+              selected: followCheck,
+              onTap: () => setBool('cards.followCheck', !followCheck),
+            ),
+            PtiloExpressiveToggleChip(
+              key: const ValueKey('ptilo_follow_tint'),
+              label: contentStrings.followTint,
+              selected: followTint,
+              onTap: () => setBool('cards.followTint', !followTint),
+            ),
+          ],
         ),
       ),
     ),
@@ -889,14 +901,14 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
         ),
       ),
     ),
-    // ---- Ring 3 (importance: 2)：推荐画师数量滑块，1x1 与画师名称并排紧贴主舞台 ----
+    // ---- Ring 3 (importance: 3)：推荐画师数量滑块，1x1 与画师名称并排紧贴主舞台 ----
     VenireSettingEntry(
       id: 'cards.recommended_artists',
       keys: const ['cards.recommendedArtistPreviewCount'],
       label: ptiloL10n(context, '推荐画师作品数', 'Artist Previews'),
       sectionLabel: sectionLabel,
       icon: Icons.people_outline_rounded,
-      importance: 2,
+      importance: 3,
       bentoWeight: 1.2,
       visible: true,
       onOpenInSettings: onOpenCardsSettings,

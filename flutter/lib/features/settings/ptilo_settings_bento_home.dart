@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/features/detail/translation/ptilo_detail_translation_scope.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
@@ -275,9 +276,7 @@ class PtiloSettingsBentoHome extends StatelessWidget {
                   icon: Icons.bolt_rounded,
                   shape: M3EShapeKind.softBurst,
                   title: t.ptilo.translation_ai,
-                  caption: controller.translationEnabled
-                      ? t.ptilo.on_device_on
-                      : t.ptilo.image_recognition_rules,
+                  caption: PtiloContentTranslationSettings(settingsStore).label(context),
                   bg: scheme.tertiaryContainer,
                   fg: scheme.onTertiaryContainer,
                   selected: _isSelected(PtiloSettingSection.aiTranslate),
