@@ -9,7 +9,7 @@ use hyper::{
     service::service_fn,
 };
 use hyper_util::rt::TokioIo;
-use std::{convert::Infallible, io, sync::Arc, time::Duration};
+use std::{convert::Infallible, future::Future, io, pin::Pin, sync::Arc, time::Duration};
 use tgcli_embedded::{TelegramError, VideoDownload};
 use tokio::{
     net::TcpListener,
@@ -20,6 +20,32 @@ use tokio::{
 use crate::social_cache::{SITE_TELEGRAM, SocialCacheStore};
 
 pub(super) type VideoChunkCache = (Arc<SocialCacheStore>, String);
+
+trait VideoSource: Send + Sync {
+    fn size(&self) -> u64;
+    fn mime(&self) -> &'static str;
+    fn chunk(
+        &self,
+        index: u64,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, TelegramError>> + Send + '_>>;
+}
+
+impl VideoSource for VideoDownload {
+    fn size(&self) -> u64 {
+        VideoDownload::size(self)
+    }
+
+    fn mime(&self) -> &'static str {
+        VideoDownload::mime(self)
+    }
+
+    fn chunk(
+        &self,
+        index: u64,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, TelegramError>> + Send + '_>> {
+        Box::pin(VideoDownload::chunk(self, index))
+    }
+}
 
 pub(super) struct Playback {
     pub id: String,
@@ -38,6 +64,13 @@ impl Playback {
         video: VideoDownload,
         cache: Option<VideoChunkCache>,
     ) -> Result<Self, TelegramError> {
+        Self::start_source(video, cache).await
+    }
+
+    async fn start_source(
+        video: impl VideoSource + 'static,
+        cache: Option<VideoChunkCache>,
+    ) -> Result<Self, TelegramError> {
         let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
             .await
             .map_err(|_| TelegramError::Unavailable)?;
@@ -48,7 +81,7 @@ impl Playback {
         let id = hex::encode(rand::random::<[u8; 24]>());
         let path = format!("/{id}/media");
         let url = format!("http://{host}{path}");
-        let video = Arc::new(video);
+        let video: Arc<dyn VideoSource> = Arc::new(video);
         let server = tokio::spawn(async move {
             // Aborting the listener also drops in-flight connections and downloads.
             let mut connections = JoinSet::new();
@@ -110,7 +143,7 @@ fn empty() -> Body {
 
 async fn serve(
     request: Request<Incoming>,
-    video: Arc<VideoDownload>,
+    video: Arc<dyn VideoSource>,
     host: String,
     path: String,
     cache: Option<VideoChunkCache>,
@@ -168,13 +201,8 @@ async fn serve(
                         .and_then(Result::ok)
                         .ok_or_else(|| io::Error::other("Video unavailable"))?;
                     if let Some((ref store, ref media_key)) = cache {
-                        let _ = store.put_video_chunk(
-                            SITE_TELEGRAM,
-                            None,
-                            media_key,
-                            index,
-                            &fetched,
-                        );
+                        let _ =
+                            store.put_video_chunk(SITE_TELEGRAM, None, media_key, index, &fetched);
                     }
                     fetched
                 };
@@ -193,6 +221,34 @@ async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use reqwest::StatusCode;
+
+    struct TestVideo(Vec<u8>);
+
+    impl VideoSource for TestVideo {
+        fn size(&self) -> u64 {
+            self.0.len() as u64
+        }
+
+        fn mime(&self) -> &'static str {
+            "video/mp4"
+        }
+
+        fn chunk(
+            &self,
+            index: u64,
+        ) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, TelegramError>> + Send + '_>> {
+            Box::pin(async move {
+                let start = (index * VideoDownload::CHUNK) as usize;
+                let end = (start + VideoDownload::CHUNK as usize).min(self.0.len());
+                if start >= end {
+                    return Err(TelegramError::Unavailable);
+                }
+                Ok(self.0[start..end].to_vec())
+            })
+        }
+    }
+
     #[test]
     fn ranges_support_seeking_and_reject_invalid_reads() {
         for (range, expected) in [
@@ -208,5 +264,102 @@ mod tests {
         ] {
             assert_eq!(bounds(range, 10), expected);
         }
+        assert_eq!(bounds("bytes=0-", 0), None);
+    }
+
+    #[tokio::test]
+    async fn playback_stream_serves_head_and_range_bytes_across_chunks() {
+        let payload = (0..VideoDownload::CHUNK as usize + 23)
+            .map(|index| (index % 251) as u8)
+            .collect::<Vec<_>>();
+        let expected = payload[VideoDownload::CHUNK as usize - 5..].to_vec();
+        let playback = Playback::start_source(TestVideo(payload), None)
+            .await
+            .unwrap();
+        let client = reqwest::Client::new();
+
+        let head = client.head(&playback.url).send().await.unwrap();
+        assert_eq!(head.status(), StatusCode::OK);
+        assert_eq!(
+            head.headers()[reqwest::header::CONTENT_LENGTH],
+            (VideoDownload::CHUNK + 23).to_string()
+        );
+        assert!(head.bytes().await.unwrap().is_empty());
+
+        let ranged = client
+            .get(&playback.url)
+            .header(
+                reqwest::header::RANGE,
+                format!("bytes={}-", VideoDownload::CHUNK - 5),
+            )
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ranged.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            ranged.headers()[reqwest::header::CONTENT_RANGE],
+            format!(
+                "bytes {}-{}/{}",
+                VideoDownload::CHUNK - 5,
+                VideoDownload::CHUNK + 22,
+                VideoDownload::CHUNK + 23
+            )
+        );
+        assert_eq!(ranged.bytes().await.unwrap().as_ref(), expected.as_slice());
+    }
+
+    #[tokio::test]
+    async fn multiple_playback_streams_remain_available_until_individually_closed() {
+        let first_bytes = b"first telegram video".to_vec();
+        let second_bytes = b"second telegram video".to_vec();
+        let first = Playback::start_source(TestVideo(first_bytes.clone()), None)
+            .await
+            .unwrap();
+        let second = Playback::start_source(TestVideo(second_bytes.clone()), None)
+            .await
+            .unwrap();
+        let first_id = first.id.clone();
+        let first_url = first.url.clone();
+        let second_url = second.url.clone();
+        let mut playbacks = std::collections::HashMap::new();
+        playbacks.insert(first_id.clone(), first);
+        playbacks.insert(second.id.clone(), second);
+        let client = reqwest::Client::new();
+
+        assert_eq!(
+            client
+                .get(&first_url)
+                .send()
+                .await
+                .unwrap()
+                .bytes()
+                .await
+                .unwrap(),
+            first_bytes
+        );
+        assert_eq!(
+            client
+                .get(&second_url)
+                .send()
+                .await
+                .unwrap()
+                .bytes()
+                .await
+                .unwrap(),
+            second_bytes
+        );
+
+        playbacks.remove(&first_id);
+        assert_eq!(
+            client
+                .get(&second_url)
+                .send()
+                .await
+                .unwrap()
+                .bytes()
+                .await
+                .unwrap(),
+            second_bytes
+        );
     }
 }

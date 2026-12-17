@@ -59,6 +59,16 @@ final class TelegramFixture implements PtiloCoreTransport {
         return PtiloBridgeResponse(id: method, ok: false, error: error);
       }
     }
+    if (method == 'download.find_shared_asset') {
+      return PtiloBridgeResponse(
+        id: method,
+        ok: true,
+        result: <String, Object?>{
+          'ok': true,
+          'data': <String, Object?>{'path': null},
+        },
+      );
+    }
     if (!method.startsWith('telegram.')) return fallback.invoke(method, params);
     final key = method.substring('telegram.'.length);
     if (key == 'chats.photo' && handlers[key] == null) {

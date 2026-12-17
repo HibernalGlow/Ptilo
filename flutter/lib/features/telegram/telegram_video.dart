@@ -1,5 +1,30 @@
 part of 'ptilo_telegram_page.dart';
 
+/// Holds one Telegram detail-video handoff between the compact detail surface
+/// and the workspace-owned Reader opener. The payload is single-use and is
+/// released by the consumer when Reader cannot take ownership.
+final class _TelegramVideoPlaybackHandoff {
+  _TelegramVideoPlaybackHandoff._();
+
+  static ReaderPlaybackSurface? _pending;
+  static String? _pendingWorkId;
+
+  static void offer(String workId, ReaderPlaybackSurface surface) {
+    final previous = _pending;
+    _pending = surface;
+    _pendingWorkId = workId;
+  }
+
+  static ({String workId, ReaderPlaybackSurface surface})? take() {
+    final surface = _pending;
+    final workId = _pendingWorkId;
+    _pending = null;
+    _pendingWorkId = null;
+    if (surface == null || workId == null) return null;
+    return (workId: workId, surface: surface);
+  }
+}
+
 class _VideoPreview extends StatelessWidget {
   const _VideoPreview({
     super.key,
@@ -111,6 +136,7 @@ class _MessageVideoState extends State<_MessageVideo> {
   String? _id;
   VideoPageTarget? _target;
   bool _failed = false;
+  final VideoSurfacePortalController _surface = VideoSurfacePortalController();
 
   @override
   void initState() {
@@ -129,7 +155,7 @@ class _MessageVideoState extends State<_MessageVideo> {
   @override
   void dispose() {
     final id = _id;
-    if (id != null) unawaited(_close(widget.client, id));
+    if (id != null) unawaited(_surface.releaseSource());
     super.dispose();
   }
 
@@ -146,9 +172,14 @@ class _MessageVideoState extends State<_MessageVideo> {
         return;
       }
       _id = stream.id;
+      _surface.updateMediaIdentity(stream.url);
+      _surface.setReleaseSource(() => _close(client, stream.id));
       setState(
         () => _target = VideoPageTarget(
-          sourcePath: 'Telegram',
+          // Keep the real stream URL as the playback identity so the Reader
+          // can claim this exact live transport instead of opening a second
+          // Telegram stream.
+          sourcePath: stream.url,
           entryName: 'Telegram',
           pageIndex: 0,
           progressKey: 'telegram-private',
@@ -184,7 +215,7 @@ class _MessageVideoState extends State<_MessageVideo> {
       );
     }
     if (target == null) return const Center(child: CircularProgressIndicator());
-    return VideoPageSurface(
+    final player = VideoPageSurface(
       target: target,
       settings: const VideoPageSettings(autoplay: false),
       labels: VideoLabels(
@@ -209,11 +240,17 @@ class _MessageVideoState extends State<_MessageVideo> {
           : const FushiDesktopPlayer(),
       progressStore: const _PrivatePlayback(),
       historyStore: const _PrivatePlayback(),
-      participatesInReaderBindings: false,
+      participatesInReaderBindings: true,
       enableFramePreview: false,
       enableKeyboardShortcuts: !widget.compactControls,
       reduceMotion: MediaQuery.disableAnimationsOf(context),
-      onFullscreen: widget.toggle,
+      onFullscreen: () {
+        if (widget.compactControls && _surface.isAvailable) {
+          _TelegramVideoPlaybackHandoff.offer(_workKey(widget.item), _surface);
+        }
+        widget.toggle();
+      },
     );
+    return VideoSurfacePortal(controller: _surface, child: player);
   }
 }

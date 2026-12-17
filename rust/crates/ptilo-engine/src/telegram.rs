@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,7 +23,7 @@ pub(crate) struct TelegramService {
     client: Mutex<Option<Client>>,
     images: Semaphore,
     downloads: Semaphore,
-    playback: Mutex<Option<video::Playback>>,
+    playback: Mutex<HashMap<String, video::Playback>>,
     logout: watch::Sender<()>,
 }
 
@@ -209,7 +210,7 @@ impl TelegramService {
             client: Mutex::new(None),
             images: Semaphore::new(3),
             downloads: Semaphore::new(2),
-            playback: Mutex::new(None),
+            playback: Mutex::new(HashMap::new()),
             logout: watch::channel(()).0,
         }
     }
@@ -232,10 +233,7 @@ impl TelegramService {
             return download::execute(self, local, chat, id, title, root_dir).await;
         }
         if let Request::Close(id) = request {
-            let mut slot = self.playback.lock().await;
-            if slot.as_ref().is_some_and(|v| v.id == id) {
-                slot.take();
-            }
+            let _ = self.playback.lock().await.remove(id);
             return json!({"ok":true,"data":{"closed":true}});
         }
         if let Request::Play(chat, id) = request {
@@ -250,7 +248,6 @@ impl TelegramService {
                     .ok_or(TelegramError::NotAuthorized)?
                     .message_image(chat, id, true)?;
                 // Always resolve the client before locking playback, just as logout does.
-                let mut slot = self.playback.lock().await;
                 let media_key = format!("tg_vid_{chat}_{id}");
                 let playback = video::Playback::start(
                     source.open_video().await?,
@@ -258,7 +255,10 @@ impl TelegramService {
                 )
                 .await?;
                 let result = json!({"ok":true,"data":{"url":playback.url,"id":playback.id}});
-                *slot = Some(playback);
+                self.playback
+                    .lock()
+                    .await
+                    .insert(playback.id.clone(), playback);
                 Ok(result)
             };
             return tokio::select! {
@@ -437,7 +437,7 @@ impl TelegramService {
         }
         if matches!(request, Logout) {
             self.logout.send_replace(());
-            self.playback.lock().await.take();
+            self.playback.lock().await.clear();
             let _ = self.social_cache.wipe_site(SITE_TELEGRAM, None);
             slot.take().ok_or(Error::Storage)?.logout().await?;
             return Ok(json!({"loggedOut":true}));

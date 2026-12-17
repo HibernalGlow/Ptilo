@@ -23,7 +23,10 @@ extension _PtiloWorkspaceReaderPresentation on _PtiloInteractiveWorkspaceState {
 
     try {
       final first = await works.at(0);
-      if (!isCurrent() || first == null) return;
+      if (!isCurrent() || first == null) {
+        await works.playbackHandoff?.release();
+        return;
+      }
       final collection = works.toReaderCollection(
         loadFailedLabel: labels.reader_handoff_failed,
         resolve: (work) async {
@@ -45,17 +48,28 @@ extension _PtiloWorkspaceReaderPresentation on _PtiloInteractiveWorkspaceState {
               work,
               onOpenTag: _openTagSearch,
             ),
+            playbackHandoff: works.playbackHandoff,
+            playbackSurface:
+                works.playbackSurfaceWorkId == first.id
+                ? works.playbackSurface
+                : null,
           );
           if (request == null) throw StateError('No readable pages');
           return request;
         },
       );
       final detail = await resolveDetail(first);
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        await works.playbackHandoff?.release();
+        return;
+      }
       final requestOverride = works.resolveMedia == null
           ? null
           : await works.resolveMedia!(first, collection: collection);
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        await works.playbackHandoff?.release();
+        return;
+      }
       await _openRossiWork(
         first,
         detail: detail,
@@ -63,6 +77,7 @@ extension _PtiloWorkspaceReaderPresentation on _PtiloInteractiveWorkspaceState {
         requestOverride: requestOverride,
       );
     } catch (_) {
+      await works.playbackHandoff?.release();
       if (mounted && _controller.activeAccountId == account) {
         VenireToast.show(
           context,

@@ -150,6 +150,8 @@ _prepareTelegramMediaSession({
   required _Data item,
   required PtiloCoreClient client,
   bool includeDiscussionMedia = false,
+  ReaderPlaybackSurface? playbackSurface,
+  String? playbackSurfaceWorkId,
 }) async {
   final members = <_Data>[..._groupMediaMembers(item)];
   if (includeDiscussionMedia && item['chatId'] is int && item['id'] is int) {
@@ -193,6 +195,7 @@ _prepareTelegramMediaSession({
   final videoUrls = <String>{};
   final imageFileByUrl = <String, String>{};
   final undownloadedMembers = <_Data>[];
+  var playbackSurfaceConsumed = false;
 
   Future<void> releaseResources() async {
     final streams = List<String>.of(openedStreamIds);
@@ -219,6 +222,16 @@ _prepareTelegramMediaSession({
       final messageId = member['id'] as int;
       final memberWorkId = '$chatId:$messageId';
       if (member['video'] is _Data) {
+        final handedOffUrl = playbackSurface?.mediaIdentity.trim();
+        if (!playbackSurfaceConsumed &&
+            handedOffUrl != null &&
+            handedOffUrl.isNotEmpty &&
+            playbackSurfaceWorkId == memberWorkId) {
+          pageUrls.add(handedOffUrl);
+          videoUrls.add(handedOffUrl);
+          playbackSurfaceConsumed = true;
+          continue;
+        }
         final downloadedVideo = await _findDownloadedTelegramFile(
           client,
           memberWorkId,
@@ -350,11 +363,17 @@ Future<OpenMediaRequest> _resolveTelegramMediaRequest({
   required PtiloWorkspaceController? workspaceController,
   required MediaReaderCollection collection,
   bool includeDiscussionMedia = false,
+  ReaderPlaybackSurface? playbackSurface,
+  String? playbackSurfaceWorkId,
 }) async {
+  final effectivePlaybackSurface =
+      playbackSurfaceWorkId == _workKey(item) ? playbackSurface : null;
   final session = await _prepareTelegramMediaSession(
     item: item,
     client: client,
     includeDiscussionMedia: includeDiscussionMedia,
+    playbackSurface: effectivePlaybackSurface,
+    playbackSurfaceWorkId: playbackSurfaceWorkId,
   );
   _triggerTelegramSaveWhileReading(
     workspaceController,
@@ -364,21 +383,32 @@ Future<OpenMediaRequest> _resolveTelegramMediaRequest({
   final sessionDelegate = workspaceController == null
       ? ReaderSessionDelegate(
           persistInHostHistory: false,
-          onReaderClosed: session.releaseResources,
+          onReaderClosed: () async {
+            await session.releaseResources();
+            await effectivePlaybackSurface?.releaseFromReader();
+          },
         )
       : buildPtiloReaderSessionDelegate(
           workspaceController,
           art,
-          onReaderClosed: session.releaseResources,
+          onReaderClosed: () async {
+            await session.releaseResources();
+            await effectivePlaybackSurface?.releaseFromReader();
+          },
         );
+  final playbackPage = effectivePlaybackSurface == null
+      ? 0
+      : session.pageUrls.indexOf(effectivePlaybackSurface.mediaIdentity);
   final request = buildPtiloMediaRequest(
     art: art,
     client: client,
     collection: collection,
+    page: playbackPage < 0 ? 0 : playbackPage,
     pageUrlsOverride: session.pageUrls,
     videoUrls: session.videoUrls,
     imageFileResolver: (url) async => session.imageFileByUrl[url],
     sessionDelegate: sessionDelegate,
+    playbackSurface: effectivePlaybackSurface,
   );
   if (request == null) {
     await session.releaseResources();
@@ -394,6 +424,8 @@ Future<PtiloReaderWorks> _buildTelegramReaderWorks(
   required PtiloCoreClient client,
   required PtiloWorkspaceController? workspaceController,
   bool includeDiscussionMedia = false,
+  ReaderPlaybackSurface? playbackSurface,
+  String? playbackSurfaceWorkId,
   String? cursor,
   Future<({List<_Data> items, String? nextCursor})> Function(String cursor)?
   loadPage,
@@ -450,6 +482,8 @@ Future<PtiloReaderWorks> _buildTelegramReaderWorks(
   return PtiloReaderWorks(
     title: title,
     items: mapItems(expandedInitialItems),
+    playbackSurface: playbackSurface,
+    playbackSurfaceWorkId: playbackSurfaceWorkId,
     cursor: cursor,
     loadPage: loadPage == null
         ? null
@@ -472,6 +506,8 @@ Future<PtiloReaderWorks> _buildTelegramReaderWorks(
         workspaceController: workspaceController,
         collection: collection,
         includeDiscussionMedia: includeDiscussionMedia,
+        playbackSurface: playbackSurface,
+        playbackSurfaceWorkId: playbackSurfaceWorkId,
       ),
     ),
   );
@@ -533,12 +569,16 @@ Future<void> _handoffTelegramWorkToRossi(
   required PtiloWorkspaceController? workspaceController,
   required bool inSwimlane,
   bool includeDiscussionMedia = false,
+  ReaderPlaybackSurface? playbackSurface,
+  String? playbackSurfaceWorkId,
   required VoidCallback expired,
   ValueChanged<String>? onOpenTag,
 }) async {
   final members = _groupMediaMembers(item);
   if (members.isEmpty) return;
   final art = _telegramWorkToArtwork(context, item);
+  final effectivePlaybackSurface =
+      playbackSurfaceWorkId == _workKey(item) ? playbackSurface : null;
   final hasVideo = members.any((m) => m['video'] is _Data);
   Future<void> Function()? releaseResources;
   var readerOwnsResources = false;
@@ -547,6 +587,8 @@ Future<void> _handoffTelegramWorkToRossi(
       item: item,
       client: client,
       includeDiscussionMedia: includeDiscussionMedia,
+      playbackSurface: effectivePlaybackSurface,
+      playbackSurfaceWorkId: playbackSurfaceWorkId,
     );
     releaseResources = session.releaseResources;
     _triggerTelegramSaveWhileReading(
@@ -560,23 +602,33 @@ Future<void> _handoffTelegramWorkToRossi(
             workspaceController,
             art,
             onOpenTag: onOpenTag,
-            onReaderClosed: session.releaseResources,
+            onReaderClosed: () async {
+              await session.releaseResources();
+              await effectivePlaybackSurface?.releaseFromReader();
+            },
           )
         : ReaderSessionDelegate(
             persistInHostHistory: false,
-            onReaderClosed: session.releaseResources,
+            onReaderClosed: () async {
+              await session.releaseResources();
+              await effectivePlaybackSurface?.releaseFromReader();
+            },
           );
+    final playbackPage = effectivePlaybackSurface == null
+        ? 0
+        : session.pageUrls.indexOf(effectivePlaybackSurface.mediaIdentity);
     final result = await handoffIllustToRossi(
       context: context,
       dispatcher: dispatcher,
       art: art,
-      page: initialPage,
+      page: playbackPage >= 0 ? playbackPage : initialPage,
       inSwimlane: inSwimlane,
       client: client,
       pageUrlsOverride: session.pageUrls,
       videoUrls: session.videoUrls,
       imageFileResolver: (url) async => session.imageFileByUrl[url],
       sessionDelegate: sessionDelegate,
+      playbackSurface: effectivePlaybackSurface,
     );
     readerOwnsResources = inSwimlane && (result?.success ?? false);
     if (result?.success == true &&
@@ -598,6 +650,9 @@ Future<void> _handoffTelegramWorkToRossi(
   } finally {
     if (!readerOwnsResources && releaseResources != null) {
       await releaseResources();
+    }
+    if (!readerOwnsResources) {
+      await effectivePlaybackSurface?.releaseFromReader();
     }
   }
 }

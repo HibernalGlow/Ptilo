@@ -13,6 +13,10 @@ class PtiloReaderWorks {
     required Iterable<PtiloArtworkItem> items,
     this.loadPage,
     this.resolveMedia,
+    this.playbackHandoff,
+    this.playbackHandoffWorkId,
+    this.playbackSurface,
+    this.playbackSurfaceWorkId,
     String? cursor,
   }) : _cursor = cursor {
     _append(items);
@@ -26,6 +30,10 @@ class PtiloReaderWorks {
     required MediaReaderCollection collection,
   })?
   resolveMedia;
+  final ReaderPlaybackHandoff? playbackHandoff;
+  final String? playbackHandoffWorkId;
+  final ReaderPlaybackSurface? playbackSurface;
+  final String? playbackSurfaceWorkId;
   final _items = <PtiloArtworkItem>[];
   final _seenWorks = <(String, String)>{};
   final _seenCursors = <String>{};

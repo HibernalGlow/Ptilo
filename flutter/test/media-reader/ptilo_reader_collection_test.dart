@@ -96,4 +96,27 @@ void main() {
       expect(request.uri, 'telegram://${work.id}');
     },
   );
+
+  test(
+    'reader works retain a single playback handoff for workspace delivery',
+    () {
+      final work = PtiloWorkspaceController.catalog.firstWhere(
+        (work) => work.mediaType != PtiloMediaLens.novel,
+      );
+      final handoff = ReaderPlaybackHandoff(
+        mediaIdentity: 'http://127.0.0.1/telegram-stream',
+        payload: Object(),
+        onRelease: (_) {},
+      );
+      final works = PtiloReaderWorks(
+        title: 'Telegram video',
+        items: [work],
+        playbackHandoff: handoff,
+        playbackHandoffWorkId: work.id,
+      );
+
+      expect(works.playbackHandoff, same(handoff));
+      expect(works.playbackHandoffWorkId, work.id);
+    },
+  );
 }

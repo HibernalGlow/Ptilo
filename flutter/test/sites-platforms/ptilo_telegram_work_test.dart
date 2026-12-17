@@ -521,7 +521,7 @@ void main() {
       expect(player.target.sizeBytes, 123456789);
       expect(player.historyStore, isNotNull);
       expect(player.progressStore, isNotNull);
-      expect(player.participatesInReaderBindings, isFalse);
+      expect(player.participatesInReaderBindings, isTrue);
       await tester.tap(find.byType(CloseButton));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
@@ -722,10 +722,12 @@ void main() {
       final player = tester.widget<VideoPageSurface>(
         find.byType(VideoPageSurface),
       );
+      expect(await player.target.resolveDirectPath(), stream['url']);
+      expect(await player.target.readBytes(), isNull);
       expect(player.compactControls, isTrue);
       expect(player.settings.autoplay, isFalse);
       expect(player.fushiDesktopPlayer, isNull);
-      expect(player.participatesInReaderBindings, isFalse);
+      expect(player.participatesInReaderBindings, isTrue);
       expect(player.onFullscreen, isNotNull);
 
       // Compact video bar fullscreen button triggers unified Reader handoff.
@@ -832,10 +834,9 @@ void main() {
         chapters: [],
         loadFailedLabel: 'failed',
       );
-      final request = await capturedWorks!.resolveMedia!(
-        art,
-        collection: collection,
-      );
+      final request = (await tester.runAsync(
+        () => capturedWorks!.resolveMedia!(art, collection: collection),
+      ))!;
       expect(request.pageUrls.length, 3);
       final page0Path = await request.imageFileResolver!(request.pageUrls[0]);
       expect(page0Path, isNotNull);
@@ -850,7 +851,9 @@ void main() {
       expect(await request.imageFileResolver!(request.pageUrls[1]), isNull);
 
       // Closing Reader cleans up both the temp image file and both video streams.
-      await request.sessionDelegate!.onReaderClosed!();
+      await tester.runAsync(() async {
+        await request.sessionDelegate!.onReaderClosed!();
+      });
       expect(File(page0Path).existsSync(), isFalse);
       expect(rpc.calls.where((c) => c.$1 == 'messages.video.close').length, 2);
     },

@@ -506,6 +506,7 @@ class _ChatsState extends State<_Chats> {
     setState(() => _readerOpen = true);
     try {
       final custom = widget.onOpenWorkInReader;
+      final playback = _TelegramVideoPlaybackHandoff.take();
       if (custom != null) {
         await custom(entry.item);
         return;
@@ -528,6 +529,8 @@ class _ChatsState extends State<_Chats> {
                   false,
                 ) ??
                 false,
+            playbackSurface: playback?.surface,
+            playbackSurfaceWorkId: playback?.workId,
           ),
         );
         return;
@@ -548,6 +551,8 @@ class _ChatsState extends State<_Chats> {
               false,
             ) ??
             false,
+        playbackSurface: playback?.surface,
+        playbackSurfaceWorkId: playback?.workId,
         expired: () {
           _closeAllWorks();
           widget.expired();
