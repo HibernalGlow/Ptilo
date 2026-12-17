@@ -173,6 +173,24 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
 
   void _setDiscoverState(VoidCallback callback) => setState(callback);
 
+  Widget _buildDiscoverTitleRow(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const PtiloPageBadge(PtiloTopBarPageIds.discover),
+      const SizedBox(width: 8),
+      Flexible(
+        child: Text(
+          PtiloTab.discover.label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    ],
+  );
+
   List<PtiloMeWidgetPlacement> get _activePlacements =>
       widget.settingsStore?.discoverPlacements ?? _fallbackPlacements;
 
@@ -705,6 +723,8 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
       }
     }
 
+    final discoverTitleRow = _buildDiscoverTitleRow(context);
+
     final slivers = <Widget>[
       SliverPadding(
         padding: EdgeInsets.fromLTRB(
@@ -723,7 +743,8 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                 showBrandBar: isCompact,
                 showBackButton: widget.showBackButton,
                 onBack: widget.onBack,
-                brandTitle: 'Ptilo',
+                brandTitle: PtiloTab.discover.label,
+                brandLeading: discoverTitleRow,
                 sectionHeaderTitle: PtiloTab.discover.label,
                 supportsMergeRows: false,
                 brandRowSpacing: 10,
@@ -739,27 +760,14 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                     ? 3
                     : (isExpanded ? 5 : 4),
                 actionHeight: kPtiloActionButtonSize,
-                desktopLeading: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: PtiloWorkspaceTitleAnchor(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const PtiloPageBadge(PtiloTopBarPageIds.discover),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            PtiloTab.discover.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
+                desktopLeading: isCompact
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: PtiloWorkspaceTitleAnchor(
+                          child: discoverTitleRow,
                         ),
-                      ],
-                    ),
-                  ),
-                ),
+                      ),
                 desktopTrailing: isExpanded ? widget.desktopMoreMenu : null,
               ),
               if (context.isVenireEnergyTheme)

@@ -14,6 +14,7 @@ import 'package:ptilo_flutter/core/ptilo_native_drag.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_platform_identities.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_download_feedback.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_expressive_follow_button.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/reactions/ptilo_card_reaction_controls.dart';
 import 'package:ptilo_flutter/features/reactions/ptilo_reaction_inline_row.dart';
@@ -272,6 +273,8 @@ class _PtiloDetailIdentityActionCardState
   bool _authorHovered = false;
   final PtiloCardReactionWheelSession _reactionWheel =
       PtiloCardReactionWheelSession();
+  final VenireReactionWheelController _inlineReactionWheel =
+      VenireReactionWheelController();
   late final AnimationController _heartBounce;
   late final Animation<double> _heartScale;
 
@@ -311,6 +314,7 @@ class _PtiloDetailIdentityActionCardState
   @override
   void dispose() {
     _reactionWheel.dispose();
+    _inlineReactionWheel.dispose();
     _heartBounce.dispose();
     super.dispose();
   }
@@ -339,110 +343,124 @@ class _PtiloDetailIdentityActionCardState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (widget.showCompactHeader) ...[
-            SelectionArea(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    title.trim().isEmpty
-                        ? l10n.detail_untitled
-                        : (title == artwork.title ? originalTitle : title),
-                    key: const ValueKey('ptilo_detail_artwork_title'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  if (artwork.artistId.trim().isNotEmpty) ...[
-                    MouseRegion(
-                      onEnter: (_) => setState(() => _authorHovered = true),
-                      onExit: (_) => setState(() => _authorHovered = false),
-                      child: FilledButton.tonal(
-                        key: const ValueKey('ptilo_detail_author_pill'),
-                        onPressed: widget.onOpenArtist,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _authorHovered
-                              ? scheme.surfaceContainerHighest
-                              : scheme.surfaceContainer,
-                          foregroundColor: scheme.primary,
-                          minimumSize: const Size(0, 34),
-                          tapTargetSize: target,
-                          shape: const StadiumBorder(),
-                          padding: const EdgeInsets.fromLTRB(5, 4, 8, 4),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            PtiloAvatarImage(
-                              url: artwork.authorAvatarUrl,
-                              name: author,
-                              client: controller.client,
-                              size: 26,
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                author.isEmpty ? l10n.artist_homepage : author,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            AnimatedPadding(
-                              duration: VenireMotion.fastEffects,
-                              curve: VenireMotion.standardSpatialCurve,
-                              padding: EdgeInsets.only(
-                                left: _authorHovered ? 3 : 0,
-                              ),
-                              child: GlyphIcon(
-                                AppGlyphs.chevronForward,
-                                size: 16,
-                                color: _authorHovered
-                                    ? scheme.primary
-                                    : scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
+            LayoutBuilder(
+              builder: (context, headerConstraints) {
+                final maxHeaderW = headerConstraints.maxWidth.isFinite
+                    ? headerConstraints.maxWidth
+                    : 360.0;
+                return SelectionArea(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        title.trim().isEmpty
+                            ? l10n.detail_untitled
+                            : (title == artwork.title ? originalTitle : title),
+                        key: const ValueKey('ptilo_detail_artwork_title'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                    ),
-                    if (widget.onOpenPixivArtist != null)
-                      PtiloPixivJumpButton(
-                        key: const ValueKey('ptilo_detail_author_pixiv_btn'),
-                        pixivUserId: widget.resolvedPixivUserId,
-                        compact: true,
-                        onPressed: widget.onOpenPixivArtist!,
-                      ),
-                    FilledButton.tonal(
-                      onPressed: widget.onToggleFollow,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: widget.isFollowed
-                            ? scheme.tertiaryContainer
-                            : scheme.primaryContainer,
-                        foregroundColor: widget.isFollowed
-                            ? scheme.onTertiaryContainer
-                            : scheme.onPrimaryContainer,
-                        shape: widget.isFollowed
-                            ? VenireShapeTokens.pill()
-                            : VenireShapeTokens.all(12),
-                        minimumSize: const Size(0, 32),
-                        tapTargetSize: target,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                      ),
-                      child: widget.isFollowed
-                          ? Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(l10n.following),
-                                const SizedBox(width: 4),
-                                const GlyphIcon(AppGlyphs.check, size: 15),
+                      if (artwork.artistId.trim().isNotEmpty)
+                        ConstrainedBox(
+                          key: const ValueKey(
+                            'ptilo_detail_author_follow_cluster',
+                          ),
+                          constraints: BoxConstraints(maxWidth: maxHeaderW),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: MouseRegion(
+                                  onEnter: (_) =>
+                                      setState(() => _authorHovered = true),
+                                  onExit: (_) =>
+                                      setState(() => _authorHovered = false),
+                                  child: FilledButton.tonal(
+                                    key: const ValueKey(
+                                      'ptilo_detail_author_pill',
+                                    ),
+                                    onPressed: widget.onOpenArtist,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: _authorHovered
+                                          ? scheme.surfaceContainerHighest
+                                          : scheme.surfaceContainer,
+                                      foregroundColor: scheme.primary,
+                                      minimumSize: const Size(0, 34),
+                                      tapTargetSize: target,
+                                      shape: const StadiumBorder(),
+                                      padding: const EdgeInsets.fromLTRB(
+                                        5,
+                                        4,
+                                        8,
+                                        4,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        PtiloAvatarImage(
+                                          url: artwork.authorAvatarUrl,
+                                          name: author,
+                                          client: controller.client,
+                                          size: 26,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            author.isEmpty
+                                                ? l10n.artist_homepage
+                                                : author,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        AnimatedPadding(
+                                          duration: VenireMotion.fastEffects,
+                                          curve:
+                                              VenireMotion.standardSpatialCurve,
+                                          padding: EdgeInsets.only(
+                                            left: _authorHovered ? 3 : 0,
+                                          ),
+                                          child: GlyphIcon(
+                                            AppGlyphs.chevronForward,
+                                            size: 16,
+                                            color: _authorHovered
+                                                ? scheme.primary
+                                                : scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (widget.onOpenPixivArtist != null) ...[
+                                const SizedBox(width: 6),
+                                PtiloPixivJumpButton(
+                                  key: const ValueKey(
+                                    'ptilo_detail_author_pixiv_btn',
+                                  ),
+                                  pixivUserId: widget.resolvedPixivUserId,
+                                  compact: true,
+                                  onPressed: widget.onOpenPixivArtist!,
+                                ),
                               ],
-                            )
-                          : Text('+ ${l10n.detail_follow}'),
-                    ),
-                  ],
+                              const SizedBox(width: 6),
+                              PtiloExpressiveFollowButton(
+                                key: const ValueKey('ptilo_detail_follow_btn'),
+                                isFollowed: widget.isFollowed,
+                                followLabel: l10n.detail_follow,
+                                followingLabel: l10n.following,
+                                onPressed: widget.onToggleFollow,
+                              ),
+                            ],
+                          ),
+                        ),
                   if ((widget.seriesTitle ?? artwork.seriesTitle ?? '')
                       .trim()
                       .isNotEmpty)
@@ -490,8 +508,10 @@ class _PtiloDetailIdentityActionCardState
                         ),
                       ),
                     ),
-                ],
-              ),
+                    ],
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 10),
           ],
@@ -660,12 +680,17 @@ class _PtiloDetailIdentityActionCardState
                               artwork: artwork,
                               controller: controller,
                             ),
+                          if (reactionStore != null && reactionKey.isNotEmpty)
+                            ...ptiloBuildInlineReactionChipWidgets(
+                              context,
+                              store: reactionStore,
+                              subject: PtiloReactionSubject.artwork,
+                              subjectKey: reactionKey,
+                              wheelController: _inlineReactionWheel,
+                              artwork: artwork,
+                            ),
                         ],
                       ),
-                      if (reactionStore != null) ...[
-                        const SizedBox(height: 8),
-                        PtiloReactionInlineRow.artwork(artwork: artwork),
-                      ],
                       PtiloDetailDownloadProgressBanner(
                         controller: controller,
                         artwork: artwork,

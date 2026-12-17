@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_view.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
@@ -310,8 +311,12 @@ void main() {
     bool showsSearchBox() =>
         tester.widget<PtiloMobileBrandTopBar>(brandBar).config.showSearchBox;
     expect(showsSearchBox(), isFalse);
-    await tester.longPress(
+    expect(
       find.descendant(of: brandBar, matching: find.text('Ptilo')),
+      findsNothing,
+    );
+    await tester.longPress(
+      find.descendant(of: brandBar, matching: find.text(PtiloTab.discover.label)),
     );
     await tester.pumpAndSettle();
     final toggle = find.widgetWithText(SwitchListTile, '顶栏嵌入搜索框');

@@ -7,6 +7,7 @@ import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'ptilo_detail_dictionary_helper.dart';
+import 'ptilo_detail_tag_auto_pack.dart';
 import 'translation/ptilo_detail_translation_scope.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -370,36 +371,42 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
                 ],
               )
             else
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+              PtiloDetailTagCategoryAutoPack(
+                selectable: _multiSelectMode,
+                sections: [
                   for (final section in _groupTagsByCategory(
                     context,
                     sortedTags,
                   ))
-                    Padding(
-                      key: ValueKey(
-                        'ptilo_detail_tags_group_${section.token.isEmpty ? 'uncategorized' : section.token}',
+                    PtiloTagAutoPackSectionData(
+                      token: section.token,
+                      headerLabel: section.token.isEmpty
+                          ? context.t.ptilo.tag_dict_group_uncategorized
+                          : ptiloTagCategoryInfo(context, section.token).label,
+                      count: section.tags.length,
+                      chipDisplayLabels: [
+                        for (final classified in section.tags)
+                          PtiloDetailTranslationScope.displayTag(
+                            context,
+                            classified.name,
+                          ).trim().replaceFirst(RegExp(r'^#+\s*'), ''),
+                      ],
+                      chipHasOriginBadge: [
+                        for (final classified in section.tags)
+                          PtiloDetailTranslationScope.originOf(
+                                context,
+                                classified.name,
+                              ) !=
+                              null,
+                      ],
+                      headerWidget: _CategoryGroupHeader(
+                        token: section.token,
+                        count: section.tags.length,
                       ),
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _CategoryGroupHeader(
-                            token: section.token,
-                            count: section.tags.length,
-                          ),
-                          const SizedBox(height: 5),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final classified in section.tags)
-                                _buildTagChip(context, classified),
-                            ],
-                          ),
-                        ],
-                      ),
+                      chipWidgets: [
+                        for (final classified in section.tags)
+                          _buildTagChip(context, classified),
+                      ],
                     ),
                 ],
               ),
