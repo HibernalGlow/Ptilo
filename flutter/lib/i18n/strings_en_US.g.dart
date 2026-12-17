@@ -101,6 +101,25 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get reader_handoff_artist => 'Open artist works in Rossi';
 	@override String get reader_handoff_review => 'Open review batch in Rossi';
 	@override String get reader_handoff_related => 'Open related works in Rossi';
+	@override String get web_media_acknowledge => 'Got it';
+	@override String get web_media_animated_image => 'Animated image';
+	@override String get web_media_browser_title => 'Web media';
+	@override String get web_media_browser_unavailable => 'Web browser is not connected yet';
+	@override String get web_media_browser_unavailable_detail => 'The Otoban browser adapter is unavailable. Please try again later.';
+	@override String get web_media_invalid_page_url => 'Enter a valid HTTP or HTTPS webpage address.';
+	@override String web_media_rejected_item({required Object ph1}) => 'Skipped media that cannot be handed off: ${ph1}';
+	@override String get web_media_rejections_title => 'Media that cannot be handed off';
+	@override String web_media_rejected_indexed({required Object ph1, required Object ph2}) => 'Item ${ph1} · ${ph2}';
+	@override String get web_media_image => 'Image';
+	@override String get web_media_video => 'Video';
+	@override String get web_media_reason_blob => 'Blob URLs only work in the source page and cannot be handed to the reader.';
+	@override String get web_media_reason_drm => 'This media is DRM protected and cannot be handed to the reader.';
+	@override String get web_media_reason_mse => 'This media is available only through MSE and has no direct media URL.';
+	@override String get web_media_reason_media_stream => 'MediaStream URLs only work in the source page and cannot be handed to the reader.';
+	@override String get web_media_reason_data_url => 'Data URLs cannot be used as reader media sources.';
+	@override String get web_media_reason_unsupported_scheme => 'The reader does not support this media URL scheme.';
+	@override String get web_media_reason_empty => 'The page did not provide a transferable media URL.';
+	@override String get web_media_reason_unavailable => 'This media cannot be handed to the reader.';
 	@override String get performance_title => 'Performance';
 	@override String get performance_description => 'Saver turns on automatically when the display is at 60 Hz or below, or Android Battery Saver is on. It decodes smaller feed thumbnails.';
 	@override String get performance_smooth => '120 Hz';
@@ -1748,6 +1767,25 @@ extension on TranslationsEnUs {
 			'ptilo.reader_handoff_artist' => 'Open artist works in Rossi',
 			'ptilo.reader_handoff_review' => 'Open review batch in Rossi',
 			'ptilo.reader_handoff_related' => 'Open related works in Rossi',
+			'ptilo.web_media_acknowledge' => 'Got it',
+			'ptilo.web_media_animated_image' => 'Animated image',
+			'ptilo.web_media_browser_title' => 'Web media',
+			'ptilo.web_media_browser_unavailable' => 'Web browser is not connected yet',
+			'ptilo.web_media_browser_unavailable_detail' => 'The Otoban browser adapter is unavailable. Please try again later.',
+			'ptilo.web_media_invalid_page_url' => 'Enter a valid HTTP or HTTPS webpage address.',
+			'ptilo.web_media_rejected_item' => ({required Object ph1}) => 'Skipped media that cannot be handed off: ${ph1}',
+			'ptilo.web_media_rejections_title' => 'Media that cannot be handed off',
+			'ptilo.web_media_rejected_indexed' => ({required Object ph1, required Object ph2}) => 'Item ${ph1} · ${ph2}',
+			'ptilo.web_media_image' => 'Image',
+			'ptilo.web_media_video' => 'Video',
+			'ptilo.web_media_reason_blob' => 'Blob URLs only work in the source page and cannot be handed to the reader.',
+			'ptilo.web_media_reason_drm' => 'This media is DRM protected and cannot be handed to the reader.',
+			'ptilo.web_media_reason_mse' => 'This media is available only through MSE and has no direct media URL.',
+			'ptilo.web_media_reason_media_stream' => 'MediaStream URLs only work in the source page and cannot be handed to the reader.',
+			'ptilo.web_media_reason_data_url' => 'Data URLs cannot be used as reader media sources.',
+			'ptilo.web_media_reason_unsupported_scheme' => 'The reader does not support this media URL scheme.',
+			'ptilo.web_media_reason_empty' => 'The page did not provide a transferable media URL.',
+			'ptilo.web_media_reason_unavailable' => 'This media cannot be handed to the reader.',
 			'ptilo.performance_title' => 'Performance',
 			'ptilo.performance_description' => 'Saver turns on automatically when the display is at 60 Hz or below, or Android Battery Saver is on. It decodes smaller feed thumbnails.',
 			'ptilo.performance_smooth' => '120 Hz',
@@ -2191,6 +2229,8 @@ extension on TranslationsEnUs {
 			'ptilo.download_center_clear_completed' => 'Clear completed',
 			'ptilo.download_center_open' => 'Open',
 			'ptilo.download_center_open_folder' => 'Open folder',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.download_center_copy_path' => 'Copy path',
 			'ptilo.download_center_delete_record' => 'Delete record',
 			'ptilo.download_center_delete_with_files' => 'Delete record and files',
@@ -2210,8 +2250,6 @@ extension on TranslationsEnUs {
 			'ptilo.filter_ai_generated_artworks_in_place' => 'Filter AI-generated artworks in place',
 			'ptilo.filter_field_name_or_type' => 'Filter field name or type...',
 			'ptilo.finish_layout' => 'Finish layout',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.finish_recording' => 'Finish recording',
 			'ptilo.finish_sign_in' => 'Finish sign-in',
 			'ptilo.floating_center' => 'Floating Center',
@@ -2705,6 +2743,8 @@ extension on TranslationsEnUs {
 			'ptilo.widget_layout_or_full_settings_json_file_path' => 'Widget layout or full settings JSON file path',
 			'ptilo.widget_layout_restore_failed_e' => ({required Object ph1}) => 'Widget layout restore failed: ${ph1}',
 			'ptilo.widget_section_title_full_advanced_fields' => ({required Object ph1}) => '${ph1} full advanced fields',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.widget_title_widget_fields_length_full_fields' => ({required Object ph1, required Object ph2}) => '${ph1} (${ph2} full fields)',
 			'ptilo.work_chapters_length_chapters' => ({required Object ph1}) => ' · ${ph1} chapters',
 			'ptilo.write_the_current_account_token_into_the_backup_so_it_can_be_restored_on_another_device_without_sign_in' => 'Write the current account token into the backup so it can be restored on another device without sign-in',
@@ -2724,8 +2764,6 @@ extension on TranslationsEnUs {
 			'ptilo.tab_me' => 'Me',
 			'ptilo.tab_downloads' => 'Downloads',
 			'ptilo.tab_settings' => 'Settings',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.network_direct_2' => 'Network & Direct',
 			'ptilo.proxy_free_direct_ech_quic_doh_image_host_mirrors_and_network_diagnostics' => 'Proxy-free direct, ECH/QUIC, DoH, image-host mirrors and network diagnostics',
 			'ptilo.multi_source_booru_2' => 'Multi-source & Booru',
@@ -3219,6 +3257,8 @@ extension on TranslationsEnUs {
 			'ptilo.reaction_batch_remove' => 'Batch Remove',
 			'ptilo.reaction_batch_add_title' => ({required Object count}) => 'Add emoji to ${count} works',
 			'ptilo.reaction_batch_add_hint' => 'Appends chosen emoji without overwriting existing reactions.',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.reaction_batch_remove_title' => ({required Object count}) => 'Remove emoji from ${count} works',
 			'ptilo.reaction_batch_remove_hint' => 'Showing only the union of emoji currently on selected works.',
 			'ptilo.reaction_batch_remove_empty' => 'Selected works have no emoji reactions.',
@@ -3238,8 +3278,6 @@ extension on TranslationsEnUs {
 			'ptilo.reaction_catalog_move_down' => 'Move down',
 			'ptilo.reaction_catalog_edit' => 'Edit',
 			'ptilo.reaction_catalog_delete' => 'Delete',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.reaction_catalog_builtin_badge' => 'Built-in',
 			'ptilo.reaction_artist_apply_all_btn' => 'Apply to all works',
 			'ptilo.reaction_artist_apply_all_title' => 'Apply to all works by this artist',

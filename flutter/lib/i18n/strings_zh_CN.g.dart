@@ -204,6 +204,63 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '将相关作品移交给 Rossi'
 	String get reader_handoff_related => '将相关作品移交给 Rossi';
 
+	/// zh-CN: '知道了'
+	String get web_media_acknowledge => '知道了';
+
+	/// zh-CN: '动图'
+	String get web_media_animated_image => '动图';
+
+	/// zh-CN: '网页媒体'
+	String get web_media_browser_title => '网页媒体';
+
+	/// zh-CN: '网页浏览器尚未接入'
+	String get web_media_browser_unavailable => '网页浏览器尚未接入';
+
+	/// zh-CN: 'Otoban 浏览器适配器暂不可用，请稍后重试。'
+	String get web_media_browser_unavailable_detail => 'Otoban 浏览器适配器暂不可用，请稍后重试。';
+
+	/// zh-CN: '请输入有效的 HTTP 或 HTTPS 网页地址。'
+	String get web_media_invalid_page_url => '请输入有效的 HTTP 或 HTTPS 网页地址。';
+
+	/// zh-CN: '已跳过无法移交的媒体：${ph1}'
+	String web_media_rejected_item({required Object ph1}) => '已跳过无法移交的媒体：${ph1}';
+
+	/// zh-CN: '无法移交的媒体'
+	String get web_media_rejections_title => '无法移交的媒体';
+
+	/// zh-CN: '第 ${ph1} 项 · ${ph2}'
+	String web_media_rejected_indexed({required Object ph1, required Object ph2}) => '第 ${ph1} 项 · ${ph2}';
+
+	/// zh-CN: '图片'
+	String get web_media_image => '图片';
+
+	/// zh-CN: '视频'
+	String get web_media_video => '视频';
+
+	/// zh-CN: 'blob 地址只能在来源网页中使用，无法交给 Reader。'
+	String get web_media_reason_blob => 'blob 地址只能在来源网页中使用，无法交给 Reader。';
+
+	/// zh-CN: '该媒体受 DRM 保护，无法交给 Reader。'
+	String get web_media_reason_drm => '该媒体受 DRM 保护，无法交给 Reader。';
+
+	/// zh-CN: '该媒体仅由 MSE 提供，没有可直接交付的媒体地址。'
+	String get web_media_reason_mse => '该媒体仅由 MSE 提供，没有可直接交付的媒体地址。';
+
+	/// zh-CN: 'MediaStream 只能在来源网页中使用，无法交给 Reader。'
+	String get web_media_reason_media_stream => 'MediaStream 只能在来源网页中使用，无法交给 Reader。';
+
+	/// zh-CN: 'Data URL 不能作为 Reader 媒体来源。'
+	String get web_media_reason_data_url => 'Data URL 不能作为 Reader 媒体来源。';
+
+	/// zh-CN: '该媒体地址协议不受 Reader 支持。'
+	String get web_media_reason_unsupported_scheme => '该媒体地址协议不受 Reader 支持。';
+
+	/// zh-CN: '网页没有提供可交付的媒体地址。'
+	String get web_media_reason_empty => '网页没有提供可交付的媒体地址。';
+
+	/// zh-CN: '该媒体无法交付给 Reader。'
+	String get web_media_reason_unavailable => '该媒体无法交付给 Reader。';
+
 	/// zh-CN: '性能模式'
 	String get performance_title => '性能模式';
 
@@ -4988,6 +5045,25 @@ extension on Translations {
 			'ptilo.reader_handoff_artist' => '将画师作品移交给 Rossi',
 			'ptilo.reader_handoff_review' => '将本批回顾移交给 Rossi',
 			'ptilo.reader_handoff_related' => '将相关作品移交给 Rossi',
+			'ptilo.web_media_acknowledge' => '知道了',
+			'ptilo.web_media_animated_image' => '动图',
+			'ptilo.web_media_browser_title' => '网页媒体',
+			'ptilo.web_media_browser_unavailable' => '网页浏览器尚未接入',
+			'ptilo.web_media_browser_unavailable_detail' => 'Otoban 浏览器适配器暂不可用，请稍后重试。',
+			'ptilo.web_media_invalid_page_url' => '请输入有效的 HTTP 或 HTTPS 网页地址。',
+			'ptilo.web_media_rejected_item' => ({required Object ph1}) => '已跳过无法移交的媒体：${ph1}',
+			'ptilo.web_media_rejections_title' => '无法移交的媒体',
+			'ptilo.web_media_rejected_indexed' => ({required Object ph1, required Object ph2}) => '第 ${ph1} 项 · ${ph2}',
+			'ptilo.web_media_image' => '图片',
+			'ptilo.web_media_video' => '视频',
+			'ptilo.web_media_reason_blob' => 'blob 地址只能在来源网页中使用，无法交给 Reader。',
+			'ptilo.web_media_reason_drm' => '该媒体受 DRM 保护，无法交给 Reader。',
+			'ptilo.web_media_reason_mse' => '该媒体仅由 MSE 提供，没有可直接交付的媒体地址。',
+			'ptilo.web_media_reason_media_stream' => 'MediaStream 只能在来源网页中使用，无法交给 Reader。',
+			'ptilo.web_media_reason_data_url' => 'Data URL 不能作为 Reader 媒体来源。',
+			'ptilo.web_media_reason_unsupported_scheme' => '该媒体地址协议不受 Reader 支持。',
+			'ptilo.web_media_reason_empty' => '网页没有提供可交付的媒体地址。',
+			'ptilo.web_media_reason_unavailable' => '该媒体无法交付给 Reader。',
 			'ptilo.performance_title' => '性能模式',
 			'ptilo.performance_description' => '屏幕为 60 Hz 或更低，或 Android 开启系统省电时，会自动启用省电档。省电档减少信息流缩略图的解码内存。',
 			'ptilo.performance_smooth' => '120 Hz 流畅',
@@ -5431,6 +5507,8 @@ extension on Translations {
 			'ptilo.download_center_clear_completed' => '清理已完成',
 			'ptilo.download_center_open' => '打开',
 			'ptilo.download_center_open_folder' => '打开所在目录',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.download_center_copy_path' => '复制路径',
 			'ptilo.download_center_delete_record' => '删除记录',
 			'ptilo.download_center_delete_with_files' => '删除记录和文件',
@@ -5450,8 +5528,6 @@ extension on Translations {
 			'ptilo.filter_ai_generated_artworks_in_place' => '列表就地过滤 AI 生成作品',
 			'ptilo.filter_field_name_or_type' => '筛选字段名或类型...',
 			'ptilo.finish_layout' => '完成布局',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.finish_recording' => '完成录制',
 			'ptilo.finish_sign_in' => '完成登录',
 			'ptilo.floating_center' => '悬浮居中',
@@ -5945,6 +6021,8 @@ extension on Translations {
 			'ptilo.widget_layout_or_full_settings_json_file_path' => '小组件布局或完整设置 JSON 文件路径',
 			'ptilo.widget_layout_restore_failed_e' => ({required Object ph1}) => '小组件布局恢复失败：${ph1}',
 			'ptilo.widget_section_title_full_advanced_fields' => ({required Object ph1}) => '${ph1}完整高级字段',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.widget_title_widget_fields_length_full_fields' => ({required Object ph1, required Object ph2}) => '${ph1}（${ph2} 项全量字段）',
 			'ptilo.work_chapters_length_chapters' => ({required Object ph1}) => ' · ${ph1} 话',
 			'ptilo.write_the_current_account_token_into_the_backup_so_it_can_be_restored_on_another_device_without_sign_in' => '将当前账号 Token 写入备份，换设备导入后可免登录恢复',
@@ -5964,8 +6042,6 @@ extension on Translations {
 			'ptilo.tab_me' => '我的',
 			'ptilo.tab_downloads' => '下载',
 			'ptilo.tab_settings' => '设置',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.network_direct_2' => '网络与直连',
 			'ptilo.proxy_free_direct_ech_quic_doh_image_host_mirrors_and_network_diagnostics' => '免代理直连、ECH/QUIC、DoH、图床镜像与网络诊断',
 			'ptilo.multi_source_booru_2' => '多图源与 Booru',
@@ -6459,6 +6535,8 @@ extension on Translations {
 			'ptilo.reaction_batch_remove' => '批量移除评价',
 			'ptilo.reaction_batch_add_title' => ({required Object count}) => '为已选 ${count} 件作品追加 Emoji',
 			'ptilo.reaction_batch_add_hint' => '追加所选 Emoji，不会覆盖各作品已有的其他评价。',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.reaction_batch_remove_title' => ({required Object count}) => '从已选 ${count} 件作品移除 Emoji',
 			'ptilo.reaction_batch_remove_hint' => '仅显示当前选中作品已有的 Emoji 并集。',
 			'ptilo.reaction_batch_remove_empty' => '已选作品当前没有任何 Emoji 评价。',
@@ -6478,8 +6556,6 @@ extension on Translations {
 			'ptilo.reaction_catalog_move_down' => '下移',
 			'ptilo.reaction_catalog_edit' => '编辑',
 			'ptilo.reaction_catalog_delete' => '删除',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.reaction_catalog_builtin_badge' => '内置',
 			'ptilo.reaction_artist_apply_all_btn' => '应用到全部作品',
 			'ptilo.reaction_artist_apply_all_title' => '一键应用到该画师全部作品',
