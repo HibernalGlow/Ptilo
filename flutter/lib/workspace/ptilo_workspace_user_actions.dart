@@ -330,6 +330,53 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
   }
 
+  void _rememberFeedFollow(int authorId, bool? followed) {
+    if (authorId <= 0 || followed != true) return;
+    final id = 'artist:$authorId';
+    if (!_unfollowedArtists.contains((workspace.activeAccountId, id))) {
+      followedArtistIds.add(id);
+    }
+  }
+
+  ArtistStatusSnapshot feedAuthorStatus(PtiloArtworkItem art) {
+    final snapshot = art.artistStatus;
+    if (snapshot.state == ArtistRelationshipState.blockedOrHasBlockedWorks ||
+        snapshot.isArtistMuted) {
+      return snapshot;
+    }
+    final id = art.artistId;
+    final account = workspace.activeAccountId;
+    final currentSnapshot = art.artistStatusAccountId == null ||
+        art.artistStatusAccountId == account;
+    final followed = followedArtistIds.contains(id) ||
+        (currentSnapshot && !_unfollowedArtists.contains((account, id)) &&
+            (snapshot.isFollowed || snapshot.state == ArtistRelationshipState.followed));
+    if (followed) {
+      return const ArtistStatusSnapshot(
+        state: ArtistRelationshipState.followed, isFollowed: true,
+      );
+    }
+    if (snapshot.state != ArtistRelationshipState.followed) return snapshot;
+    if (snapshot.hasBookmarkedWorks || bookmarkedIds.contains(art.id) ||
+        art.initialBookmarked) {
+      return const ArtistStatusSnapshot(
+        state: ArtistRelationshipState.hasBookmarkedWorks, hasBookmarkedWorks: true,
+      );
+    }
+    return const ArtistStatusSnapshot(state: ArtistRelationshipState.neutral);
+  }
+
+  void _updateArtistFollow(String id, bool followed) {
+    final key = (workspace.activeAccountId, id);
+    if (followed) {
+      _unfollowedArtists.remove(key);
+      followedArtistIds.add(id);
+    } else {
+      _unfollowedArtists.add(key);
+      followedArtistIds.remove(id);
+    }
+  }
+
   Future<void> toggleFollowArtist(
     String artistId, {
     String? artistName,
@@ -348,12 +395,9 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
       return;
     }
     final wasFollowed = followedArtistIds.contains(artistId);
-    if (wasFollowed) {
-      followedArtistIds.remove(artistId);
-    } else {
-      followedArtistIds.add(artistId);
-    }
+    _updateArtistFollow(artistId, !wasFollowed);
     _notifyWorkspaceListeners();
+    _owner?._notifyWorkspaceListeners();
     if (stateStore.revision > 0) {
       final sourceId = artistId.startsWith('booru:')
           ? (artistId.split(':').elementAtOrNull(1)?.trim().isNotEmpty == true
@@ -570,7 +614,9 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
                   true) {
             continue;
           }
-          if (key.isNotEmpty && followedArtistIds.add(key)) {
+          if (key.isNotEmpty &&
+              !_unfollowedArtists.contains((workspace.activeAccountId, key)) &&
+              followedArtistIds.add(key)) {
             changed = true;
           }
         }

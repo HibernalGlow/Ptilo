@@ -170,6 +170,7 @@ extension PtiloWorkspaceRecommendations on PtiloWorkspaceController {
             'coverUrl': json['coverUrl'] ?? json['previewUrl'],
             'textLength': json['textLength'] ?? json['width'],
           }),
+          artistStatusAccountId: workspace.activeAccountId,
           followedArtistIds: followedArtistIds,
           bookmarkedIds: bookmarkedIds,
           mutedTags: mutedTags.toSet(),
@@ -187,12 +188,14 @@ extension PtiloWorkspaceRecommendations on PtiloWorkspaceController {
             'coverUrl': json['coverUrl'] ?? json['previewUrl'],
             'textLength': json['textLength'] ?? json['width'],
           }),
+          artistStatusAccountId: workspace.activeAccountId,
           followedArtistIds: followedArtistIds,
           bookmarkedIds: bookmarkedIds,
           mutedTags: mutedTags.toSet(),
         )
       : PtiloArtworkItem.fromSummary(
           PtiloIllustSummary.fromJson(json),
+          artistStatusAccountId: workspace.activeAccountId,
           followedArtistIds: followedArtistIds,
           bookmarkedIds: bookmarkedIds,
           mutedTags: mutedTags.toSet(),

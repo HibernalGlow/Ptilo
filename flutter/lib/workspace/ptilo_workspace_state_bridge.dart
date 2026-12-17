@@ -44,7 +44,7 @@ extension PtiloWorkspaceStateBridge on PtiloWorkspaceController {
 
       final nextMutedUsers = {
         for (final id in guard.mutedPixivUserIds)
-          if (int.tryParse(id) case final uid?) uid,
+          ?int.tryParse(id),
       };
       if (nextMutedUsers.length != mutedUserIds.length ||
           !mutedUserIds.containsAll(nextMutedUsers)) {
@@ -56,7 +56,7 @@ extension PtiloWorkspaceStateBridge on PtiloWorkspaceController {
 
       final nextMutedWorks = {
         for (final id in guard.mutedPixivWorkIds)
-          if (int.tryParse(id) case final wid?) wid,
+          ?int.tryParse(id),
       };
       if (nextMutedWorks.length != mutedWorkIds.length ||
           !mutedWorkIds.containsAll(nextMutedWorks)) {
@@ -76,7 +76,10 @@ extension PtiloWorkspaceStateBridge on PtiloWorkspaceController {
               pawchiveAccount?.settingsStore.hasKey(ptiloPawchiveCreatorsKey) == true) {
             continue;
           }
-          if (followedArtistIds.add(aid)) changed = true;
+          if (!_unfollowedArtists.contains((workspace.activeAccountId, aid)) &&
+              followedArtistIds.add(aid)) {
+            changed = true;
+          }
         }
       }
     }
