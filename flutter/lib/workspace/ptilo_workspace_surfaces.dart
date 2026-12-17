@@ -379,12 +379,20 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
                           entry.value.active.artwork,
                         )
                       : _openTagSearch,
-                  onSearchTagFromMenu: entry.key == PtiloTab.search
-                      ? (tag) => _controller.openDetailTagSearch(
-                          tag,
-                          entry.value.active.artwork,
-                        )
-                      : _openTagSearchInBubble,
+                  onSearchTagFromMenu: (tag) {
+                    if (entry.key != PtiloTab.search &&
+                        !_settingsStore.boolValue(
+                          'navigation.tagSearchInBubble',
+                          true,
+                        )) {
+                      _openTagSearch(tag);
+                      return;
+                    }
+                    _controller.openDetailTagSearch(
+                      tag,
+                      entry.value.active.artwork,
+                    );
+                  },
                   onHandoffToRossi: _handoffToRossiReader,
                   onHandoffWorks: _handoffWorks,
                   onHandoffNovel: handoffNovelForTest,

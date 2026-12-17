@@ -8,7 +8,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 Widget _wrapTestApp(Widget child, {Size size = const Size(1280, 800)}) {
-  return MaterialApp(
+  return TranslationProvider(child: MaterialApp(
     theme: VenireTheme.build(
       brightness: Brightness.light,
       preset: VenirePalettePreset.ptiloSage,
@@ -17,7 +17,7 @@ Widget _wrapTestApp(Widget child, {Size size = const Size(1280, 800)}) {
       data: MediaQueryData(size: size),
       child: Scaffold(body: child),
     ),
-  );
+  ));
 }
 
 void main() {
@@ -227,7 +227,7 @@ void main() {
       expect(
         find.descendant(
           of: copyFinder,
-          matching: find.byIcon(Icons.check_rounded),
+          matching: find.text('已复制'),
         ),
         findsOneWidget,
       );
