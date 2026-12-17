@@ -9,7 +9,7 @@ use pixiv_client::models::novel::{Novel, NovelDetail, NovelTextResult};
 use pixiv_client::models::search::{
     SearchContentType, SearchImageRatio, SearchOptions, SearchSort, SearchTarget,
 };
-use pixiv_client::models::user::UserDetail;
+use pixiv_client::models::user::{UserDetail, UserPreview};
 use serde_json::{Value, json};
 
 fn first_non_empty<'a>(candidates: &[Option<&'a str>]) -> String {
@@ -80,6 +80,12 @@ fn page_slots(illust: &Illust) -> Vec<String> {
     }
 }
 
+fn author_followed(user: Option<&UserPreview>) -> Option<bool> {
+    let user = user?;
+    user.is_followed
+        .or_else(|| user.user.as_ref().and_then(|nested| nested.is_followed))
+}
+
 pub fn map_illust_summary(illust: &Illust) -> Value {
     let tags_raw = illust.tags.as_deref().unwrap_or(&[]);
     let tag_names: Vec<&str> = tags_raw.iter().map(|t| t.name.as_str()).collect();
@@ -145,6 +151,7 @@ pub fn map_illust_summary(illust: &Illust) -> Value {
         "id": illust.id,
         "title": illust.title,
         "authorId": author_id,
+        "authorFollowed": author_followed(illust.user.as_ref()),
         "authorName": author_name,
         "width": illust.width.unwrap_or(0),
         "height": illust.height.unwrap_or(0),
@@ -303,6 +310,7 @@ pub fn map_novel_summary(novel: &Novel) -> Value {
         "id": novel.id,
         "title": novel.title,
         "authorId": author_id,
+        "authorFollowed": author_followed(novel.user.as_ref()),
         "authorName": author_name,
         "textLength": novel.text_length.unwrap_or(0),
         "totalBookmarks": novel.total_bookmarks.unwrap_or(0),
@@ -455,4 +463,20 @@ fn page_previews_stay_aligned_with_originals() {
         json!(["p0.jpg", "p1.jpg", "p2.png"])
     );
     assert_eq!(mapped["pageUrls"], json!(["p0.png", "p1.png", "p2.png"]));
+}
+
+#[test]
+fn feed_author_follow_state_preserves_unknown_and_nested_users() {
+    for (user, expected) in [
+        (json!({"id": 2, "is_followed": true}), json!(true)),
+        (json!({"user": {"id": 2, "is_followed": false}}), json!(false)),
+        (json!({"user": {"id": 2, "is_followed": true}}), json!(true)),
+        (json!({"id": 2}), Value::Null),
+    ] {
+        let work = json!({"id": 1, "title": "test", "user": user});
+        let illust: Illust = serde_json::from_value(work.clone()).unwrap();
+        let novel: Novel = serde_json::from_value(work).unwrap();
+        assert_eq!(map_illust_summary(&illust)["authorFollowed"], expected);
+        assert_eq!(map_novel_summary(&novel)["authorFollowed"], expected);
+    }
 }
