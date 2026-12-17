@@ -30,9 +30,36 @@ enum _Engine {
 typedef PtiloLocalTranslationConfig = ({String url, String model});
 typedef _EngineChoice = ({_Engine engine, IndexTranslationModel model});
 
+enum PtiloTranslationDisplay {
+  translatedOnly, translatedAbove, translatedBelow, originalOnly;
+
+  String label(Translations$ptilo$zh_CN strings) => switch (this) {
+    translatedOnly => strings.translatedOnly,
+    translatedAbove => strings.translatedAbove,
+    translatedBelow => strings.translatedBelow,
+    originalOnly => strings.originalOnly,
+  };
+
+  bool get bilingual => this == translatedAbove || this == translatedBelow;
+
+  String format(String original, String? translation, {String separator = '\n'}) {
+    final text = translation?.trim();
+    if (text == null || text.isEmpty || text == original.trim()) return original;
+    return switch (this) {
+      translatedOnly => text,
+      translatedAbove => '$text$separator$original',
+      translatedBelow => '$original$separator$text',
+      originalOnly => original,
+    };
+  }
+}
+
 class _TranslationPreferences {
   const _TranslationPreferences({
     this.automatic = false,
+    this.display,
+    this.routes = const {},
+    this.preferredEngines = const {},
     this.engine = _Engine.google,
     this.model = IndexTranslationModel.twoB,
     this.fallbacks = const [],
@@ -44,7 +71,37 @@ class _TranslationPreferences {
 
   static const concurrencyOptions = [1, 2, 3, 4, 6, 8];
   static const segmentOptions = [0, 160, 320, 640, 1200];
+  final _Routes routes;
+  final Map<PtiloTranslationContext, _Engine> preferredEngines;
+
+  _TranslationPreferences forKind(PtiloTranslationContext kind) {
+    return withPreferredEngine(preferredEngines[kind]);
+  }
+
+  _TranslationPreferences withPreferredEngine(_Engine? preferred) {
+    if (preferred == null) return this;
+    // An explicit priority must also win over parallel segment distribution.
+    return copyWith(
+      engine: preferred,
+      fallbacks: ({engine, ...fallbacks}..remove(preferred)).toList(),
+      parallel: const [],
+    );
+  }
+  List<_Source> order(PtiloTranslationContext kind) => routes[kind] ?? kind.defaults;
+
   final bool automatic;
+  final PtiloTranslationDisplay? display;
+  bool get originalOnly => display == PtiloTranslationDisplay.originalOnly;
+  bool get autoTranslate => automatic && !originalOnly;
+
+  PtiloTranslationDisplay mode(bool bilingual) =>
+      display ?? (bilingual ? PtiloTranslationDisplay.translatedBelow : PtiloTranslationDisplay.translatedOnly);
+
+  static _TranslationPreferences read(PtiloSettingsStore store) =>
+      decode(store.stringValue(_preferencesKey, ''));
+
+  Future<bool> save(PtiloSettingsStore store) =>
+      store.setValues({_preferencesKey: jsonEncode(toJson())}, optimistic: false);
   final _Engine engine;
   final IndexTranslationModel model;
   final List<_Engine> fallbacks;
@@ -67,6 +124,8 @@ class _TranslationPreferences {
         _Engine.values.where((engine) => engine.wireId == raw).firstOrNull;
     List<_Engine> engines(Object? raw) =>
         raw is List ? raw.map(engineFor).nonNulls.toSet().toList() : const [];
+    final preferred = value['preferredEngines'];
+    final display = value['display'];
     final modelId = value['model'];
     final concurrency = value['concurrency'];
     final segmentChars = value['segmentChars'];
@@ -74,6 +133,13 @@ class _TranslationPreferences {
     final localModel = value['localModel'];
     return _TranslationPreferences(
       automatic: value['automatic'] == true,
+      routes: _decodeRoutes(value['routes']),
+      preferredEngines: {
+        if (preferred is Map)
+          for (final kind in PtiloTranslationContext.values)
+            kind: ?engineFor(preferred[kind.name]),
+      },
+      display: PtiloTranslationDisplay.values.where((v) => v.name == display).firstOrNull,
       engine: engineFor(value['engine']) ?? _Engine.google,
       model:
           IndexTranslationModel.values
@@ -101,6 +167,14 @@ class _TranslationPreferences {
 
   Map<String, Object> toJson() => {
     'automatic': automatic,
+    'preferredEngines': {
+      for (final entry in preferredEngines.entries) entry.key.name: entry.value.wireId,
+    },
+    'routes': {
+      for (final kind in PtiloTranslationContext.values)
+        kind.name: order(kind).map((source) => source.name).toList(),
+    },
+    if (display != null) 'display': display!.name,
     'engine': engine.wireId,
     'model': model.id,
     'fallbacks': fallbacks.map((engine) => engine.wireId).toList(),
@@ -115,6 +189,9 @@ class _TranslationPreferences {
 
   _TranslationPreferences copyWith({
     bool? automatic,
+    _Routes? routes,
+    Map<PtiloTranslationContext, _Engine>? preferredEngines,
+    PtiloTranslationDisplay? display,
     _Engine? engine,
     IndexTranslationModel? model,
     List<_Engine>? fallbacks,
@@ -124,6 +201,9 @@ class _TranslationPreferences {
     PtiloLocalTranslationConfig? local,
   }) => _TranslationPreferences(
     automatic: automatic ?? this.automatic,
+    routes: routes ?? this.routes,
+    preferredEngines: preferredEngines ?? this.preferredEngines,
+    display: display ?? this.display,
     engine: engine ?? this.engine,
     model: model ?? this.model,
     fallbacks: fallbacks ?? this.fallbacks,

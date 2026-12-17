@@ -175,14 +175,44 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '所选翻译引擎不支持此语言。'
 	String get cloudUnsupported => '所选翻译引擎不支持此语言。';
 
-	/// zh-CN: '自动翻译详情'
-	String get automatic => '自动翻译详情';
+	/// zh-CN: '自动翻译作品内容'
+	String get automatic => '自动翻译作品内容';
 
-	/// zh-CN: '打开详情即翻译。使用在线引擎时，文本会发送到所选服务。'
-	String get automaticHint => '打开详情即翻译。使用在线引擎时，文本会发送到所选服务。';
+	/// zh-CN: '在瀑布流、信息流和详情中自动翻译。使用在线引擎时，文本会发送到所选服务。'
+	String get automaticHint => '在瀑布流、信息流和详情中自动翻译。使用在线引擎时，文本会发送到所选服务。';
 
-	/// zh-CN: '详情翻译设置'
-	String get settings => '详情翻译设置';
+	/// zh-CN: '全局翻译设置'
+	String get settings => '全局翻译设置';
+
+	/// zh-CN: '作者与关注标识'
+	String get authorIndicators => '作者与关注标识';
+
+	/// zh-CN: '关注对勾'
+	String get followCheck => '关注对勾';
+
+	/// zh-CN: '关注底色'
+	String get followTint => '关注底色';
+
+	/// zh-CN: '在线引擎会接收作品文本。'
+	String get networkHint => '在线引擎会接收作品文本。';
+
+	/// zh-CN: '星辰坠落之夜的美术馆'
+	String get sampleTitle => '星辰坠落之夜的美术馆';
+
+	/// zh-CN: '翻译显示方式'
+	String get displayMode => '翻译显示方式';
+
+	/// zh-CN: '仅原文（不翻译）'
+	String get originalOnly => '仅原文（不翻译）';
+
+	/// zh-CN: '仅译文'
+	String get translatedOnly => '仅译文';
+
+	/// zh-CN: '双语 · 译文在上'
+	String get translatedAbove => '双语 · 译文在上';
+
+	/// zh-CN: '双语 · 译文在下'
+	String get translatedBelow => '双语 · 译文在下';
 
 	/// zh-CN: '默认引擎'
 	String get defaultEngine => '默认引擎';
@@ -229,8 +259,8 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '标签词典（离线）'
 	String get tagDictionaryTitle => '标签词典（离线）';
 
-	/// zh-CN: '标签翻译优先使用本地标签词典，未命中再回退到所选引擎。'
-	String get tagDictionaryHint => '标签翻译优先使用本地标签词典，未命中再回退到所选引擎。';
+	/// zh-CN: '离线词典按各类内容设置的顺序参与翻译。'
+	String get tagDictionaryHint => '离线词典按各类内容设置的顺序参与翻译。';
 
 	/// zh-CN: '已导入 $sites 个站点，共 $rows 条词条'
 	String tagDictionaryStatus({required Object sites, required Object rows}) => '已导入 ${sites} 个站点，共 ${rows} 条词条';
@@ -244,8 +274,8 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '保存'
 	String get save => '保存';
 
-	/// zh-CN: '未能保存详情翻译设置。'
-	String get saveFailed => '未能保存详情翻译设置。';
+	/// zh-CN: '未能保存全局翻译设置。'
+	String get saveFailed => '未能保存全局翻译设置。';
 
 	/// zh-CN: '翻译引擎尚未配置。请从引擎菜单配置后重试。'
 	String get notConfigured => '翻译引擎尚未配置。请从引擎菜单配置后重试。';
@@ -309,6 +339,45 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '离线词典'
 	String get dictSourceOffline => '离线词典';
+
+	/// zh-CN: '翻译来源顺序'
+	String get routeOrder => '翻译来源顺序';
+
+	/// zh-CN: '选择内容类型，按从上到下的顺序尝试。移除全部来源后，这类内容只显示原文。'
+	String get routeHint => '选择内容类型，按从上到下的顺序尝试。移除全部来源后，这类内容只显示原文。';
+
+	/// zh-CN: '标题'
+	String get routeTitle => '标题';
+
+	/// zh-CN: '作者名'
+	String get routeAuthor => '作者名';
+
+	/// zh-CN: '标签'
+	String get routeTag => '标签';
+
+	/// zh-CN: '正文与评论'
+	String get routeBody => '正文与评论';
+
+	/// zh-CN: '翻译引擎'
+	String get routeEngine => '翻译引擎';
+
+	/// zh-CN: '恢复默认'
+	String get routeReset => '恢复默认';
+
+	/// zh-CN: '编辑顺序'
+	String get routeEdit => '编辑顺序';
+
+	/// zh-CN: '下移'
+	String get moveDown => '下移';
+
+	/// zh-CN: '此类内容的优先引擎'
+	String get preferredEngine => '此类内容的优先引擎';
+
+	/// zh-CN: '跟随全局设置'
+	String get followGlobal => '跟随全局设置';
+
+	/// zh-CN: '指定后先由该引擎翻译，失败时再按全局顺序回退。'
+	String get preferredEngineHint => '指定后先由该引擎翻译，失败时再按全局顺序回退。';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -362,9 +431,19 @@ extension on Translations {
 			'ptilo.credentialsRejected' => '翻译服务拒绝了凭据。请从引擎菜单重新配置。',
 			'ptilo.rateLimited' => '请求过于频繁或额度不足。请稍后重试或切换引擎。',
 			'ptilo.cloudUnsupported' => '所选翻译引擎不支持此语言。',
-			'ptilo.automatic' => '自动翻译详情',
-			'ptilo.automaticHint' => '打开详情即翻译。使用在线引擎时，文本会发送到所选服务。',
-			'ptilo.settings' => '详情翻译设置',
+			'ptilo.automatic' => '自动翻译作品内容',
+			'ptilo.automaticHint' => '在瀑布流、信息流和详情中自动翻译。使用在线引擎时，文本会发送到所选服务。',
+			'ptilo.settings' => '全局翻译设置',
+			'ptilo.authorIndicators' => '作者与关注标识',
+			'ptilo.followCheck' => '关注对勾',
+			'ptilo.followTint' => '关注底色',
+			'ptilo.networkHint' => '在线引擎会接收作品文本。',
+			'ptilo.sampleTitle' => '星辰坠落之夜的美术馆',
+			'ptilo.displayMode' => '翻译显示方式',
+			'ptilo.originalOnly' => '仅原文（不翻译）',
+			'ptilo.translatedOnly' => '仅译文',
+			'ptilo.translatedAbove' => '双语 · 译文在上',
+			'ptilo.translatedBelow' => '双语 · 译文在下',
 			'ptilo.defaultEngine' => '默认引擎',
 			'ptilo.indexModel' => 'Index Translate 档位',
 			'ptilo.fallbackOrder' => '回退顺序',
@@ -380,12 +459,12 @@ extension on Translations {
 			'ptilo.parallelEngines' => '分担并发的引擎',
 			'ptilo.parallelHint' => '被选中的引擎和默认引擎轮流处理不同段。请先把引擎加入回退顺序；Apple 及其后的引擎只参与回退。',
 			'ptilo.tagDictionaryTitle' => '标签词典（离线）',
-			'ptilo.tagDictionaryHint' => '标签翻译优先使用本地标签词典，未命中再回退到所选引擎。',
+			'ptilo.tagDictionaryHint' => '离线词典按各类内容设置的顺序参与翻译。',
 			'ptilo.tagDictionaryStatus' => ({required Object sites, required Object rows}) => '已导入 ${sites} 个站点，共 ${rows} 条词条',
 			'ptilo.tagDictionaryEmpty' => '尚未导入标签词典',
 			'ptilo.tagDictionaryManage' => '管理标签词典',
 			'ptilo.save' => '保存',
-			'ptilo.saveFailed' => '未能保存详情翻译设置。',
+			'ptilo.saveFailed' => '未能保存全局翻译设置。',
 			'ptilo.notConfigured' => '翻译引擎尚未配置。请从引擎菜单配置后重试。',
 			'ptilo.credentialSaveFailed' => '无法写入系统安全存储，凭据仅在当前详情页有效。',
 			'ptilo.invalidLocal' => '请填写不含凭据和查询参数的本机 HTTP 地址及模型名称。',
@@ -407,6 +486,19 @@ extension on Translations {
 			'ptilo.dictSourceCrossSite' => '跨站继承',
 			'ptilo.dictSourceLlm' => '词典 LLM 兜底',
 			'ptilo.dictSourceOffline' => '离线词典',
+			'ptilo.routeOrder' => '翻译来源顺序',
+			'ptilo.routeHint' => '选择内容类型，按从上到下的顺序尝试。移除全部来源后，这类内容只显示原文。',
+			'ptilo.routeTitle' => '标题',
+			'ptilo.routeAuthor' => '作者名',
+			'ptilo.routeTag' => '标签',
+			'ptilo.routeBody' => '正文与评论',
+			'ptilo.routeEngine' => '翻译引擎',
+			'ptilo.routeReset' => '恢复默认',
+			'ptilo.routeEdit' => '编辑顺序',
+			'ptilo.moveDown' => '下移',
+			'ptilo.preferredEngine' => '此类内容的优先引擎',
+			'ptilo.followGlobal' => '跟随全局设置',
+			'ptilo.preferredEngineHint' => '指定后先由该引擎翻译，失败时再按全局顺序回退。',
 			_ => null,
 		};
 	}

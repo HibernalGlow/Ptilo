@@ -91,9 +91,19 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get credentialsRejected => 'The provider rejected your credentials. Reconfigure them from the engine menu.';
 	@override String get rateLimited => 'The provider is rate limited or out of quota. Try again later or switch engines.';
 	@override String get cloudUnsupported => 'The selected translation engine does not support this language.';
-	@override String get automatic => 'Auto-translate details';
-	@override String get automaticHint => 'Translate when opening details. Online engines receive the text you translate.';
-	@override String get settings => 'Detail translation settings';
+	@override String get automatic => 'Auto-translate content';
+	@override String get automaticHint => 'Translate waterfall, feed and detail text automatically. Online engines receive the text you translate.';
+	@override String get settings => 'Global translation settings';
+	@override String get authorIndicators => 'Author & follow indicators';
+	@override String get followCheck => 'Checkmark';
+	@override String get followTint => 'Highlight';
+	@override String get networkHint => 'Online engines receive the displayed content.';
+	@override String get sampleTitle => 'Museum under a starry sky';
+	@override String get displayMode => 'Translation display';
+	@override String get originalOnly => 'Original only (no translation)';
+	@override String get translatedOnly => 'Translation only';
+	@override String get translatedAbove => 'Bilingual · translation first';
+	@override String get translatedBelow => 'Bilingual · original first';
 	@override String get defaultEngine => 'Default engine';
 	@override String get indexModel => 'Index Translate model';
 	@override String get fallbackOrder => 'Fallback order';
@@ -109,12 +119,12 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get parallelEngines => 'Engines that share parallel work';
 	@override String get parallelHint => 'Selected engines take turns with the default engine. Add them to the fallback order first. Apple and the engines after it are fallback-only.';
 	@override String get tagDictionaryTitle => 'Tag dictionary (offline)';
-	@override String get tagDictionaryHint => 'Tag translations use the local tag dictionary first and fall back to the selected engine only when nothing matches.';
+	@override String get tagDictionaryHint => 'Each field’s priority determines when to use the offline dictionary.';
 	@override String tagDictionaryStatus({required Object sites, required Object rows}) => '${sites} sites imported, ${rows} entries';
 	@override String get tagDictionaryEmpty => 'No tag dictionary imported yet';
 	@override String get tagDictionaryManage => 'Manage tag dictionary';
 	@override String get save => 'Save';
-	@override String get saveFailed => 'Could not save detail translation settings.';
+	@override String get saveFailed => 'Could not save translation settings.';
 	@override String get notConfigured => 'The translation engine is not configured. Configure it in the engine menu and retry.';
 	@override String get credentialSaveFailed => 'Secure storage is unavailable. Credentials only apply to this detail page.';
 	@override String get invalidLocal => 'Enter a local HTTP URL without credentials or query parameters, and a model name.';
@@ -136,6 +146,19 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get dictSourceCrossSite => 'cross-site inherited';
 	@override String get dictSourceLlm => 'dictionary LLM fallback';
 	@override String get dictSourceOffline => 'offline dictionary';
+	@override String get routeOrder => 'Translation priority';
+	@override String get routeHint => 'Choose a field. Sources are tried from top to bottom. Remove all sources to keep the original.';
+	@override String get routeTitle => 'Title';
+	@override String get routeAuthor => 'Author';
+	@override String get routeTag => 'Tags';
+	@override String get routeBody => 'Body and comments';
+	@override String get routeEngine => 'Translation engine';
+	@override String get routeReset => 'Reset';
+	@override String get routeEdit => 'Edit priority';
+	@override String get moveDown => 'Move down';
+	@override String get preferredEngine => 'Preferred engine for this field';
+	@override String get followGlobal => 'Use global settings';
+	@override String get preferredEngineHint => 'A preferred engine runs first. On failure, the global chain is tried in order.';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -189,9 +212,19 @@ extension on TranslationsEnUs {
 			'ptilo.credentialsRejected' => 'The provider rejected your credentials. Reconfigure them from the engine menu.',
 			'ptilo.rateLimited' => 'The provider is rate limited or out of quota. Try again later or switch engines.',
 			'ptilo.cloudUnsupported' => 'The selected translation engine does not support this language.',
-			'ptilo.automatic' => 'Auto-translate details',
-			'ptilo.automaticHint' => 'Translate when opening details. Online engines receive the text you translate.',
-			'ptilo.settings' => 'Detail translation settings',
+			'ptilo.automatic' => 'Auto-translate content',
+			'ptilo.automaticHint' => 'Translate waterfall, feed and detail text automatically. Online engines receive the text you translate.',
+			'ptilo.settings' => 'Global translation settings',
+			'ptilo.authorIndicators' => 'Author & follow indicators',
+			'ptilo.followCheck' => 'Checkmark',
+			'ptilo.followTint' => 'Highlight',
+			'ptilo.networkHint' => 'Online engines receive the displayed content.',
+			'ptilo.sampleTitle' => 'Museum under a starry sky',
+			'ptilo.displayMode' => 'Translation display',
+			'ptilo.originalOnly' => 'Original only (no translation)',
+			'ptilo.translatedOnly' => 'Translation only',
+			'ptilo.translatedAbove' => 'Bilingual · translation first',
+			'ptilo.translatedBelow' => 'Bilingual · original first',
 			'ptilo.defaultEngine' => 'Default engine',
 			'ptilo.indexModel' => 'Index Translate model',
 			'ptilo.fallbackOrder' => 'Fallback order',
@@ -207,12 +240,12 @@ extension on TranslationsEnUs {
 			'ptilo.parallelEngines' => 'Engines that share parallel work',
 			'ptilo.parallelHint' => 'Selected engines take turns with the default engine. Add them to the fallback order first. Apple and the engines after it are fallback-only.',
 			'ptilo.tagDictionaryTitle' => 'Tag dictionary (offline)',
-			'ptilo.tagDictionaryHint' => 'Tag translations use the local tag dictionary first and fall back to the selected engine only when nothing matches.',
+			'ptilo.tagDictionaryHint' => 'Each field’s priority determines when to use the offline dictionary.',
 			'ptilo.tagDictionaryStatus' => ({required Object sites, required Object rows}) => '${sites} sites imported, ${rows} entries',
 			'ptilo.tagDictionaryEmpty' => 'No tag dictionary imported yet',
 			'ptilo.tagDictionaryManage' => 'Manage tag dictionary',
 			'ptilo.save' => 'Save',
-			'ptilo.saveFailed' => 'Could not save detail translation settings.',
+			'ptilo.saveFailed' => 'Could not save translation settings.',
 			'ptilo.notConfigured' => 'The translation engine is not configured. Configure it in the engine menu and retry.',
 			'ptilo.credentialSaveFailed' => 'Secure storage is unavailable. Credentials only apply to this detail page.',
 			'ptilo.invalidLocal' => 'Enter a local HTTP URL without credentials or query parameters, and a model name.',
@@ -234,6 +267,19 @@ extension on TranslationsEnUs {
 			'ptilo.dictSourceCrossSite' => 'cross-site inherited',
 			'ptilo.dictSourceLlm' => 'dictionary LLM fallback',
 			'ptilo.dictSourceOffline' => 'offline dictionary',
+			'ptilo.routeOrder' => 'Translation priority',
+			'ptilo.routeHint' => 'Choose a field. Sources are tried from top to bottom. Remove all sources to keep the original.',
+			'ptilo.routeTitle' => 'Title',
+			'ptilo.routeAuthor' => 'Author',
+			'ptilo.routeTag' => 'Tags',
+			'ptilo.routeBody' => 'Body and comments',
+			'ptilo.routeEngine' => 'Translation engine',
+			'ptilo.routeReset' => 'Reset',
+			'ptilo.routeEdit' => 'Edit priority',
+			'ptilo.moveDown' => 'Move down',
+			'ptilo.preferredEngine' => 'Preferred engine for this field',
+			'ptilo.followGlobal' => 'Use global settings',
+			'ptilo.preferredEngineHint' => 'A preferred engine runs first. On failure, the global chain is tried in order.',
 			_ => null,
 		};
 	}

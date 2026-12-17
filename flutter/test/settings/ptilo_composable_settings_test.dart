@@ -87,6 +87,7 @@ void main() {
       // 1. 非预览态（真实信息流场景）：关闭标题后标题消失，且不渲染预览虚线占位
       await tester.pumpWidget(
         MaterialApp(
+          builder: (_, child) => TranslationProvider(child: child!),
           home: Scaffold(
             body: Center(
               child: PtiloRealArtworkPreviewCard(
@@ -102,11 +103,18 @@ void main() {
 
       expect(find.byType(PtiloOverlayArtworkCard), findsOneWidget);
       expect(find.text(ptiloSamplePreviewArtwork.title), findsNothing);
-      expect(find.text('标题（已隐藏）'), findsNothing);
+      final hiddenTitle = find.descendant(
+        of: find.byType(PtiloOverlayArtworkCard),
+        matching: find.byWidgetPredicate((w) => w is Text &&
+            w.data == t.ptilo.show_artwork_title &&
+            w.style?.decoration == TextDecoration.lineThrough),
+      );
+      expect(hiddenTitle, findsNothing);
 
       // 2. 实时预览舞台内：直接复用 PtiloOverlayArtworkCard，关闭标题后展示虚线占位以维持引线锚点
       await tester.pumpWidget(
         MaterialApp(
+          builder: (_, child) => TranslationProvider(child: child!),
           home: Scaffold(
             body: SingleChildScrollView(
               child: PtiloCardsLiveStage(
@@ -120,7 +128,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(PtiloOverlayArtworkCard), findsOneWidget);
-      expect(find.text('标题（已隐藏）'), findsOneWidget);
+      expect(hiddenTitle, findsOneWidget);
     });
 
     test('PtiloSettingsStore 动态看板 Map 支持固定设置项、展示形态与未知子页面看板往返持久化', () async {
@@ -190,6 +198,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          builder: (_, child) => TranslationProvider(child: child!),
           home: Scaffold(
             body: PtiloPageTopWidgetBoard(
               pageId: 'library',
@@ -223,7 +232,7 @@ void main() {
         greaterThan(0.0),
       );
       expect(find.byType(VenireSettingWidget), findsOneWidget);
-      expect(find.text('直连加速'), findsOneWidget);
+      expect(find.descendant(of: find.byType(VenireSettingWidget), matching: find.text('直连加速')), findsNWidgets(2));
     });
   });
 
@@ -240,6 +249,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+          builder: (_, child) => TranslationProvider(child: child!),
         home: Scaffold(
           body: SingleChildScrollView(
             child: PtiloCardsLiveStage(

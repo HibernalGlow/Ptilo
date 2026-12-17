@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/features/detail/translation/ptilo_detail_translation_scope.dart';
+import '../settings/ptilo_settings_l10n.dart';
 import 'package:venire_native_drag_drop/venire_native_drag_drop.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
@@ -93,12 +95,21 @@ class PtiloArtistIdentityRow extends StatelessWidget {
     this.onTap,
     this.showAvatar = true,
     this.showName = true,
+    this.translateName = false,
+    this.authorSiteId = 'pixiv',
+    this.translatedAuthor,
+    this.followCheck = true,
+    this.followTint = true,
   });
 
   final String authorName;
   final ArtistStatusSnapshot status;
   final bool showAvatar;
   final bool showName;
+  final bool translateName;
+  final String authorSiteId;
+  final String? translatedAuthor;
+  final bool followCheck, followTint;
   final double avatarSize;
   final bool compact;
   final bool onDarkOverlay;
@@ -107,18 +118,23 @@ class PtiloArtistIdentityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final followed = status.state == ArtistRelationshipState.followed;
+    final showCheck = followed && followCheck;
+    final appearance = followed && !followTint
+        ? ArtistRelationshipState.neutral
+        : status.state;
     final hasTonalContainer =
-        status.state == ArtistRelationshipState.followed ||
-        status.state == ArtistRelationshipState.blockedOrHasBlockedWorks;
+        appearance == ArtistRelationshipState.followed ||
+        appearance == ArtistRelationshipState.blockedOrHasBlockedWorks;
 
-    final radius = switch (status.state) {
+    final radius = switch (appearance) {
       ArtistRelationshipState.blockedOrHasBlockedWorks => 6.0,
       ArtistRelationshipState.followed => 14.0,
       ArtistRelationshipState.hasBookmarkedWorks ||
       ArtistRelationshipState.neutral => 12.0,
     };
 
-    final bgColor = switch (status.state) {
+    final bgColor = switch (appearance) {
       ArtistRelationshipState.blockedOrHasBlockedWorks =>
         scheme.errorContainer.withValues(alpha: 0.72),
       ArtistRelationshipState.followed => scheme.primaryContainer.withValues(
@@ -128,7 +144,7 @@ class PtiloArtistIdentityRow extends StatelessWidget {
       ArtistRelationshipState.neutral => Colors.transparent,
     };
 
-    final fgColor = switch (status.state) {
+    final fgColor = switch (appearance) {
       ArtistRelationshipState.blockedOrHasBlockedWorks =>
         scheme.onErrorContainer,
       ArtistRelationshipState.followed => scheme.onPrimaryContainer,
@@ -138,7 +154,7 @@ class PtiloArtistIdentityRow extends StatelessWidget {
         onDarkOverlay ? Colors.white70 : scheme.onSurfaceVariant,
     };
 
-    final borderColor = switch (status.state) {
+    final borderColor = switch (appearance) {
       ArtistRelationshipState.blockedOrHasBlockedWorks => scheme.error,
       ArtistRelationshipState.followed => scheme.primary,
       ArtistRelationshipState.hasBookmarkedWorks => scheme.tertiary.withValues(
@@ -149,7 +165,7 @@ class PtiloArtistIdentityRow extends StatelessWidget {
       ),
     };
 
-    final initial = authorName.isEmpty ? '?' : authorName.substring(0, 1);
+    final initial = authorName.isEmpty ? '?' : authorName.characters.first;
     final contentPadding = EdgeInsets.fromLTRB(
       hasTonalContainer ? (compact ? 2 : 3) : 0,
       hasTonalContainer ? (compact ? 1.5 : 2.5) : 2,
@@ -189,11 +205,13 @@ class PtiloArtistIdentityRow extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (status.state != ArtistRelationshipState.neutral)
+                  if (showCheck || (!followed && appearance != ArtistRelationshipState.neutral))
                     Positioned(
                       right: 0,
                       bottom: 0,
-                      child: _ArtistStateMicroBadge(state: status.state),
+                      child: showCheck
+                          ? const PtiloFollowMark(size: 12)
+                          : _ArtistStateMicroBadge(state: appearance),
                     ),
                 ],
               ),
@@ -201,15 +219,18 @@ class PtiloArtistIdentityRow extends StatelessWidget {
           if (showAvatar && showName) SizedBox(width: compact ? 4 : 6),
           if (showName)
             Flexible(
-              child: Text(
+              child: PtiloTranslatedText(
                 authorName,
+                enabled: translateName,
+                kind: PtiloTranslationContext.author, siteId: authorSiteId, knownTranslation: translatedAuthor,
+                separator: onDarkOverlay ? ' / ' : '\n',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: fgColor,
                   fontWeight:
-                      status.state == ArtistRelationshipState.followed ||
-                          status.state ==
+                      appearance == ArtistRelationshipState.followed ||
+                          appearance ==
                               ArtistRelationshipState.hasBookmarkedWorks
                       ? FontWeight.w600
                       : FontWeight.normal,
@@ -219,7 +240,9 @@ class PtiloArtistIdentityRow extends StatelessWidget {
                 ),
               ),
             ),
-          if (status.state == ArtistRelationshipState.hasBookmarkedWorks) ...[
+          if (!showAvatar && showCheck)
+            const PtiloFollowMark(),
+          if (appearance == ArtistRelationshipState.hasBookmarkedWorks) ...[
             const SizedBox(width: 3),
             GlyphIcon(AppGlyphs.heart, fill: 1.0, size: 11, color: scheme.tertiary),
           ],
@@ -251,6 +274,56 @@ class PtiloArtistIdentityRow extends StatelessWidget {
         alignment: Alignment.centerLeft,
       ),
       child: rowContent,
+    );
+  }
+}
+
+/// Follow state for headers that supply a custom avatar or a site-specific name.
+class PtiloFollowDecoration extends StatelessWidget {
+  const PtiloFollowDecoration({super.key, required this.check, required this.tint, this.avatar = false, required this.child});
+  final bool check, tint, avatar;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!check && !tint) return child;
+    final colors = Theme.of(context).colorScheme;
+    final label = avatar ? Stack(
+      alignment: AlignmentDirectional.bottomEnd,
+      children: [child, if (check) const PtiloFollowMark(size: 14)],
+    ) : Row(mainAxisSize: MainAxisSize.min, children: [
+      Flexible(child: child),
+      if (check) const PtiloFollowMark(),
+    ]);
+    if (!tint) return label;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: colors.primaryContainer, borderRadius: BorderRadius.circular(14)),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 5), child: label),
+    );
+  }
+}
+
+class PtiloFollowMark extends StatelessWidget {
+  const PtiloFollowMark({super.key, this.size = 16});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final label = ptiloSettingTranslations(context).ptilo.artist_workspace_following;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(shape: BoxShape.circle, color: colors.surface),
+        child: Icon(
+          Icons.check_circle_rounded,
+          semanticLabel: label,
+          size: size,
+          color: colors.primary,
+        ),
+      ),
     );
   }
 }
@@ -309,7 +382,9 @@ class _ArtistStateMicroBadge extends StatelessWidget {
 /// - 屏蔽标签：5dp 锐角 + error 描边；
 /// - 普通标签：6dp 柔和底色。
 class PtiloTagPill extends StatelessWidget {
-  const PtiloTagPill({super.key, required this.tag, this.onTap});
+  const PtiloTagPill({super.key, required this.tag, this.onTap, this.sourceId, this.knownTranslation});
+
+  final String? sourceId, knownTranslation;
 
   final ClassifiedCardTag tag;
   final VoidCallback? onTap;
@@ -339,8 +414,11 @@ class PtiloTagPill extends StatelessWidget {
         ? BorderSide(color: scheme.error)
         : BorderSide.none;
     const tagPadding = EdgeInsets.symmetric(horizontal: 6, vertical: 2);
-    final tagText = Text(
-      '#${tag.name}',
+    final tagText = PtiloTranslatedText(
+      tag.name,
+      enabled: sourceId != null,
+      prefix: '#', separator: ' / ',
+      kind: PtiloTranslationContext.tag, siteId: sourceId ?? 'pixiv', knownTranslation: knownTranslation,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.labelSmall?.copyWith(

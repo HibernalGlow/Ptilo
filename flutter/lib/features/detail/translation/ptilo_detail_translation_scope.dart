@@ -8,14 +8,20 @@ import 'package:venire_secure_store/venire_secure_store.dart';
 import 'package:venire_translation/venire_translation.dart';
 
 import '../../../core/ptilo_content_cache.dart';
+import '../../../workspace/ptilo_card_settings_scope.dart';
+import '../../search/ptilo_search_translation_scope.dart';
 import '../../../core/ptilo_lru_cache.dart';
 import '../../settings/ptilo_settings_store.dart';
+import '../../settings/ptilo_cards_setting_controls.dart';
 import '../../settings/ptilo_settings_l10n.dart';
 import '../../settings/ptilo_tag_dictionary_settings_section.dart';
 import '../../../i18n/strings.g.dart' as app;
 import 'i18n/detail_strings.g.dart';
 
 part 'ptilo_detail_translation_action.dart';
+part 'ptilo_content_translation.dart';
+part 'ptilo_translation_routes.dart';
+part 'ptilo_translation_route_editor.dart';
 part 'ptilo_detail_translation_cache.dart';
 part 'ptilo_detail_translation_credentials.dart';
 part 'ptilo_detail_translation_preferences.dart';
@@ -146,11 +152,16 @@ class PtiloDetailTranslationScope extends StatefulWidget {
   const PtiloDetailTranslationScope({
     super.key,
     required this.workKey,
-    required this.texts,
+    this.texts = const [],
+    this.fields = const {},
+    this.dictionaryTranslations = const {},
+    this.dictionaryPending = false,
+    this.officialTranslations = const {},
     required this.target,
     required this.bilingual,
     required this.client,
     this.settingsStore,
+    this.shareContentCache = false,
     this.secureStore,
     this.tagTranslations = const {},
     this.tagOrigins = const {},
@@ -161,6 +172,10 @@ class PtiloDetailTranslationScope extends StatefulWidget {
 
   final Object workKey;
   final Iterable<String> texts;
+  final Map<PtiloTranslationContext, Iterable<String>> fields;
+  final Map<String, String> dictionaryTranslations;
+  final bool dictionaryPending;
+  final Map<(PtiloTranslationContext, String), String> officialTranslations;
   final Map<String, String> tagTranslations;
   final Map<String, PtiloTagTranslationOrigin> tagOrigins;
 
@@ -169,20 +184,14 @@ class PtiloDetailTranslationScope extends StatefulWidget {
   final String target;
   final String source;
   final bool bilingual;
+  final bool shareContentCache;
   final PtiloCoreClient client;
   final PtiloSettingsStore? settingsStore;
   final VenireSecureStore? secureStore;
   final Widget child;
 
-  static String displayTag(BuildContext context, String tag) {
-    final view = context.dependOnInheritedWidgetOfExactType<_TranslationView>();
-    return display(
-      context,
-      tag,
-      knownTranslation: view?.tagTranslations[tag],
-      separator: ' / ',
-    );
-  }
+  static String displayTag(BuildContext context, String tag) =>
+      display(context, tag, kind: PtiloTranslationContext.tag, separator: ' / ');
 
   /// 词典已收录该标签时的分类 token；未收录返回空列表（不显示徽标）。
   static List<String> categoryTokens(BuildContext context, String tag) {
@@ -193,41 +202,31 @@ class PtiloDetailTranslationScope extends StatefulWidget {
   /// Icon-level provenance for [displayTag]; null when the tag is untranslated.
   static PtiloTagTranslationOrigin? originOf(BuildContext context, String tag) {
     final view = context.dependOnInheritedWidgetOfExactType<_TranslationView>();
-    if (view == null) return null;
-    final known = view.tagOrigins[tag];
-    if (known != null && view.tagTranslations[tag] != tag) return known;
-    if (!view.showTranslated) return null;
-    final translated = view.translations[tag];
-    if (translated == null || translated == tag) return null;
-    final engine = view.engines[tag];
-    return engine == null
-        ? null
-        : PtiloTagTranslationOrigin.engine(engine.wireId);
+    if (view == null || view.mode == PtiloTranslationDisplay.originalOnly) return null;
+    final source = view.controller._displayResult(PtiloTranslationContext.tag, tag).source;
+    final job = view.controller._job(PtiloTranslationContext.tag, tag);
+    return switch (source) {
+      _Source.dictionary => PtiloTagTranslationOrigin.dictionary(view.tagOrigins[tag]?.dictionarySource),
+      _Source.official => const PtiloTagTranslationOrigin.official(),
+      _Source.engine when view.engines[job] != null =>
+        PtiloTagTranslationOrigin.engine(view.engines[job]!.wireId),
+      _ => null,
+    };
   }
 
   static String display(
     BuildContext context,
     String original, {
+    PtiloTranslationContext kind = PtiloTranslationContext.body,
     String? knownTranslation,
     String separator = '\n',
   }) {
     final data = context.dependOnInheritedWidgetOfExactType<_TranslationView>();
-    if (data == null) return original;
-    if (!data.showTranslated) {
-      // Pixiv 官方 translated_name 零算力，默认直接展示（对齐 Shaft V3TagFlowView）。
-      final official = knownTranslation?.trim();
-      if (official == null || official.isEmpty || official == original) {
-        return original;
-      }
-      return '$original$separator$official';
-    }
-    final translated = knownTranslation ?? data.translations[original];
-    if (translated == null ||
-        translated.trim().isEmpty ||
-        translated == original) {
-      return original;
-    }
-    return data.bilingual ? '$original$separator$translated' : translated;
+    if (data == null || data.mode == PtiloTranslationDisplay.originalOnly) return original;
+    final result = data.controller._displayResult(kind, original, knownTranslation);
+    final mode = !data.showTranslated && !data.explicitDisplay && !data.automatic
+        ? PtiloTranslationDisplay.translatedBelow : data.mode;
+    return mode.format(original, result.text, separator: separator);
   }
 
   @override
@@ -241,9 +240,9 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   _EngineChoice get _choice => _override ?? _preferences.primary;
   var _credentials = <_Engine, _CloudCredentials>{};
   bool _resume = false;
-  final _attempted = <String>{};
-  Map<String, String> _translations = const {};
-  Map<String, _Engine> _engines = const {};
+  final _attempted = <_EngineJob>{};
+  Map<_EngineJob, String> _translations = const {};
+  Map<_EngineJob, _Engine> _engines = const {};
   late final _platformSecureStore = FlutterVenireSecureStore();
   VenireSecureStore? get _secureStore =>
       widget.secureStore ??
@@ -257,11 +256,6 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   bool _saving = false;
   bool _scheduled = false;
   int _revision = 0;
-
-  List<String> get _texts => {
-    for (final text in widget.texts)
-      if (text.trim().isNotEmpty) text,
-  }.toList(growable: false);
 
   @override
   void initState() {
@@ -327,16 +321,22 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
 
   void _applyPreferences(_TranslationPreferences next) {
     final previous = _preferences;
-    final planChanged =
-        jsonEncode(previous.copyWith(automatic: false).toJson()) !=
-        jsonEncode(next.copyWith(automatic: false).toJson());
+    final planChanged = previous.planKey(previous.primary) != next.planKey(next.primary);
     setState(() {
       _preferences = next;
-      if (planChanged) {
+      if (next.originalOnly) {
+        _reset();
+        _paused = true;
+        return;
+      }
+      if (previous.originalOnly) _paused = false;
+      if (planChanged || PtiloTranslationContext.values.any(
+          (kind) => previous.preferredEngines[kind] != next.preferredEngines[kind] ||
+              previous.order(kind).join() != next.order(kind).join())) {
         if (previous.primary != next.primary) _override = null;
         _reset(keepVisible: true);
       }
-      if (next.automatic != previous.automatic) {
+      if (next.autoTranslate != previous.autoTranslate) {
         _paused = !next.automatic;
         if (!next.automatic && _busy) {
           _revision++;
@@ -358,9 +358,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
     }
     if (_saving) return false;
     _saving = true;
-    final saved = await store.setValues({
-      _preferencesKey: jsonEncode(next.toJson()),
-    }, optimistic: false);
+    final saved = await next.save(store);
     _saving = false;
     if (!mounted || store != widget.settingsStore) return false;
     if (!saved) {
@@ -385,12 +383,14 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   }
 
   void _schedule() {
-    if (_scheduled ||
+    if (_preferences.originalOnly ||
+        _scheduled ||
         !_active ||
         _busy ||
         _paused ||
-        !(_preferences.automatic || _visible || _resume))
+        !(_preferences.automatic || _visible || _resume)) {
       return;
+    }
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
@@ -405,14 +405,17 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   }
 
   void _toggleAutomatic() => unawaited(
-    _save(_preferences.copyWith(automatic: !_preferences.automatic)),
+    _save(_preferences.copyWith(
+      automatic: !_preferences.autoTranslate,
+      display: _preferences.originalOnly ? PtiloTranslationDisplay.translatedOnly : null,
+    )),
   );
 
   Future<void> _openSettings() async {
     final next = await showVenireOverlay<_TranslationPreferences>(
       context: context,
       builder: (_) => _TranslationSettingsDialog(
-        initial: _preferences,
+        initial: _preferences.copyWith(display: _preferences.mode(widget.bilingual)),
         strings: _strings(context),
         client: widget.client,
         settingsStore: widget.settingsStore,
@@ -422,18 +425,19 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   }
 
   Future<void> _toggle() async {
+    if (_preferences.originalOnly) return _openSettings();
     if (_busy) return;
     if (_visible && !_failed) {
       _showOriginal();
       return;
     }
-    if ((_choice.engine == _Engine.local && _preferences.local == null) ||
+    if (_texts.any((job) => job.$1 == null) && ((_choice.engine == _Engine.local && _preferences.local == null) ||
         (_choice.engine.requiresCredentials &&
-            await _credentialFor(_choice.engine) == null)) {
+            await _credentialFor(_choice.engine) == null))) {
       if (mounted && !_busy) await _choose(_choice.engine);
       return;
     }
-    if (!mounted || _busy) return;
+    if (!mounted || _busy || _preferences.originalOnly) return;
     _paused = false;
     _attempted.removeWhere((text) => !_translations.containsKey(text));
     await _translate();
@@ -464,6 +468,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   }
 
   Future<void> _choose(_Engine engine, {IndexTranslationModel? model}) async {
+    if (_preferences.originalOnly) return _openSettings();
     if (_busy) return;
     final revision = _revision;
     if (engine == _Engine.local) {
@@ -490,8 +495,9 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       );
       if (!mounted || revision != _revision || config == null) return;
       if (_preferences.local != config &&
-          !await _save(_preferences.copyWith(local: config)))
+          !await _save(_preferences.copyWith(local: config))) {
         return;
+      }
       if (!mounted) return;
     } else if (engine.requiresCredentials) {
       final initial = await _credentialFor(engine);
@@ -512,12 +518,13 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
           jsonEncode({'account': config.account, 'key': config.key}),
         );
       } catch (_) {
-        if (mounted)
+        if (mounted) {
           VenireToast.show(
             context,
             _strings(context).credentialSaveFailed,
             tone: VenireTone.error,
           );
+        }
       }
       if (!mounted || revision != _revision) return;
       if (initial != config) {
@@ -526,7 +533,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       }
     }
     final next = (engine: engine, model: model ?? _preferences.model);
-    if (_choice != next) _reset();
+    if (_choice != next || _override == null && _preferences.preferredEngines.isNotEmpty) _reset();
     _override = next;
     _paused = false;
     _attempted.removeWhere((text) => !_translations.containsKey(text));
@@ -534,6 +541,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   }
 
   Future<void> _translate() async {
+    if (_preferences.originalOnly) return;
     _resume = false;
     _rememberDisplay();
     final allTexts = _texts;
@@ -541,20 +549,19 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
     if (texts.isEmpty) {
       if (!_visible &&
           !_failed &&
-          (_translations.isNotEmpty || widget.tagTranslations.isNotEmpty)) {
+          _hasResult) {
         setState(() => _visible = true);
       }
       return;
     }
     final revision = ++_revision;
-    bool isCurrent() => mounted && _revision == revision;
     setState(() {
       _attempted.addAll(texts);
       _busy = true;
     });
     try {
-      final translated = await _loadTexts(texts);
-      if (!isCurrent()) return;
+      final translated = await _loadTexts(texts, revision);
+      if (!mounted || _revision != revision) return;
       setState(() {
         _translations = {
           ..._translations,
@@ -566,16 +573,12 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
           for (var i = 0; i < texts.length; i++)
             if (translated[i] case final value?) texts[i]: value.engine,
         };
-        _visible =
-            _translations.isNotEmpty || widget.tagTranslations.isNotEmpty;
-        _failed = _texts.any(
-          (text) =>
-              _attempted.contains(text) && !_translations.containsKey(text),
-        );
         _busy = false;
+        _visible = _hasResult;
+        _failed = _hasFailure;
       });
     } catch (error) {
-      if (!isCurrent()) return;
+      if (!mounted || _revision != revision) return;
       final strings = _strings(context);
       final message = switch (error) {
         _TranslationNotConfigured() => strings.notConfigured,
@@ -595,9 +598,10 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       };
       setState(() {
         _busy = false;
-        _failed = true;
+        _failed = _hasFailure;
+        _visible = _hasResult;
       });
-      if (_active) VenireToast.show(context, message, tone: VenireTone.error);
+      if (_active && _failed) VenireToast.show(context, message, tone: VenireTone.error);
     }
     _schedule();
   }
@@ -618,12 +622,18 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
     tagOrigins: widget.tagOrigins,
     tagCategories: widget.tagCategories,
     showTranslated: _visible,
-    bilingual: widget.bilingual,
+    mode: _preferences.mode(widget.bilingual),
+    explicitDisplay: _preferences.display != null,
     busy: _busy,
     failed: _failed,
-    enabled: _texts.isNotEmpty || widget.tagTranslations.isNotEmpty,
+    enabled: _fields.isNotEmpty,
+    preferences: _preferences,
+    revision: _revision,
+    dictionary: widget.dictionaryTranslations,
+    official: widget.officialTranslations,
+    dictionaryPending: widget.dictionaryPending,
     choice: _choice,
-    automatic: _preferences.automatic,
+    automatic: _preferences.autoTranslate,
     child: widget.child,
   );
 }
@@ -631,13 +641,19 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
 class _TranslationView extends InheritedWidget {
   const _TranslationView({
     required this.controller,
+    required this.preferences,
+    required this.revision,
+    required this.dictionary,
+    required this.official,
+    required this.dictionaryPending,
     required this.translations,
     required this.engines,
     required this.tagTranslations,
     required this.tagOrigins,
     required this.tagCategories,
     required this.showTranslated,
-    required this.bilingual,
+    required this.mode,
+    required this.explicitDisplay,
     required this.busy,
     required this.failed,
     required this.enabled,
@@ -647,18 +663,31 @@ class _TranslationView extends InheritedWidget {
   });
 
   final _PtiloDetailTranslationState controller;
-  final Map<String, String> translations, tagTranslations;
-  final Map<String, _Engine> engines;
+  final _TranslationPreferences preferences;
+  final int revision;
+  final Map<String, String> dictionary;
+  final Map<(PtiloTranslationContext, String), String> official;
+  final bool dictionaryPending;
+  final Map<_EngineJob, String> translations;
+  final Map<String, String> tagTranslations;
+  final Map<_EngineJob, _Engine> engines;
   final Map<String, PtiloTagTranslationOrigin> tagOrigins;
   final Map<String, List<String>> tagCategories;
-  final bool showTranslated, bilingual, busy, failed, enabled;
+  final PtiloTranslationDisplay mode;
+  final bool showTranslated, explicitDisplay, busy, failed, enabled;
   final _EngineChoice choice;
   final bool automatic;
 
   @override
   bool updateShouldNotify(_TranslationView oldWidget) =>
+      preferences != oldWidget.preferences ||
+      revision != oldWidget.revision ||
+      dictionary != oldWidget.dictionary ||
+      official != oldWidget.official ||
+      dictionaryPending != oldWidget.dictionaryPending ||
       showTranslated != oldWidget.showTranslated ||
-      bilingual != oldWidget.bilingual ||
+      mode != oldWidget.mode ||
+      explicitDisplay != oldWidget.explicitDisplay ||
       busy != oldWidget.busy ||
       failed != oldWidget.failed ||
       enabled != oldWidget.enabled ||

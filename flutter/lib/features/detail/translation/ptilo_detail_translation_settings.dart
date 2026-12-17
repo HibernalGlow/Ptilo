@@ -3,12 +3,14 @@ part of 'ptilo_detail_translation_scope.dart';
 class _TranslationSettingsDialog extends StatefulWidget {
   const _TranslationSettingsDialog({
     required this.initial,
+    this.initialKind = PtiloTranslationContext.tag,
     required this.strings,
     required this.client,
     this.settingsStore,
   });
 
   final _TranslationPreferences initial;
+  final PtiloTranslationContext initialKind;
   final Translations$ptilo$zh_CN strings;
   final PtiloCoreClient client;
   final PtiloSettingsStore? settingsStore;
@@ -164,6 +166,7 @@ class _TranslationSettingsDialogState
           child: Text(t.cancel),
         ),
         M3EButton.filled(
+          key: const ValueKey("ptilo_translation_save"),
           shape: M3EButtonShape.round,
           size: M3EButtonSize.sm,
           onPressed: () => Navigator.of(context).pop(
@@ -186,24 +189,55 @@ class _TranslationSettingsDialogState
                 title: t.automatic,
                 description: t.automaticHint,
                 leading: VenireTonalIconBadge(
-                  active: _draft.automatic,
+                  active: _draft.autoTranslate,
                   child: GlyphIcon(
                     AppGlyphs.translate,
-                    fill: _draft.automatic ? 1.0 : 0.0,
+                    fill: _draft.autoTranslate ? 1.0 : 0.0,
                     size: 18,
                     color: VenireTonalIconBadge.foregroundColorOf(
                       context,
-                      active: _draft.automatic,
+                      active: _draft.autoTranslate,
                     ),
                   ),
                 ),
-                value: _draft.automatic,
-                onChanged: (value) =>
-                    setState(() => _draft = _draft.copyWith(automatic: value)),
+                value: _draft.autoTranslate,
+                onChanged: (value) => setState(() {
+                  _draft = _draft.copyWith(
+                    automatic: value,
+                    display: value && _draft.originalOnly ? PtiloTranslationDisplay.translatedOnly : null,
+                  );
+                }),
               ),
             ],
           ),
           const SizedBox(height: 18),
+          _select<PtiloTranslationDisplay>(
+            key: const ValueKey('ptilo_translation_display'),
+            label: t.displayMode,
+            value: _draft.mode(false),
+            values: PtiloTranslationDisplay.values,
+            display: (mode) => mode.label(t),
+            onChanged: (mode) => setState(() {
+              _draft = _draft.copyWith(display: mode, automatic: mode != PtiloTranslationDisplay.originalOnly);
+            }),
+          ),
+          const SizedBox(height: 16),
+          _select(
+            key: const ValueKey('ptilo_translation_default_engine'),
+            label: t.defaultEngine,
+            value: _draft.engine,
+            values: available,
+            display: (engine) => engine.label(t),
+            onChanged: (engine) =>
+                setState(() => _draft = _draft.copyWith(engine: engine)),
+          ),
+          const SizedBox(height: 12),
+          _RouteEditor(
+            draft: _draft,
+            initialKind: widget.initialKind,
+            onChanged: (next) => setState(() => _draft = next),
+          ),
+          const SizedBox(height: 16),
           VenireSheetSectionHeader(title: t.tagDictionaryTitle),
           const SizedBox(height: 4),
           Text(
@@ -233,16 +267,6 @@ class _TranslationSettingsDialogState
             ],
           ),
           const SizedBox(height: 14),
-          _select(
-            key: const ValueKey('ptilo_translation_default_engine'),
-            label: t.defaultEngine,
-            value: _draft.engine,
-            values: available,
-            display: (engine) => engine.label(t),
-            onChanged: (engine) =>
-                setState(() => _draft = _draft.copyWith(engine: engine)),
-          ),
-          const SizedBox(height: 12),
           _select(
             label: t.indexModel,
             value: _draft.model,

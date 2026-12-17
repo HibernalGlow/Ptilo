@@ -1,5 +1,8 @@
 import 'package:flutter/widgets.dart';
 
+import '../features/detail/ptilo_artist_and_tag_badges.dart';
+import 'ptilo_workspace_controller.dart';
+
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
 /// 瀑布流与信息流卡片的标签显示模式。
@@ -56,6 +59,8 @@ class PtiloCardInformation {
     bool showTags = false,
     this.showAuthor = true,
     this.showAuthorAvatar = true,
+    this.followCheck = true,
+    this.followTint = true,
     this.showBookmarks = true,
     this.showBadges = true,
     this.showQuickDownload = false,
@@ -84,6 +89,8 @@ class PtiloCardInformation {
     tagDisplayMode: PtiloCardTagDisplayMode.fromStore(store),
     showAuthor: store.boolValue('cards.cardShowAuthor', true),
     showAuthorAvatar: store.boolValue('cards.cardShowAuthorAvatar', true),
+    followCheck: store.boolValue('cards.followCheck', true),
+    followTint: store.boolValue('cards.followTint', true),
     showBookmarks: store.boolValue('cards.cardShowBookmarks', true),
     showBadges: store.boolValue('cards.cardShowBadges', true),
     showQuickDownload: store.boolValue('cards.cardShowQuickDownload', false),
@@ -114,6 +121,7 @@ class PtiloCardInformation {
   final PtiloCardTagDisplayMode tagDisplayMode;
   final bool showAuthor;
   final bool showAuthorAvatar;
+  final bool followCheck, followTint;
   final bool showBookmarks;
   final bool showBadges;
   final bool showQuickDownload;
@@ -184,8 +192,16 @@ class PtiloCardSettingsScope extends InheritedNotifier<PtiloSettingsStore> {
   const PtiloCardSettingsScope({
     super.key,
     required PtiloSettingsStore store,
+    this.translateContent = true,
     required super.child,
   }) : super(notifier: store);
+
+  final bool translateContent;
+
+  static PtiloSettingsStore? translationStoreOf(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<PtiloCardSettingsScope>();
+    return scope != null && scope.translateContent ? scope.notifier : null;
+  }
 
   /// 直接取设置存储（信息流单列 / 双列 / 合并等布局键）；无 Scope 时返回 null。
   static PtiloSettingsStore? storeOf(BuildContext context) => context
@@ -200,5 +216,20 @@ class PtiloCardSettingsScope extends InheritedNotifier<PtiloSettingsStore> {
     return store == null
         ? const PtiloCardInformation()
         : PtiloCardInformation.fromStore(store);
+  }
+}
+
+/// Only the artist labels subscribe to relationship changes. Cached work DTOs
+/// and the identity of the media/gesture widgets remain untouched.
+class PtiloFeedArtistScope extends InheritedNotifier<PtiloWorkspaceController> {
+  const PtiloFeedArtistScope({
+    super.key,
+    required PtiloWorkspaceController controller,
+    required super.child,
+  }) : super(notifier: controller);
+
+  static ArtistStatusSnapshot statusOf(BuildContext context, PtiloArtworkItem art) {
+    final scope = context.dependOnInheritedWidgetOfExactType<PtiloFeedArtistScope>();
+    return scope?.notifier?.feedAuthorStatus(art) ?? art.artistStatus;
   }
 }

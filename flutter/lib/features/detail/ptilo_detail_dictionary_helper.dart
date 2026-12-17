@@ -58,9 +58,18 @@ class PtiloDetailDictionaryScope extends InheritedWidget {
 
 /// 离线批量翻译缓存：
 /// - 严格离线读取本地 3 层词典（`allowOnlineLookup: false, allowLlmFallback: false`）；
-/// - 按作品签名去重，并与 Pixiv 原生 `tagDetails` 合并（词典锁定/手工/社区译名优先）。
+/// - 按作品签名去重，保留独立的词典结果，由显示层按内容类型挑选来源。
 class PtiloDetailDictionaryCache extends ChangeNotifier {
   String _signature = '';
+  int _generation = 0;
+  bool _pending = false;
+  bool get pending => _pending;
+
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
   Map<String, String> _translations = const {};
   Map<String, List<String>> _categories = const {};
   Map<String, String> _origins = const {};
@@ -78,8 +87,9 @@ class PtiloDetailDictionaryCache extends ChangeNotifier {
     required PtiloCoreClient client,
     required PtiloArtworkItem artwork,
     bool force = false,
+    Iterable<String> extraTerms = const [],
   }) {
-    final cleanTags = artwork.tags
+    final cleanTags = {...artwork.tags, ...extraTerms}
         .map((t) => t.trim())
         .where((t) => t.isNotEmpty)
         .toList(growable: false);
@@ -87,17 +97,12 @@ class PtiloDetailDictionaryCache extends ChangeNotifier {
         '${artwork.sourceId}::${artwork.id}::${cleanTags.join('|')}';
     if (!force && nextSig == _signature) return;
     _signature = nextSig;
-    if (cleanTags.isEmpty) {
-      if (_translations.isNotEmpty ||
-          _categories.isNotEmpty ||
-          _origins.isNotEmpty) {
-        _translations = const {};
-        _categories = const {};
-        _origins = const {};
-        scheduleMicrotask(notifyListeners);
-      }
-      return;
-    }
+    final generation = ++_generation;
+    _pending = cleanTags.isNotEmpty;
+    _translations = const {};
+    _categories = const {};
+    _origins = const {};
+    if (!_pending) return;
     final scope = ptiloResolveDictionaryScope(artwork);
     unawaited(
       _fetchOffline(
@@ -105,7 +110,7 @@ class PtiloDetailDictionaryCache extends ChangeNotifier {
         scope.siteNamespace,
         scope.service,
         cleanTags,
-        nextSig,
+        generation,
       ),
     );
   }
@@ -115,7 +120,7 @@ class PtiloDetailDictionaryCache extends ChangeNotifier {
     String site,
     String? service,
     List<String> tags,
-    String expectedSig,
+    int generation,
   ) async {
     try {
       final res = await client.translateTagsBatch(
@@ -125,7 +130,7 @@ class PtiloDetailDictionaryCache extends ChangeNotifier {
         allowOnlineLookup: false,
         allowLlmFallback: false,
       );
-      if (expectedSig != _signature) return;
+      if (generation != _generation) return;
       final next = <String, String>{};
       final nextCategories = <String, List<String>>{};
       final nextOrigins = <String, String>{};
@@ -144,16 +149,15 @@ class PtiloDetailDictionaryCache extends ChangeNotifier {
       _translations = next;
       _categories = nextCategories;
       _origins = nextOrigins;
-      notifyListeners();
     } catch (_) {
-      // 离线词典尚未初始化或暂不可用时静默回退到 API 原生翻译。
+      // Let the next configured source handle a missing dictionary.
+    } finally {
+      if (generation == _generation) {
+        _pending = false;
+        notifyListeners();
+      }
     }
   }
-
-  Map<String, String> mergeWithNative(Map<String, String> apiNative) => {
-    ...apiNative,
-    ..._translations,
-  };
 }
 
 /// 打开详情标签百科并按需刷新详情离线译名缓存。

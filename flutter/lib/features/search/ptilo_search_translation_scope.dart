@@ -65,7 +65,7 @@ final class _SearchDictionarySession extends ChangeNotifier {
   final entries = PtiloLruMap<_SearchDictKey, _SearchDictEntry>(
     maxEntries: 4096,
   );
-  final inFlight = <_SearchDictKey>{};
+  final inFlight = <_SearchDictKey, Future<void>>{};
 
   void notifyUpdated() => notifyListeners();
 }
@@ -181,15 +181,22 @@ final class PtiloSearchDictionaryCache {
     if (candidates.isEmpty) return;
 
     final missing = <String>[];
+    final completed = Completer<void>();
+    final awaiting = <Future<void>>{};
     for (final tag in candidates) {
       final key = (siteNamespace, svc, tag);
-      if (session.entries.containsKey(key) || session.inFlight.contains(key)) {
+      if (session.entries.containsKey(key)) continue;
+      if (session.inFlight[key] case final prior?) {
+        awaiting.add(prior);
         continue;
       }
-      session.inFlight.add(key);
+      session.inFlight[key] = completed.future;
       missing.add(tag);
     }
-    if (missing.isEmpty) return;
+    if (missing.isEmpty) {
+      await Future.wait(awaiting);
+      return;
+    }
 
     try {
       final res = await client.translateTagsBatch(
@@ -214,15 +221,20 @@ final class PtiloSearchDictionaryCache {
       }
       for (final tag in missing) {
         final key = (siteNamespace, svc, tag);
-        session.inFlight.remove(key);
+        if (session.inFlight[key] != completed.future) continue;
         session.entries[key] = resolved[tag] ?? _SearchDictEntry.miss;
       }
-      session.notifyUpdated();
     } catch (_) {
+      // Leave failures uncached. Consumers may fall back to the next source.
+    } finally {
       for (final tag in missing) {
-        session.inFlight.remove((siteNamespace, svc, tag));
+        final key = (siteNamespace, svc, tag);
+        if (session.inFlight[key] == completed.future) session.inFlight.remove(key);
       }
+      completed.complete();
+      session.notifyUpdated();
     }
+    await Future.wait(awaiting);
   }
 
   /// 从缓存快照拼装供 [PtiloDetailTranslationScope] 使用的译名、来源、分类与回退翻译文本。
@@ -509,7 +521,7 @@ class _PtiloSearchTranslationHostState
       siteNamespace: scope.siteNamespace,
       service: scope.service,
       terms: collected.terms,
-      officialTranslations: collected.official,
+
     );
 
     final store = widget.settingsStore;
@@ -528,17 +540,21 @@ class _PtiloSearchTranslationHostState
         settingsStore: store,
         target: target,
         bilingual: bilingual,
-        tagTranslations: snapshot.tagTranslations,
+        tagTranslations: collected.official,
+        dictionaryTranslations: snapshot.tagTranslations,
+        dictionaryPending: PtiloSearchDictionaryCache._sessionFor(c.client).inFlight.keys.any(
+          (key) => key.$1 == scope.siteNamespace && key.$2 == (scope.service ?? ''),
+        ),
         tagOrigins: snapshot.tagOrigins,
         tagCategories: snapshot.tagCategories,
-        texts: snapshot.fallbackTexts,
+        fields: {PtiloTranslationContext.tag: collected.terms},
         child: Builder(builder: widget.builder),
       ),
     );
   }
 }
 
-/// 在搜索展示位按详情页同等规则渲染词条/标签（词典优先 → 官方译名 → 引擎译名，遵循对照/替换设置）。
+/// 在搜索展示位按详情页同等规则渲染词条/标签（使用标签的来源顺序与全局显示设置）。
 String ptiloSearchDisplayTerm(
   BuildContext context,
   String rawTerm, {
@@ -555,6 +571,7 @@ String ptiloSearchDisplayTerm(
       context,
       clean,
       knownTranslation: official,
+      kind: PtiloTranslationContext.tag,
       separator: separator,
     );
   }
@@ -580,6 +597,10 @@ String? ptiloSearchSubtitleTranslation(
   if (displayed.startsWith(bilingualPrefix)) {
     final tr = displayed.substring(bilingualPrefix.length).trim();
     return tr.isEmpty || tr == clean ? null : tr;
+  }
+  final suffix = ' / $clean';
+  if (displayed.endsWith(suffix)) {
+    return displayed.substring(0, displayed.length - suffix.length).trim();
   }
   return displayed;
 }

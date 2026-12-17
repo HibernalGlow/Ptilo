@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart' as app;
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/detail/translation/ptilo_detail_translation_scope.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_board_widgets.dart';
@@ -134,6 +135,10 @@ void main() {
       );
       final client = PtiloCoreClient(transport: transport);
       final controller = PtiloWorkspaceController(client: client)
+        ..searchHistory.clear()
+        ..pinnedKeywords.clear()
+        ..searchPresets.clear()
+        ..favoriteTags.clear()
         ..searchHistory.addAll(['アークナイツ', 'unmapped_jp'])
         ..pinnedKeywords.addAll(['ブルーアーカイブ'])
         ..searchPresets.addAll([
@@ -156,6 +161,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          builder: (_, child) => app.TranslationProvider(child: child!),
           home: Scaffold(
             body: PtiloSearchTranslationHost(
               controller: controller,
@@ -304,6 +310,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          builder: (_, child) => app.TranslationProvider(child: child!),
           home: Scaffold(
             body: PtiloSearchTranslationHost(
               controller: controller,

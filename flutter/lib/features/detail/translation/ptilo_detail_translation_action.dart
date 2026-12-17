@@ -8,6 +8,8 @@ Translations$ptilo$zh_CN _strings(BuildContext context) =>
             : DetailTranslationLocale.zhCn.translations)
         .ptilo;
 
+Translations$ptilo$zh_CN ptiloContentStrings(BuildContext context) => _strings(context);
+
 class PtiloDetailTranslateAction extends StatelessWidget {
   const PtiloDetailTranslateAction({super.key, this.height});
 
@@ -24,7 +26,9 @@ class PtiloDetailTranslateAction extends StatelessWidget {
       items: [
         ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_translate'),
-          tooltip: view.busy
+          tooltip: view.mode == PtiloTranslationDisplay.originalOnly
+              ? strings.settings
+              : view.busy
               ? strings.translating
               : view.failed
               ? strings.retry
