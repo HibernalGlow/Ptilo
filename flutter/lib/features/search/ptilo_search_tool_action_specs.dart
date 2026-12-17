@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:venire_browser/venire_browser.dart';
+import 'package:ptilo_flutter/features/web_media/ptilo_browser_bubble.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 import 'package:ptilo_flutter/features/search/ptilo_search_pawchive_catalog.dart';
@@ -23,6 +25,15 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
   required VoidCallback onOpenSubscriptions,
 }) {
   return [
+    PtiloHeaderActionSpec(
+      id: 'webMediaBrowser',
+      key: const ValueKey('ptilo_search_browser_btn'),
+      label: browserLabel(context),
+      icon: const Icon(Icons.language_rounded),
+      defaultPlacement: PtiloHeaderItemPlacement.overflow,
+      onPressed: () =>
+          openPtiloBrowserBubble(context, controller.workspace.bubbles),
+    ),
     if (_canOpenPawchiveCatalog(controller.sourceRegistry))
       PtiloHeaderActionSpec(
         id: 'artists',

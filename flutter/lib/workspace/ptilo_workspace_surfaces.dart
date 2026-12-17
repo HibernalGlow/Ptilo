@@ -211,7 +211,8 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
         container: true,
         explicitChildNodes: true,
         child: VenirePredictiveBackContainer(
-          enabled: !_tabDetails.containsKey(activeTab) && canPredictQuickTabBack,
+          enabled:
+              !_tabDetails.containsKey(activeTab) && canPredictQuickTabBack,
           predictiveEnabled: predictiveBackEnabled,
           onBack: _backToPreviousTab,
           child: baseContent,
@@ -291,98 +292,103 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
               family: entry.key.energyFamily,
               // 预测性返回由详情宿主自身挂载：非停靠形态只缩放详情层，
               // 真实列表留在缩放层之下作为目的地预览（修复侧滑黑底）。
-              child: PtiloLiveDetailHost(
-                availableWidth: availableWidth,
-                predictiveBackEnabled: !focused && entry.key == activeTab,
-                predictiveBackAnimated: predictiveBackEnabled,
-                artwork: entry.value.active.artwork,
-                controller: _controller,
-                settingsStore: _settingsStore,
-                detailContextId: PtiloDetailContextIds.fromMainTab(entry.key),
-                isPhone: isPhone,
-                initialPage: entry.value.active.page,
-                detailTabs: [
-                  for (final tabEntry in entry.value.tabs)
-                    VenireSideDetailTab(
-                      id: _PtiloTabDetailStack.tabIdOf(tabEntry.artwork),
-                      label: tabEntry.artwork.title.trim().isEmpty
-                          ? t.ptilo.detail_untitled
-                          : tabEntry.artwork.title.trim(),
-                      leading: VenireSideDetailTabCover(
-                        fallbackIcon: Icons.image_rounded,
-                        child: PtiloAsyncImage(
-                          url: tabEntry.artwork.cardThumbnailUrl,
-                          client: _controller.client,
-                          isThumbnail: true,
-                          decodeLogicalWidth: 64,
-                          headers: tabEntry.artwork.mediaHeaders.isEmpty
-                              ? null
-                              : tabEntry.artwork.mediaHeaders,
-                          fallbackTopColor: tabEntry.artwork.topColor,
-                          fallbackBottomColor: tabEntry.artwork.bottomColor,
+              child: PtiloWebMediaDetailLifecycle(
+                artworks: [
+                  for (final tabEntry in entry.value.tabs) tabEntry.artwork,
+                ],
+                child: PtiloLiveDetailHost(
+                  availableWidth: availableWidth,
+                  predictiveBackEnabled: !focused && entry.key == activeTab,
+                  predictiveBackAnimated: predictiveBackEnabled,
+                  artwork: entry.value.active.artwork,
+                  controller: _controller,
+                  settingsStore: _settingsStore,
+                  detailContextId: PtiloDetailContextIds.fromMainTab(entry.key),
+                  isPhone: isPhone,
+                  initialPage: entry.value.active.page,
+                  detailTabs: [
+                    for (final tabEntry in entry.value.tabs)
+                      VenireSideDetailTab(
+                        id: _PtiloTabDetailStack.tabIdOf(tabEntry.artwork),
+                        label: tabEntry.artwork.title.trim().isEmpty
+                            ? t.ptilo.detail_untitled
+                            : tabEntry.artwork.title.trim(),
+                        leading: VenireSideDetailTabCover(
+                          fallbackIcon: Icons.image_rounded,
+                          child: PtiloAsyncImage(
+                            url: tabEntry.artwork.cardThumbnailUrl,
+                            client: _controller.client,
+                            isThumbnail: true,
+                            decodeLogicalWidth: 64,
+                            headers: tabEntry.artwork.mediaHeaders.isEmpty
+                                ? null
+                                : tabEntry.artwork.mediaHeaders,
+                            fallbackTopColor: tabEntry.artwork.topColor,
+                            fallbackBottomColor: tabEntry.artwork.bottomColor,
+                          ),
+                        ),
+                        closable: true,
+                        itemKey: ValueKey(
+                          'ptilo_detail_tab_${tabEntry.artwork.sourceId}_${tabEntry.artwork.id}',
                         ),
                       ),
-                      closable: true,
-                      itemKey: ValueKey(
-                        'ptilo_detail_tab_${tabEntry.artwork.sourceId}_${tabEntry.artwork.id}',
-                      ),
-                    ),
-                ],
-                activeDetailTabId: _PtiloTabDetailStack.tabIdOf(
-                  entry.value.active.artwork,
+                  ],
+                  activeDetailTabId: _PtiloTabDetailStack.tabIdOf(
+                    entry.value.active.artwork,
+                  ),
+                  onSelectDetailTab: (tabId) =>
+                      _selectTabDetailById(entry.key, tabId),
+                  onCloseDetailTab: (tabId) =>
+                      _closeTabDetailById(entry.key, tabId),
+                  onCloseOtherDetailTabs: (tabId) =>
+                      _closeOtherTabDetails(entry.key, tabId),
+                  onCloseDetailTabsToRight: (tabId) =>
+                      _closeTabDetailsToRight(entry.key, tabId),
+                  onReorderDetailTabs: (oldIndex, newIndex) =>
+                      _reorderTabDetails(entry.key, oldIndex, newIndex),
+                  onCloseAllDetailTabs: () => _closeAllTabDetails(entry.key),
+                  onActivePageChanged: (page) =>
+                      _updateActiveTabDetailPage(entry.key, page),
+                  onSwitchPreviousArtwork: _canStepTabDetail(entry.key, -1)
+                      ? () => _stepTabDetail(entry.key, -1)
+                      : null,
+                  onSwitchNextArtwork: _canStepTabDetail(entry.key, 1)
+                      ? () => _stepTabDetail(entry.key, 1)
+                      : null,
+                  background: entry.key == activeTab
+                      ? mainFeedSurface
+                      : const SizedBox.expand(),
+                  onClose: () => _closeActiveTabDetail(entry.key),
+                  onPinToBubble: () {
+                    final activeEntry = entry.value.active;
+                    _closeActiveTabDetail(entry.key);
+                    _controller.pinArtworkToBubble(
+                      activeEntry.artwork,
+                      page: activeEntry.page,
+                    );
+                  },
+                  onOpenArtwork: (art, {int page = 0}) => _openDetailInTab(
+                    entry.key,
+                    art,
+                    page: page,
+                    preserveExistingTabs: true,
+                  ),
+                  onOpenTagSearch: entry.key == PtiloTab.search
+                      ? (tag) => _controller.openDetailTagSearch(
+                          tag,
+                          entry.value.active.artwork,
+                        )
+                      : _openTagSearch,
+                  onSearchTagFromMenu: entry.key == PtiloTab.search
+                      ? (tag) => _controller.openDetailTagSearch(
+                          tag,
+                          entry.value.active.artwork,
+                        )
+                      : _openTagSearchInBubble,
+                  onHandoffToRossi: _handoffToRossiReader,
+                  onHandoffWorks: _handoffWorks,
+                  onHandoffNovel: handoffNovelForTest,
                 ),
-                onSelectDetailTab: (tabId) =>
-                    _selectTabDetailById(entry.key, tabId),
-                onCloseDetailTab: (tabId) =>
-                    _closeTabDetailById(entry.key, tabId),
-                onCloseOtherDetailTabs: (tabId) =>
-                    _closeOtherTabDetails(entry.key, tabId),
-                onCloseDetailTabsToRight: (tabId) =>
-                    _closeTabDetailsToRight(entry.key, tabId),
-                onReorderDetailTabs: (oldIndex, newIndex) =>
-                    _reorderTabDetails(entry.key, oldIndex, newIndex),
-                onCloseAllDetailTabs: () => _closeAllTabDetails(entry.key),
-                onActivePageChanged: (page) =>
-                    _updateActiveTabDetailPage(entry.key, page),
-                onSwitchPreviousArtwork: _canStepTabDetail(entry.key, -1)
-                    ? () => _stepTabDetail(entry.key, -1)
-                    : null,
-                onSwitchNextArtwork: _canStepTabDetail(entry.key, 1)
-                    ? () => _stepTabDetail(entry.key, 1)
-                    : null,
-                background: entry.key == activeTab
-                    ? mainFeedSurface
-                    : const SizedBox.expand(),
-                onClose: () => _closeActiveTabDetail(entry.key),
-                onPinToBubble: () {
-                  final activeEntry = entry.value.active;
-                  _closeActiveTabDetail(entry.key);
-                  _controller.pinArtworkToBubble(
-                    activeEntry.artwork,
-                    page: activeEntry.page,
-                  );
-                },
-                onOpenArtwork: (art, {int page = 0}) => _openDetailInTab(
-                  entry.key,
-                  art,
-                  page: page,
-                  preserveExistingTabs: true,
-                ),
-                onOpenTagSearch: entry.key == PtiloTab.search
-                    ? (tag) => _controller.openDetailTagSearch(
-                        tag,
-                        entry.value.active.artwork,
-                      )
-                    : _openTagSearch,
-                onSearchTagFromMenu: entry.key == PtiloTab.search
-                    ? (tag) => _controller.openDetailTagSearch(
-                        tag,
-                        entry.value.active.artwork,
-                      )
-                    : _openTagSearchInBubble,
-                onHandoffToRossi: _handoffToRossiReader,
-                onHandoffWorks: _handoffWorks,
-                onHandoffNovel: handoffNovelForTest,
               ),
             ),
           ),

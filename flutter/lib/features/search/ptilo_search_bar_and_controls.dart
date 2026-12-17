@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:ptilo_flutter/core/ptilo_native_drag.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_browser/venire_browser.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_search/venire_search.dart';
 
@@ -12,6 +14,7 @@ import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_source_scope_sheet.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_syntax_guide.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_translation_scope.dart';
+import 'package:ptilo_flutter/features/web_media/ptilo_browser_bubble.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 import '../../shell/ptilo_site_strings.dart';
@@ -367,150 +370,159 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                             widget.controller.clearAutocomplete();
                             widget.onSubmit();
                           },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: [
-                            GlyphIcon(
-                              AppGlyphs.search,
-                              size: 18,
-                              color: scheme.primary,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                _isBooruSource && widget.booruChipMode
-                                    ? '添加并搜索 “${formatBooruTagForDisplay(draftWord)}”'
-                                    : '搜索 “${_isBooruSource ? formatBooruTagForDisplay(draftWord) : draftWord}”',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: scheme.onSurface,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '直达',
-                              style: textTheme.labelSmall?.copyWith(
-                                color: scheme.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (suggestions.isNotEmpty)
-                      VenireDivider(
-                        height: 1,
-                        color: scheme.outlineVariant.withValues(alpha: 0.24),
-                      ),
-                  ],
-                  for (var i = 0; i < suggestions.length; i++) ...[
-                    if (i > 0)
-                      VenireDivider(
-                        height: 1,
-                        indent: 40,
-                        color: scheme.outlineVariant.withValues(alpha: 0.16),
-                      ),
-                    Builder(
-                      builder: (context) {
-                        final tag = suggestions[i];
-                        final translated = ptiloSearchSubtitleTranslation(
-                          context,
-                          tag.name,
-                          officialTranslation: tag.translatedName,
-                        );
-                        final showTranslated =
-                            translated != null &&
-                            translated.isNotEmpty &&
-                            translated != tag.name;
-                        return InkWell(
-                          key: ValueKey('ptilo_autocomplete_item_${tag.name}'),
-                          canRequestFocus: false,
-                          onTap: () {
-                            _hideOverlayNow();
-                            _focusNode.unfocus();
-                            widget.onSelectAutocomplete(tag.name);
-                          },
-                          onLongPress: () =>
-                              ptiloSearchInspectTag(context, tag.name),
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 7, 6, 7),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
                             child: Row(
                               children: [
                                 GlyphIcon(
-                                  AppGlyphs.sell,
-                                  size: 16,
+                                  AppGlyphs.search,
+                                  size: 18,
                                   color: scheme.primary,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: _buildHighlightedText(
-                                              context,
-                                              text: _isBooruSource
-                                                  ? formatBooruTagForDisplay(
-                                                      tag.name,
-                                                    )
-                                                  : tag.name,
-                                              query: draftWord,
-                                              baseStyle: textTheme.bodyMedium,
-                                              highlightColor: scheme.primary,
-                                            ),
-                                          ),
-                                          PtiloSearchTagMetaIcons(
-                                            rawTerm: tag.name,
-                                            color: scheme.onSurfaceVariant,
-                                          ),
-                                        ],
-                                      ),
-                                      if (showTranslated)
-                                        _buildHighlightedText(
-                                          context,
-                                          text: '译：$translated',
-                                          query: draftWord,
-                                          baseStyle: textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: scheme.onSurfaceVariant,
-                                              ),
-                                          highlightColor: scheme.primary,
-                                        ),
-                                    ],
+                                  child: Text(
+                                    _isBooruSource && widget.booruChipMode
+                                        ? '添加并搜索 “${formatBooruTagForDisplay(draftWord)}”'
+                                        : '搜索 “${_isBooruSource ? formatBooruTagForDisplay(draftWord) : draftWord}”',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: scheme.onSurface,
+                                    ),
                                   ),
                                 ),
-                                IconButton(
-                                  key: ValueKey(
-                                    'ptilo_autocomplete_append_${tag.name}',
+                                Text(
+                                  '直达',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: scheme.primary,
+                                    fontWeight: FontWeight.w600,
                                   ),
-                                  tooltip: '追加标签',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const GlyphIcon(
-                                    AppGlyphs.add,
-                                    size: 17,
-                                  ),
-                                  onPressed: () {
-                                    widget.onAppendAutocomplete(tag.name);
-                                    _focusNode.requestFocus();
-                                  },
                                 ),
                               ],
                             ),
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                        if (suggestions.isNotEmpty)
+                          VenireDivider(
+                            height: 1,
+                            color: scheme.outlineVariant.withValues(
+                              alpha: 0.24,
+                            ),
+                          ),
+                      ],
+                      for (var i = 0; i < suggestions.length; i++) ...[
+                        if (i > 0)
+                          VenireDivider(
+                            height: 1,
+                            indent: 40,
+                            color: scheme.outlineVariant.withValues(
+                              alpha: 0.16,
+                            ),
+                          ),
+                        Builder(
+                          builder: (context) {
+                            final tag = suggestions[i];
+                            final translated = ptiloSearchSubtitleTranslation(
+                              context,
+                              tag.name,
+                              officialTranslation: tag.translatedName,
+                            );
+                            final showTranslated =
+                                translated != null &&
+                                translated.isNotEmpty &&
+                                translated != tag.name;
+                            return InkWell(
+                              key: ValueKey(
+                                'ptilo_autocomplete_item_${tag.name}',
+                              ),
+                              canRequestFocus: false,
+                              onTap: () {
+                                _hideOverlayNow();
+                                _focusNode.unfocus();
+                                widget.onSelectAutocomplete(tag.name);
+                              },
+                              onLongPress: () =>
+                                  ptiloSearchInspectTag(context, tag.name),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(14, 7, 6, 7),
+                                child: Row(
+                                  children: [
+                                    GlyphIcon(
+                                      AppGlyphs.sell,
+                                      size: 16,
+                                      color: scheme.primary,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: _buildHighlightedText(
+                                                  context,
+                                                  text: _isBooruSource
+                                                      ? formatBooruTagForDisplay(
+                                                          tag.name,
+                                                        )
+                                                      : tag.name,
+                                                  query: draftWord,
+                                                  baseStyle:
+                                                      textTheme.bodyMedium,
+                                                  highlightColor:
+                                                      scheme.primary,
+                                                ),
+                                              ),
+                                              PtiloSearchTagMetaIcons(
+                                                rawTerm: tag.name,
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                            ],
+                                          ),
+                                          if (showTranslated)
+                                            _buildHighlightedText(
+                                              context,
+                                              text: '译：$translated',
+                                              query: draftWord,
+                                              baseStyle: textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        scheme.onSurfaceVariant,
+                                                  ),
+                                              highlightColor: scheme.primary,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      key: ValueKey(
+                                        'ptilo_autocomplete_append_${tag.name}',
+                                      ),
+                                      tooltip: '追加标签',
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const GlyphIcon(
+                                        AppGlyphs.add,
+                                        size: 17,
+                                      ),
+                                      onPressed: () {
+                                        widget.onAppendAutocomplete(tag.name);
+                                        _focusNode.requestFocus();
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                       ],
                     ],
                   ),
@@ -545,12 +557,25 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
         );
         widget.onDraftChanged(text);
       },
-      child: _buildContents(context, scheme, energy, textTheme, visibleChips, shouldShowChipTray),
+      child: _buildContents(
+        context,
+        scheme,
+        energy,
+        textTheme,
+        visibleChips,
+        shouldShowChipTray,
+      ),
     );
   }
 
-  Widget _buildContents(BuildContext context, ColorScheme scheme, VenireEnergyTheme? energy,
-      TextTheme textTheme, List<String> visibleChips, bool shouldShowChipTray) {
+  Widget _buildContents(
+    BuildContext context,
+    ColorScheme scheme,
+    VenireEnergyTheme? energy,
+    TextTheme textTheme,
+    List<String> visibleChips,
+    bool shouldShowChipTray,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -564,154 +589,235 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                   child: TapRegion(
                     groupId: _tapRegionGroupId,
                     child: CompositedTransformTarget(
-                    link: _layerLink,
-                    child: VenireEnergyHaloDecorator(
-                      active: _hasFocus,
-                      isLoading: widget.isLoading,
-                      child: Material(
-                        color: energy != null
-                            ? (energy.brightness == Brightness.light
-                                  ? Colors.white
-                                  : const Color(0xFF121419))
-                            : scheme.surfaceContainerHigh,
-                        elevation:
-                            energy != null &&
-                                energy.brightness == Brightness.light
-                            ? 0.5
-                            : 1,
-                        shadowColor:
-                            energy != null &&
-                                energy.brightness == Brightness.light
-                            ? const Color(0x14000000)
-                            : Colors.transparent,
-                        shape: StadiumBorder(
-                          side: energy != null
-                              ? BorderSide(
-                                  color: energy.brightness == Brightness.light
-                                      ? const Color(0x14000000)
-                                      : const Color(0x1FFFFFFF),
-                                  width: 1.0,
-                                )
-                              : BorderSide.none,
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: SizedBox(
-                          key: const ValueKey('ptilo_search_bar_face'),
-                          height: widget.isCompact ? 46 : 48,
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 8, right: 6),
-                            child: Row(
-                              children: [
-                                PtiloSearchTypeSwitcher(
-                                  selectedType: widget.searchType,
-                                  onSelectType: widget.onSearchTypeChange,
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: VenireSearchHost(
-                                    child: SearchField(
-                                      key: const ValueKey(
-                                        'ptilo_search_input',
+                      link: _layerLink,
+                      child: VenireEnergyHaloDecorator(
+                        active: _hasFocus,
+                        isLoading: widget.isLoading,
+                        child: Material(
+                          color: energy != null
+                              ? (energy.brightness == Brightness.light
+                                    ? Colors.white
+                                    : const Color(0xFF121419))
+                              : scheme.surfaceContainerHigh,
+                          elevation:
+                              energy != null &&
+                                  energy.brightness == Brightness.light
+                              ? 0.5
+                              : 1,
+                          shadowColor:
+                              energy != null &&
+                                  energy.brightness == Brightness.light
+                              ? const Color(0x14000000)
+                              : Colors.transparent,
+                          shape: StadiumBorder(
+                            side: energy != null
+                                ? BorderSide(
+                                    color: energy.brightness == Brightness.light
+                                        ? const Color(0x14000000)
+                                        : const Color(0x1FFFFFFF),
+                                    width: 1.0,
+                                  )
+                                : BorderSide.none,
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: SizedBox(
+                            key: const ValueKey('ptilo_search_bar_face'),
+                            height: widget.isCompact ? 46 : 48,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 8, right: 6),
+                              child: Row(
+                                children: [
+                                  PtiloSearchTypeSwitcher(
+                                    selectedType: widget.searchType,
+                                    onSelectType: widget.onSearchTypeChange,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: VenireSearchHost(
+                                      child: ListenableBuilder(
+                                        listenable: widget.queryTextController,
+                                        builder: (context, _) {
+                                          final empty = widget
+                                              .queryTextController
+                                              .text
+                                              .isEmpty;
+                                          final hintText =
+                                              _isBooruSource &&
+                                                  widget.booruChipMode
+                                              ? '输入单个标签（直接打空格如 blue eyes，回车添加）…'
+                                              : ptiloExternalSearchHint(
+                                                      widget
+                                                          .controller
+                                                          .activeSearchSourceId,
+                                                    ) ??
+                                                    (widget
+                                                                .controller
+                                                                .activeSearchSourceId ==
+                                                            'fapello'
+                                                        ? '输入模特 slug（如 anna-model）浏览其作品…'
+                                                        : widget.searchType
+                                                              .placeholderForMode(
+                                                                widget
+                                                                    .searchMode,
+                                                              ));
+                                          return TextField(
+                                            key: const ValueKey(
+                                              'ptilo_search_input',
+                                            ),
+                                            controller:
+                                                widget.queryTextController,
+                                            focusNode: _focusNode,
+                                            maxLines: 1,
+                                            textAlignVertical:
+                                                TextAlignVertical.center,
+                                            textInputAction:
+                                                TextInputAction.search,
+                                            inputFormatters: [
+                                              LengthLimitingTextInputFormatter(
+                                                256,
+                                              ),
+                                            ],
+                                            contextMenuBuilder: browserTextMenu(
+                                              label: browserLabel(context),
+                                              onOpen: (uri) =>
+                                                  openPtiloBrowserBubble(
+                                                    context,
+                                                    widget.controller.bubbles,
+                                                    initialUrl: uri,
+                                                  ),
+                                            ),
+                                            onChanged: (value) => value.isEmpty
+                                                ? widget.onClear()
+                                                : widget.onDraftChanged(value),
+                                            onSubmitted: (_) => _submit(),
+                                            decoration: InputDecoration(
+                                              constraints:
+                                                  BoxConstraints.tightFor(
+                                                    height: widget.isCompact
+                                                        ? 40
+                                                        : 42,
+                                                  ),
+                                              hintText: hintText,
+                                              border: InputBorder.none,
+                                              enabledBorder: InputBorder.none,
+                                              focusedBorder: InputBorder.none,
+                                              contentPadding:
+                                                  EdgeInsetsDirectional.only(
+                                                    end: empty ? 12 : 0,
+                                                  ),
+                                              prefixIcon: const Padding(
+                                                padding:
+                                                    EdgeInsetsDirectional.only(
+                                                      start: 12,
+                                                    ),
+                                                child: GlyphIcon(
+                                                  AppGlyphs.search,
+                                                  size: 20,
+                                                ),
+                                              ),
+                                              prefixIconConstraints:
+                                                  const BoxConstraints.tightFor(
+                                                    width: 41,
+                                                  ),
+                                              suffixIcon: empty
+                                                  ? null
+                                                  : SizedBox(
+                                                      width: 49,
+                                                      child: IconButton(
+                                                        onPressed: () {
+                                                          widget
+                                                              .queryTextController
+                                                              .clear();
+                                                          widget.onClear();
+                                                        },
+                                                        icon: const GlyphIcon(
+                                                          AppGlyphs.close,
+                                                          size: 18,
+                                                        ),
+                                                      ),
+                                                    ),
+                                              suffixIconConstraints:
+                                                  const BoxConstraints(),
+                                            ),
+                                          );
+                                        },
                                       ),
-                                      controller: widget.queryTextController,
-                                      focusNode: _focusNode,
-                                      height: widget.isCompact ? 40 : 42,
-                                      hintText: _isBooruSource && widget.booruChipMode
-                                          ? '输入单个标签（直接打空格如 blue eyes，回车添加）…'
-                                          : ptiloExternalSearchHint(
-                                              widget
-                                                  .controller
-                                                  .activeSearchSourceId,
-                                            ) ??
-                                            (widget
-                                                        .controller
-                                                        .activeSearchSourceId ==
-                                                    'fapello'
-                                                ? '输入模特 slug（如 anna-model）浏览其作品…'
-                                                : widget.searchType
-                                                      .placeholderForMode(
-                                                        widget.searchMode,
-                                                      )),
-                                      onChanged: (v) {
-                                        if (v.isEmpty) {
-                                          widget.onClear();
-                                        } else {
-                                          widget.onDraftChanged(v);
-                                        }
-                                      },
-                                      onSubmitted: _submit,
                                     ),
                                   ),
-                                ),
-                                if (widget.onToggleBooruChipMode != null) ...[
-                                  const SizedBox(width: 4),
-                                  Tooltip(
-                                    message: widget.booruChipMode
-                                        ? '胶囊模式：输入框直接打空格输入多词标签（点击切换原始语法）'
-                                        : '原始语法模式：空格分隔多标签，支持直接手写语法（点击切换胶囊输入）',
-                                    child: InkWell(
-                                      key: const ValueKey(
-                                        'ptilo_booru_input_mode_toggle',
-                                      ),
-                                      borderRadius: BorderRadius.circular(999),
-                                      onTap: widget.onToggleBooruChipMode,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 4,
+                                  if (widget.onToggleBooruChipMode != null) ...[
+                                    const SizedBox(width: 4),
+                                    Tooltip(
+                                      message: widget.booruChipMode
+                                          ? '胶囊模式：输入框直接打空格输入多词标签（点击切换原始语法）'
+                                          : '原始语法模式：空格分隔多标签，支持直接手写语法（点击切换胶囊输入）',
+                                      child: InkWell(
+                                        key: const ValueKey(
+                                          'ptilo_booru_input_mode_toggle',
                                         ),
-                                        decoration: ShapeDecoration(
-                                          color: widget.booruChipMode
-                                              ? scheme.secondaryContainer
-                                              : scheme.surfaceContainerHighest,
-                                          shape: const StadiumBorder(),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
                                         ),
-                                        child: Text(
-                                          widget.booruChipMode ? '胶囊' : '语法',
-                                          style: textTheme.labelSmall?.copyWith(
-                                            fontWeight: FontWeight.w700,
+                                        onTap: widget.onToggleBooruChipMode,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          decoration: ShapeDecoration(
                                             color: widget.booruChipMode
-                                                ? scheme.onSecondaryContainer
-                                                : scheme.onSurfaceVariant,
+                                                ? scheme.secondaryContainer
+                                                : scheme
+                                                      .surfaceContainerHighest,
+                                            shape: const StadiumBorder(),
+                                          ),
+                                          child: Text(
+                                            widget.booruChipMode ? '胶囊' : '语法',
+                                            style: textTheme.labelSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                  color: widget.booruChipMode
+                                                      ? scheme
+                                                            .onSecondaryContainer
+                                                      : scheme.onSurfaceVariant,
+                                                ),
                                           ),
                                         ),
                                       ),
                                     ),
+                                  ],
+                                  const SizedBox(width: 4),
+                                  FilledButton(
+                                    key: const ValueKey(
+                                      'ptilo_search_submit_btn',
+                                    ),
+                                    onPressed: widget.isLoading
+                                        ? null
+                                        : _submit,
+                                    style: FilledButton.styleFrom(
+                                      shape: const StadiumBorder(),
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: widget.isCompact ? 14 : 16,
+                                      ),
+                                      minimumSize: Size.zero,
+                                      fixedSize: const Size.fromHeight(34),
+                                      visualDensity: VisualDensity.standard,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.padded,
+                                      textStyle: textTheme.labelLarge?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      widget.searchType ==
+                                              PtiloSearchType.urlJump
+                                          ? t.ptilo.search_go_to
+                                          : t.ptilo.search,
+                                    ),
                                   ),
                                 ],
-                                const SizedBox(width: 4),
-                                FilledButton(
-                                  key: const ValueKey(
-                                    'ptilo_search_submit_btn',
-                                  ),
-                                  onPressed: widget.isLoading
-                                      ? null
-                                      : _submit,
-                                  style: FilledButton.styleFrom(
-                                    shape: const StadiumBorder(),
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: widget.isCompact ? 14 : 16,
-                                    ),
-                                    minimumSize: Size.zero,
-                                    fixedSize: const Size.fromHeight(34),
-                                    visualDensity: VisualDensity.standard,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.padded,
-                                    textStyle: textTheme.labelLarge?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    widget.searchType ==
-                                            PtiloSearchType.urlJump
-                                        ? t.ptilo.search_go_to
-                                        : t.ptilo.search,
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
                         ),
                       ),
                     ),

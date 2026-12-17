@@ -152,6 +152,27 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
 
   Widget _buildWorkspace(BuildContext context, WorkspaceBubbleItem current) {
     final c = widget.controller;
+    if (current.kind == WorkspaceBubbleKind.custom &&
+        current.customKind == ptiloBrowserWorkspaceKind) {
+      final id = current.workspaceId;
+      return PtiloWebMediaDetailLifecycle(
+        artworks: [
+          for (final workId in current.localDetailStack)
+            if (c.bubbleDetail(id, workId) case final detail?) detail.artwork,
+        ],
+        child: _withLocalDetail(
+          context,
+          current,
+          PtiloBrowserBubble(
+            key: ValueKey(id),
+            controller: c,
+            workspaceId: id,
+          ),
+          const [],
+          placeholderWhenEmpty: false,
+        ),
+      );
+    }
     if (current.kind == WorkspaceBubbleKind.novel) {
       return PtiloNovelWorkspaceView(
         controller: c,
@@ -433,7 +454,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
       if (!worksById.containsKey(localDetailId)) return background;
       final localWorks = [
         for (final id in current.localDetailStack)
-          if (worksById[id] case final art?) art,
+          ?worksById[id],
       ];
       // 限制单气泡内同时挂载的详情宿主数量（保留当前活跃 + 最近 1 个），
       // 其余保留在顶部标签条/药丸条元数据中，点选即按页码恢复，避免连开多图爆显存。
