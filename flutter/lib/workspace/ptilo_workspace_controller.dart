@@ -39,6 +39,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommend_history_controller.dart';
 import 'package:ptilo_flutter/core/ptilo_lru_cache.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/core/ptilo_x_client.dart';
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
@@ -76,6 +77,7 @@ part 'ptilo_workspace_preset_gallery_actions.dart';
 part 'ptilo_workspace_state_bridge.dart';
 part 'ptilo_workspace_site_tags.dart';
 part 'ptilo_workspace_browser_actions.dart';
+part 'ptilo_workspace_feed_views.dart';
 
 final class PtiloWorkspaceController extends ChangeNotifier
     with PtiloExternalSourcesMixin, PtiloCardPresentationSettings {
@@ -134,6 +136,29 @@ final class PtiloWorkspaceController extends ChangeNotifier
   final CapabilityDispatcher? dispatcher;
   @override
   final PtiloCoreClient client;
+  late final PtiloXClient xClient = _owner?.xClient ?? PtiloXClient(client);
+  final Map<String, ({String? handle, String? avatarUrl, String? displayName})>
+  _xArtistHints = {};
+  Map<String, ({String? handle, String? avatarUrl, String? displayName})>
+  get xArtistHints => _owner?.xArtistHints ?? _xArtistHints;
+
+  void rememberXArtistHint(PtiloArtworkItem art) {
+    if (!art.artistId.startsWith('x:')) return;
+    final cleanHandle = art.authorHandle.trim().replaceFirst(
+      RegExp(r'^@+'),
+      '',
+    );
+    final avatar = art.authorAvatarUrl.trim();
+    final name = art.artistName.trim();
+    if (cleanHandle.isEmpty && avatar.isEmpty && name.isEmpty) return;
+    final prev = xArtistHints[art.artistId];
+    xArtistHints[art.artistId] = (
+      handle: cleanHandle.isNotEmpty ? cleanHandle : prev?.handle,
+      avatarUrl: avatar.isNotEmpty ? avatar : prev?.avatarUrl,
+      displayName: name.isNotEmpty ? name : prev?.displayName,
+    );
+  }
+
   late final VenireStateStore stateStore = client.createVenireStateStore();
   StreamSubscription<VenireStateSnapshot>? _stateStoreSub;
   List<VenireShadowDiff> lastStateShadowDiffs = const [];
@@ -349,7 +374,15 @@ final class PtiloWorkspaceController extends ChangeNotifier
   late final Set<int> mutedUserIds = _owner?.mutedUserIds ?? {};
   late final Set<int> mutedWorkIds = _owner?.mutedWorkIds ?? {};
   List<PtiloLocalPoolSummary> localPools = [];
-  List<PtiloAccountSummary> accounts = [];
+  List<PtiloAccountSummary> _accounts = [];
+  List<PtiloAccountSummary> get accounts => _accounts;
+  set accounts(List<PtiloAccountSummary> value) {
+    final previous = activeAccountId;
+    _accounts = value;
+    if (_owner == null && previous != activeAccountId) {
+      followedArtistIds.removeWhere((id) => id.startsWith('artist:'));
+    }
+  }
   late final PtiloGestureBackend gestureBackend = PtiloGestureBackend(
     client: client,
   );
@@ -360,7 +393,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
   );
   List<PtiloGestureTemplate> gestureTemplates = [];
   PtiloGestureRecognition? lastGestureResult;
-  final Set<String> followedArtistIds = {};
+  late final Set<String> followedArtistIds = _owner?.followedArtistIds ?? {};
+  // A retained card or recommendation snapshot can predate an unfollow.
+  late final Set<(int, String)> _unfollowedArtists = _owner?._unfollowedArtists ?? {};
   PtiloPawchiveAccountController? pawchiveAccount;
   VoidCallback? onFollowFailure;
   late final Set<String> favoriteTags = _owner?.favoriteTags ?? {};
@@ -530,10 +565,12 @@ final class PtiloWorkspaceController extends ChangeNotifier
     final muteSet = mutedTags.toSet();
     final mapped = <PtiloArtworkItem>[];
     for (final dto in list) {
+      _rememberFeedFollow(dto.authorId, dto.authorFollowed);
       if (dto.isBookmarked) bookmarkedIds.add('novel:${dto.id}');
       mapped.add(
         PtiloArtworkItem.fromNovelSummary(
           dto,
+          artistStatusAccountId: workspace.activeAccountId,
           followedArtistIds: followedArtistIds,
           bookmarkedIds: bookmarkedIds,
           mutedTags: muteSet,
@@ -547,10 +584,12 @@ final class PtiloWorkspaceController extends ChangeNotifier
     final muteSet = mutedTags.toSet();
     final mapped = <PtiloArtworkItem>[];
     for (final dto in list) {
+      _rememberFeedFollow(dto.authorId, dto.authorFollowed);
       if (dto.isBookmarked) bookmarkedIds.add(dto.id.toString());
       mapped.add(
         PtiloArtworkItem.fromSummary(
           dto,
+          artistStatusAccountId: workspace.activeAccountId,
           followedArtistIds: followedArtistIds,
           bookmarkedIds: bookmarkedIds,
           mutedTags: muteSet,
@@ -832,138 +871,15 @@ final class PtiloWorkspaceController extends ChangeNotifier
     }
   }
 
-  // ── 统一数据源 Getter（真实后端优先，离线回环回退 sample catalog）──
-
-  List<PtiloArtworkItem> get activeRecommendList =>
-      recommendItems.isNotEmpty || isLiveBackend ? recommendItems : catalog;
-
-  List<PtiloArtworkItem> get activeHotShelfList =>
-      discoverHotItems.isNotEmpty || isLiveBackend ? discoverHotItems : catalog;
-
-  List<PtiloArtworkItem> get activeMonthlyShelfList =>
-      discoverMonthlyItems.isNotEmpty || isLiveBackend
-      ? discoverMonthlyItems
-      : catalog.reversed.toList(growable: false);
-
-  List<PtiloArtworkItem> get visibleFeedArtworks {
-    final base = activeRecommendList
-        .where((art) {
-          if (isArtworkMuted(art)) return false;
-          if (isBlockedByAiShield(art)) return false;
-          if (hideBookmarkedInRecommend && bookmarkedIds.contains(art.id)) {
-            return false;
-          }
-          if (mediaLens == PtiloMediaLens.all) return true;
-          if (mediaLens == PtiloMediaLens.illust) {
-            return art.mediaType != PtiloMediaLens.novel;
-          }
-          return art.mediaType == mediaLens;
-        })
-        .toList(growable: false);
-    return filterCollectionWithUnified(
-      scope: 'recommend',
-      scopeKey: 'recommend',
-      items: base,
-    );
-  }
-
-  List<PtiloArtworkItem> get filteredRankingArtworks {
-    final base =
-        (rankingItems.isNotEmpty || isLiveBackend ? rankingItems : catalog)
-            .where((art) {
-              if (hideBookmarkedInRankings && bookmarkedIds.contains(art.id)) {
-                return false;
-              }
-              if (isBlockedByAiShield(art)) return false;
-              return true;
-            })
-            .toList(growable: false);
-    final unified = collectionFilterFor('ranking');
-    if (unified.isActive) {
-      return filterCollectionWithUnified(
-        scope: 'ranking',
-        scopeKey: 'ranking',
-        items: base,
-        filter: unified,
-      );
-    }
-    return base;
-  }
-
-  List<PtiloArtworkItem> get activeFollowingList {
-    if (isLiveBackend) {
-      if (followingNovelItems.isEmpty) return followingItems;
-      if (followingItems.isEmpty) return followingNovelItems;
-      final merged = <PtiloArtworkItem>[];
-      final maxLen = followingItems.length > followingNovelItems.length
-          ? followingItems.length
-          : followingNovelItems.length;
-      for (var i = 0; i < maxLen; i++) {
-        if (i < followingItems.length) merged.add(followingItems[i]);
-        if (i < followingNovelItems.length) merged.add(followingNovelItems[i]);
-      }
-      return merged;
-    }
-    return catalog
-        .where(
-          (a) =>
-              followedArtistIds.contains(a.artistId) ||
-              a.mediaType == PtiloMediaLens.novel,
-        )
-        .toList(growable: false);
-  }
-
-  List<PtiloArtworkItem> get activeBookmarkList {
-    if (isLiveBackend && remoteBookmarkItems.isNotEmpty) {
-      return remoteBookmarkItems;
-    }
-    final all = <String, PtiloArtworkItem>{
-      for (final a in catalog) a.id: a,
-      for (final a in recommendItems) a.id: a,
-      for (final a in discoverHotItems) a.id: a,
-      for (final a in rankingItems) a.id: a,
-    };
-    return [
-      for (final id in bookmarkedIds)
-        if (all.containsKey(id)) all[id]!,
-    ];
-  }
-
-  List<PtiloArtworkItem> get knownArtworksPool {
-    final countSig =
-        recommendItems.length ^
-        (discoverHotItems.length << 4) ^
-        (discoverMonthlyItems.length << 8) ^
-        (rankingItems.length << 12) ^
-        (followingItems.length << 16) ^
-        (remoteSearchItems.length << 20) ^
-        (remoteBookmarkItems.length << 24);
-    final cached = _knownPoolCache;
-    if (cached != null &&
-        cached.$1 == _notifyGeneration &&
-        cached.$2 == countSig) {
-      return cached.$3;
-    }
-    final map = <String, PtiloArtworkItem>{};
-    for (final list in [
-      recommendItems,
-      discoverHotItems,
-      discoverMonthlyItems,
-      rankingItems,
-      followingItems,
-      remoteSearchItems,
-      remoteBookmarkItems,
-      externalBookmarkItems,
-      if (!isLiveBackend) catalog,
-    ]) {
-      for (final item in list) {
-        map.putIfAbsent(item.id, () => item);
-      }
-    }
-    final result = map.values.toList(growable: false);
-    _knownPoolCache = (_notifyGeneration, countSig, result);
-    return result;
-  }
+  List<PtiloArtworkItem> get activeRecommendList => _activeRecommendList;
+  List<PtiloArtworkItem> get activeHotShelfList => _activeHotShelfList;
+  List<PtiloArtworkItem> get activeMonthlyShelfList => _activeMonthlyShelfList;
+  List<PtiloArtworkItem> get visibleFeedArtworks => _visibleFeedArtworks;
+  List<PtiloArtworkItem> get filteredRankingArtworks =>
+      _filteredRankingArtworks;
+  List<PtiloArtworkItem> get activeFollowingList => _activeFollowingList;
+  List<PtiloArtworkItem> get activeBookmarkList => _activeBookmarkList;
+  List<PtiloArtworkItem> get knownArtworksPool => _knownArtworksPool;
 
   /// 系统内存压力回调：驱动气泡 Rust LRU 紧急休眠、收缩非活跃数据缓存并清理空闲解码位图。
   void trimCachesUnderMemoryPressure() {

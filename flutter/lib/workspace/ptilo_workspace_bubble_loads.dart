@@ -430,11 +430,7 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
 
   void _publishArtistProfile(String artistId, PtiloUserDetail profile) {
     artistProfileCache[artistId] = profile;
-    if (profile.isFollowed) {
-      followedArtistIds.add(artistId);
-    } else {
-      followedArtistIds.remove(artistId);
-    }
+    _updateArtistFollow(artistId, profile.isFollowed);
     bubbles.updateWorkspaceMeta(
       artistId,
       displayTitle: profile.name.isEmpty ? null : profile.name,

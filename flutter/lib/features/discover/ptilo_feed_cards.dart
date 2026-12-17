@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/features/detail/translation/ptilo_detail_translation_scope.dart';
 import 'package:ptilo_flutter/core/ptilo_native_drag.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';

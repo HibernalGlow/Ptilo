@@ -240,7 +240,13 @@ void main() {
       expect(find.text('晨雾中的白面鸮 · 完整的无裁切信息流帖子'), findsOneWidget);
       expect(find.text('R-18'), findsOneWidget);
       expect(find.text('AI'), findsOneWidget);
-      expect(find.text('动图'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('ptilo_social_gif_badge_101')),
+          matching: find.text('GIF'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('收藏 1.2w · 浏览 4.6w · 1 张'), findsOneWidget);
 
       // 点击作者栏回调画师主页

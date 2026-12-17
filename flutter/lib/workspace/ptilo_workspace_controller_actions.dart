@@ -104,6 +104,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     if (cachedDetail != null) {
       return PtiloArtworkItem.fromSummary(
         cachedDetail.summary,
+        artistStatusAccountId: workspace.activeAccountId,
         followedArtistIds: followedArtistIds,
         bookmarkedIds: bookmarkedIds,
         mutedTags: mutedTags.toSet(),

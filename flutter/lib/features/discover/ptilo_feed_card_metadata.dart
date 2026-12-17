@@ -207,9 +207,13 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
         ? Colors.white
         : Theme.of(context).colorScheme.onSurface;
     final art = widget.artwork;
-    return Text(
+    return PtiloTranslatedText(
       art.title,
-      maxLines: maxLines ?? info.titleMaxLines,
+      kind: PtiloTranslationContext.title, siteId: art.sourceId,
+      knownTranslation: art.translatedTitle,
+      maxLines: widget.sourcePrefix == 'settings_preview' && art.title.contains('\n')
+          ? 2
+          : maxLines ?? info.titleMaxLines,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         color: titleColor,
@@ -229,7 +233,10 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
       showName: info.showAuthor,
       showAvatar: info.showAuthorAvatar,
       authorName: art.artistName,
-      status: art.artistStatus,
+      status: PtiloFeedArtistScope.statusOf(context, art),
+      translateName: true, authorSiteId: art.sourceId, translatedAuthor: art.translatedArtistName,
+      followCheck: info.followCheck,
+      followTint: info.followTint,
       avatarSize: 18,
       compact: true,
       onDarkOverlay: onDarkOverlay,
@@ -326,8 +333,12 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
                     : tagBg,
                 borderRadius: BorderRadius.circular(5),
               ),
-              child: Text(
-                '#${tag.name}',
+              child: PtiloTranslatedText(
+                tag.name,
+                prefix: '#', separator: ' / ',
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                kind: PtiloTranslationContext.tag, siteId: widget.artwork.sourceId,
+                knownTranslation: widget.artwork.tagTranslations[tag.name],
                 style: TextStyle(
                   color: tag.kind == TagHighlightKind.favorite
                       ? scheme.onPrimaryContainer
@@ -374,6 +385,10 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
       runSpacing: 3,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        if (cardInfo.followCheck && (widget.infoStyle == PtiloCardInfoStyle.minimal ||
+                (!cardInfo.showAuthor && !cardInfo.showAuthorAvatar)) &&
+            PtiloFeedArtistScope.statusOf(context, art).state == ArtistRelationshipState.followed)
+          const PtiloFollowMark(),
         if (widget.rankAction != null)
           widget.rankAction!
         else if (widget.rankBadge != null && cardInfo.showRankBadge)

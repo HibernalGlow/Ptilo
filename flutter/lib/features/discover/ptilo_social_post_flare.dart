@@ -232,7 +232,7 @@ class _FlareSocialPostCard extends StatelessWidget {
                     inlineAvatar: !useSideAvatar && info.showAuthorAvatar
                         ? avatar
                         : null,
-                    isFollowed: isFollowed,
+                    isFollowed: onToggleFollow != null ? isFollowed : isFollowed || PtiloFeedArtistScope.statusOf(context, artwork).state == ArtistRelationshipState.followed,
                     onToggleFollow: onToggleFollow,
                     followEnabled: followEnabled,
                     followButtonKey: followButtonKey,
@@ -242,10 +242,14 @@ class _FlareSocialPostCard extends StatelessWidget {
                   ),
                   if (bodyText.isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    _FlareCollapsibleBody(
-                      text: bodyText,
+                    PtiloTranslatedText(
+                      bodyText,
+                      kind: PtiloTranslationContext.body, siteId: artwork.sourceId,
+                      builder: (label) => _FlareCollapsibleBody(
+                      text: label,
                       expandLabel: expandTextLabel ?? '展开全文',
                       collapseLabel: collapseTextLabel ?? '收起',
+                      ),
                     ),
                   ],
                   if (slots.isNotEmpty) ...[
@@ -369,13 +373,19 @@ class _FlareStatusHeader extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
+                    PtiloFollowDecoration(
+                      check: isFollowed && PtiloCardSettingsScope.of(context).followCheck,
+                      tint: isFollowed && PtiloCardSettingsScope.of(context).followTint,
+                      child: PtiloTranslatedText(
                       displayName,
+                      kind: PtiloTranslationContext.author, siteId: artwork.sourceId, knownTranslation: artwork.translatedArtistName,
+                      enabled: artwork.artistName.trim().isNotEmpty,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
+                    ),
                     ),
                     if (cleanHandle.isNotEmpty || timestamp.isNotEmpty)
                       Row(

@@ -246,6 +246,8 @@ final class PtiloArtworkItem {
     required this.topColor,
     required this.bottomColor,
     required this.artistStatus,
+    this.artistStatusAccountId,
+    this.tagTranslations = const {},
     this.previewUrl = '',
     this.pageUrls = const [],
     this.pagePreviewUrls = const [],
@@ -272,12 +274,13 @@ final class PtiloArtworkItem {
 
   factory PtiloArtworkItem.fromSummary(
     PtiloIllustSummary dto, {
+    int? artistStatusAccountId,
     required Set<String> followedArtistIds,
     required Set<String> bookmarkedIds,
     required Set<String> mutedTags,
   }) {
     final artistKey = 'artist:${dto.authorId}';
-    final isFollowed = followedArtistIds.contains(artistKey);
+    final isFollowed = followedArtistIds.contains(artistKey) || dto.authorFollowed == true;
     final lowerMuted = {for (final m in mutedTags) m.trim().toLowerCase()};
     final isMuted = dto.tags.any(
       (t) => lowerMuted.contains(t.trim().toLowerCase()),
@@ -326,6 +329,12 @@ final class PtiloArtworkItem {
       topColor: palette.$1,
       bottomColor: palette.$2,
       artistStatus: status,
+      artistStatusAccountId: artistStatusAccountId,
+      tagTranslations: {
+        for (final tag in dto.tagDetails)
+          if (tag.translatedName?.trim() case final name? when name.isNotEmpty && name != tag.name)
+            tag.name: name,
+      },
       previewUrl: dto.previewUrl,
       pagePreviewUrls: dto.pagePreviewUrls,
       pageUrls: urls.isNotEmpty
@@ -345,13 +354,14 @@ final class PtiloArtworkItem {
 
   factory PtiloArtworkItem.fromNovelSummary(
     PtiloNovelSummary dto, {
+    int? artistStatusAccountId,
     required Set<String> followedArtistIds,
     required Set<String> bookmarkedIds,
     required Set<String> mutedTags,
   }) {
     final artistKey = 'artist:${dto.authorId}';
     final itemKey = 'novel:${dto.id}';
-    final isFollowed = followedArtistIds.contains(artistKey);
+    final isFollowed = followedArtistIds.contains(artistKey) || dto.authorFollowed == true;
     final lowerMuted = {for (final m in mutedTags) m.trim().toLowerCase()};
     final isMuted = dto.tags.any(
       (t) => lowerMuted.contains(t.trim().toLowerCase()),
@@ -389,6 +399,7 @@ final class PtiloArtworkItem {
       topColor: palette.$1,
       bottomColor: palette.$2,
       artistStatus: status,
+      artistStatusAccountId: artistStatusAccountId,
       previewUrl: dto.coverUrl,
       pageUrls: dto.coverUrl.isNotEmpty ? [dto.coverUrl] : const [],
       authorAvatarUrl: dto.authorAvatarUrl,
@@ -427,6 +438,8 @@ final class PtiloArtworkItem {
   final Color topColor;
   final Color bottomColor;
   final ArtistStatusSnapshot artistStatus;
+  final int? artistStatusAccountId;
+  final Map<String, String> tagTranslations;
   final String previewUrl;
   final List<String> pageUrls;
   final List<String> pagePreviewUrls;

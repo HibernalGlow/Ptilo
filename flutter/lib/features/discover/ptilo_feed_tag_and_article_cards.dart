@@ -158,8 +158,9 @@ class PtiloSpotlightArticleCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                PtiloTranslatedText(
                   article.title,
+                  kind: PtiloTranslationContext.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelLarge
