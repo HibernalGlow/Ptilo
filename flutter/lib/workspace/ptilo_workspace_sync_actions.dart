@@ -237,6 +237,11 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     );
   }
 
+  static const manualSyncResultTopic = VenireNotifyTopic(
+    id: 'sync.manualResult',
+    throttle: Duration.zero,
+  );
+
   /// 触发真实云端同步（直连 Rust `sync.now`），
   /// 同步完成后自动刷新后端状态与账号/收藏/历史/回顾数据。
   Future<void> triggerCloudSync() async {
@@ -266,12 +271,39 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
         }
         await refreshPendingSyncCount();
         _setSyncPhase(PtiloSyncPhase.success);
+        VenireNotifyGateway.instance.submit(
+          VenireNotifyEvent(
+            topic: manualSyncResultTopic,
+            tone: VenireTone.success,
+            title: lastSyncStatus ?? res.message,
+            duration: const Duration(seconds: 4),
+          ),
+        );
       } else {
         _setSyncPhase(PtiloSyncPhase.failure);
+        VenireNotifyGateway.instance.submit(
+          VenireNotifyEvent(
+            topic: manualSyncResultTopic,
+            tone: VenireTone.error,
+            title: t.ptilo.cloud_sync_failed_e(
+              ph1: lastSyncStatus ?? res.message,
+            ),
+            duration: const Duration(seconds: 7),
+          ),
+        );
       }
     } catch (e) {
-      lastSyncStatus = t.ptilo.cloud_sync_failed_e(ph1: e);
+      final errText = t.ptilo.cloud_sync_failed_e(ph1: e);
+      lastSyncStatus = errText;
       _setSyncPhase(PtiloSyncPhase.failure);
+      VenireNotifyGateway.instance.submit(
+        VenireNotifyEvent(
+          topic: manualSyncResultTopic,
+          tone: VenireTone.error,
+          title: errText,
+          duration: const Duration(seconds: 7),
+        ),
+      );
     } finally {
       _cloudSyncing = false;
       if (syncPhase == PtiloSyncPhase.syncing) {
