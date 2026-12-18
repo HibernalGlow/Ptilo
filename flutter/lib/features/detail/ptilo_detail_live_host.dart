@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_request_scheduler/venire_request_scheduler.dart';
 import 'package:venire_side_detail/venire_side_detail.dart';
 
 import 'translation/ptilo_detail_translation_scope.dart';
+import 'ptilo_detail_requests.dart';
 import 'ptilo_detail_tabs_l10n.dart';
 
 import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
@@ -119,7 +121,8 @@ class PtiloLiveDetailHost extends StatefulWidget {
   State<PtiloLiveDetailHost> createState() => _PtiloLiveDetailHostState();
 }
 
-class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
+class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost>
+    with PtiloDetailRequests<PtiloLiveDetailHost> {
   // The presentation chrome can move an unchanged inspector between layouts.
   final _inspectorKey = GlobalKey();
   bool _visitedFullComments = false;
@@ -240,7 +243,6 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     _syncPresentationFromStore();
     widget.settingsStore?.addListener(_onSettingsChanged);
     _dictCache.addListener(_onDictChanged);
-    _loadDetail();
   }
 
   @override
@@ -253,14 +255,15 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     } else if (oldWidget.detailContextId != widget.detailContextId) {
       _syncPresentationFromStore();
     }
-    if (oldWidget.artwork.id != widget.artwork.id ||
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.artwork.id != widget.artwork.id ||
         oldWidget.artwork.sourceId != widget.artwork.sourceId) {
       _artworkTransitionDirection = _resolveTransitionDirection(oldWidget);
       _showFullComments = false;
       _visitedFullComments = false;
       _activePage = widget.initialPage;
       _commentController.clear();
-      _loadDetail();
+      restartDetailRequests();
     }
     if (oldWidget.isPhone != widget.isPhone && widget.isPhone) {
       if (_presentationStyle == PtiloDetailPresentationStyle.sidePanel) {
@@ -269,11 +272,12 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     }
   }
 
-  void _loadDetail() {
+  @override
+  void loadDetailRequests(VenireRequestScope scope) {
     final artwork = widget.artwork;
     final controller = widget.controller;
     if (artwork.sourceId != 'telegram' && artwork.sourceId != 'x') {
-      controller.loadArtworkDetailExtras(artwork);
+      controller.loadArtworkDetailExtras(artwork, scope: scope);
     }
 
     // Recording notifies QuickReview listeners; defer it past the current
@@ -281,6 +285,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     final page = _activePage;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted ||
+          scope.isDisposed ||
           widget.artwork.id != artwork.id ||
           widget.artwork.sourceId != artwork.sourceId) {
         return;
@@ -291,7 +296,15 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       prefetchPtiloNovelBody(controller, artwork.id);
     } else if (artwork.sourceId == 'pixiv' &&
         !controller.artistIllustsCache.containsKey(artwork.artistId)) {
-      controller.loadArtistWorkspace(artwork.artistId);
+      final account = controller.activeAccountId;
+      final artist = artwork.artistId;
+      prefetchForDetail(scope, () async {
+        if (account == controller.activeAccountId &&
+            !controller.artistIllustsCache.containsKey(artist) &&
+            !controller.isArtistLoading(artist)) {
+          await controller.loadArtistWorkspace(artist);
+        }
+      });
     }
   }
 

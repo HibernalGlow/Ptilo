@@ -1,9 +1,23 @@
 part of 'ptilo_external_sources_mixin.dart';
 
 extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
-  Future<void> _loadExternalExtras(PtiloArtworkItem art) async {
+  Future<void> _loadExternalExtras(
+    PtiloArtworkItem art,
+    VenireRequestScope? scope,
+  ) async {
     if (art.sourceId == 'webpage') return;
     final epoch = _sourceEpoch;
+    Future<T> read<T>(Future<T> Function() fetch, {bool focused = false}) =>
+        VenireRequestScheduler.shared.run(
+          () {
+            if (epoch != _sourceEpoch) throw const VenireRequestCancelled();
+            return fetch();
+          },
+          priority: focused
+              ? VenireRequestPriority.focused
+              : VenireRequestPriority.high,
+          scope: scope,
+        );
     final source = sourceRegistry.byId(art.sourceId);
     String captionText = art.caption;
     String? sourceUrl;
@@ -27,12 +41,15 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
 
     if (isLiveBackend && engine != null) {
       try {
-        final result = await ptiloFetchRustExternalDetail(
-          client: client,
-          engine: engine,
-          artwork: art,
-          credentials: creds,
-          baseUrl: baseUrl,
+        final result = await read(
+          () => ptiloFetchRustExternalDetail(
+            client: client,
+            engine: engine,
+            artwork: art,
+            credentials: creds,
+            baseUrl: baseUrl,
+          ),
+          focused: true,
         );
         if (result != null) {
           if (epoch != _sourceEpoch) return;
@@ -50,16 +67,13 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
     }
     if (!loadedDetail && source != null) {
       try {
-        final detailed = await source.fetchWorkDetail(art.id);
+        final detailed = await read(
+          () => source.fetchWorkDetail(art.id),
+          focused: true,
+        );
+        if (epoch != _sourceEpoch) return;
         List<SourceWorkComment> comments = detailed?.comments ?? const [];
-        if (comments.isEmpty && source is WorkCommentProvider) {
-          comments = await (source as WorkCommentProvider).fetchWorkComments(
-            art.id,
-            credentials: sourceRegistry.credentialsFor(art.sourceId),
-          );
-        }
         if (detailed != null) {
-          if (epoch != _sourceEpoch) return;
           _resolvedWorks[(art.sourceId, art.id)] = detailed;
           captionText = detailed.description.isNotEmpty
               ? detailed.description
@@ -98,6 +112,16 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
             caption: detailed.description,
             pageUrls: media.imagePages,
           );
+          _notifyExternalChange();
+        }
+        if (comments.isEmpty && source is WorkCommentProvider) {
+          comments = await read(
+            () => (source as WorkCommentProvider).fetchWorkComments(
+              art.id,
+              credentials: creds,
+            ),
+          );
+          if (epoch != _sourceEpoch) return;
         }
         if (comments.isNotEmpty) {
           commentsCache[art.detailCacheKey] = [
@@ -114,13 +138,14 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
       } catch (_) {}
     }
 
+    if (epoch != _sourceEpoch || scope?.isDisposed == true) return;
     // Wave 3: 并发拉取 Rust 翻译注释、相似/关联作品、全引擎评论、画师说明、DText 与云盘外链
     if (isLiveBackend && engine != null) {
       Future<Map<String, Object?>?> safeMap(
         Future<Map<String, Object?>> Function() fn,
       ) async {
         try {
-          return await fn();
+          return await read(fn);
         } catch (_) {
           return null;
         }
@@ -233,6 +258,7 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
           Future<Map<String, Object?>?>.value(null),
       ]);
 
+      if (epoch != _sourceEpoch) return;
       final notesMap = results[0];
       final notes = <PtiloExternalPostNote>[
         if (notesMap?['items'] is List)

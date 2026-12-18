@@ -6,6 +6,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
+import 'package:venire_request_scheduler/venire_request_scheduler.dart';
 import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
@@ -27,6 +28,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 import 'translation/ptilo_detail_translation_scope.dart';
+import 'ptilo_detail_requests.dart';
 import 'ptilo_site_detail.dart';
 
 part 'ptilo_detail_illust_layout.dart';
@@ -150,7 +152,7 @@ class PtiloIllustInspectorPane extends StatefulWidget {
 }
 
 class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, PtiloDetailRequests<PtiloIllustInspectorPane> {
   late int _activePage;
   late final AnimationController _settle;
   late final AnimationController _boostController;
@@ -236,21 +238,29 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       0,
       math.max(0, widget.artwork.pageCount - 1),
     );
-    if (widget.controller.isLiveBackend &&
-        widget.artwork.sourceId != 'telegram' &&
-        widget.artwork.sourceId != 'x' &&
-        widget.artwork.artistId.isNotEmpty) {
-      final artistId = widget.artwork.artistId;
-      final artistName = widget.artwork.artistName;
-      final seedTags = widget.artwork.tags;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || widget.artwork.artistId != artistId) return;
-        widget.controller.loadArtistRelated(artistId, seedTags: seedTags);
-        if (artistId.startsWith('booru:') ||
-            !widget.controller.sourceCapabilities.isPixivBacked(
-              widget.artwork.sourceId,
-            )) {
-          widget.controller.resolveArtistIdentity(artistId, name: artistName);
+  }
+
+  @override
+  void loadDetailRequests(VenireRequestScope scope) {
+    final c = widget.controller;
+    final art = widget.artwork;
+    if (!c.isLiveBackend ||
+        art.sourceId == 'telegram' ||
+        art.sourceId == 'x' ||
+        art.artistId.isEmpty) {
+      return;
+    }
+    final account = c.activeAccountId;
+    prefetchForDetail(scope, () async {
+      if (account == c.activeAccountId) {
+        await c.loadArtistRelated(art.artistId, seedTags: art.tags);
+      }
+    });
+    if (art.artistId.startsWith('booru:') ||
+        !c.sourceCapabilities.isPixivBacked(art.sourceId)) {
+      prefetchForDetail(scope, () async {
+        if (account == c.activeAccountId) {
+          await c.resolveArtistIdentity(art.artistId, name: art.artistName);
         }
       });
     }
@@ -259,7 +269,8 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
   @override
   void didUpdateWidget(covariant PtiloIllustInspectorPane oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.artwork.id != widget.artwork.id ||
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.artwork.id != widget.artwork.id ||
         oldWidget.artwork.sourceId != widget.artwork.sourceId) {
       _boostController.value = 0;
       _dragLock = SpatialAxisLock.none;
@@ -281,24 +292,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
         _flipProgress = 0.0;
       }
       _animateAspectRatioTo(widget.artwork.aspectRatio);
-      if (widget.controller.isLiveBackend &&
-          widget.artwork.sourceId != 'telegram' &&
-          widget.artwork.sourceId != 'x' &&
-          widget.artwork.artistId.isNotEmpty) {
-        final artistId = widget.artwork.artistId;
-        final artistName = widget.artwork.artistName;
-        final seedTags = widget.artwork.tags;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || widget.artwork.artistId != artistId) return;
-          widget.controller.loadArtistRelated(artistId, seedTags: seedTags);
-          if (artistId.startsWith('booru:') ||
-              !widget.controller.sourceCapabilities.isPixivBacked(
-                widget.artwork.sourceId,
-              )) {
-            widget.controller.resolveArtistIdentity(artistId, name: artistName);
-          }
-        });
-      }
+      restartDetailRequests();
     }
   }
 

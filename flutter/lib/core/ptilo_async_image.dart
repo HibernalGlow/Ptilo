@@ -2,386 +2,22 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
-
-import 'package:crypto/crypto.dart';
-
-import 'ptilo_content_cache.dart';
-
 import 'dart:math' as math;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show ValueListenable, mapEquals;
 import 'package:flutter/material.dart';
-import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_request_scheduler/venire_request_scheduler.dart';
 
-import 'package:ptilo_flutter/core/ptilo_performance.dart';
+import 'ptilo_lru_cache.dart';
+import 'ptilo_performance.dart';
 
-/// 图片加载调度优先级：
-/// - [normal]：瀑布流缩略图 / 相关推荐 / 头像（LIFO，优先响应最新滚入视口的卡片）；
-/// - [high]：详情页非当前页原图（FIFO，保证按页码顺序加载且优先于缩略图）；
-/// - [focused]：详情页当前聚焦页原图（最高优先级 FIFO + 2 个独立快车道槽位，绝不被背景列表阻塞）。
-enum PtiloImageLoadPriority { normal, high, focused }
+part 'ptilo_image_cache_coordinator.dart';
 
-final class _PtiloLoadWaiter {
-  _PtiloLoadWaiter({required this.url, required this.priority});
-
-  final String url;
-  PtiloImageLoadPriority priority;
-  final Completer<void> completer = Completer<void>();
-}
-
-/// 全局图片缓存协调器：
-/// - 在连接纯血 Kotlin 守护进程时，通过 `media.fetch_image` 复用 Ptilo 的
-///   `PixivNetworkFactory.createImageClient`（含 ECH / DirectSocket / Referer / 磁盘缓存），
-///   落盘后用 `Image.file` 直接渲染；
-/// - 具备内存路径映射、并发请求去重与分级优先级队列（详情聚焦页 FIFO 快车道 > 详情分页 FIFO > 瀑布流缩略图 LIFO）。
-final class PtiloImageCacheCoordinator {
-  PtiloImageCacheCoordinator._();
-
-  static final PtiloImageCacheCoordinator instance =
-      PtiloImageCacheCoordinator._();
-
-  static const Duration _failureCooldown = Duration(seconds: 60);
-  static const _maxMetadataEntries = 4096;
-  static const _maxConcurrentLoads = 8;
-  static const _maxFocusedConcurrentLoads = _maxConcurrentLoads + 2;
-  final _paths = PtiloContentCache<String, String>(
-    capacity: _maxMetadataEntries,
-  );
-  static String get externalDirectory =>
-      '${Directory.systemTemp.path}${Platform.pathSeparator}ptilo-image-cache';
-
-  static String externalKey(String url, Map<String, String> headers) {
-    final sorted = SplayTreeMap<String, String>();
-    headers.forEach((key, value) => sorted[key.toLowerCase()] = value);
-    return sha256
-        .convert(utf8.encode(jsonEncode([url.trim(), sorted])))
-        .toString();
-  }
-
-  final Map<String, ValueNotifier<double?>> _progressByUrl = {};
-  final _failedAtByUrl = LinkedHashMap<String, DateTime>();
-
-  /// 返回指定 URL 当前下载进度的只读监听源（0.0..1.0，未知总字节数时为 null）。
-  ValueListenable<double?> progressListenableFor(String url) {
-    final trimmed = url.trim();
-    return _progressByUrl.putIfAbsent(
-      trimmed,
-      () => ValueNotifier<double?>(null),
-    );
-  }
-
-  int _activeLoads = 0;
-  final Queue<_PtiloLoadWaiter> _focusedWaiters = Queue<_PtiloLoadWaiter>();
-  final Queue<_PtiloLoadWaiter> _highWaiters = Queue<_PtiloLoadWaiter>();
-  final Queue<_PtiloLoadWaiter> _normalWaiters = Queue<_PtiloLoadWaiter>();
-  final Map<String, _PtiloLoadWaiter> _pendingWaiterByUrl = {};
-  HttpClient? _sharedHttpClient;
-
-  HttpClient _httpClient() => _sharedHttpClient ??= (HttpClient()
-    ..connectionTimeout = const Duration(seconds: 15)
-    ..idleTimeout = const Duration(seconds: 15)
-    ..maxConnectionsPerHost = _maxFocusedConcurrentLoads);
-
-  Queue<_PtiloLoadWaiter> _queueFor(PtiloImageLoadPriority priority) =>
-      switch (priority) {
-        PtiloImageLoadPriority.focused => _focusedWaiters,
-        PtiloImageLoadPriority.high => _highWaiters,
-        PtiloImageLoadPriority.normal => _normalWaiters,
-      };
-
-  /// 若指定 URL 仍在低优先级等待队列中，将其提升至更高优先级（若为 focused 且快车道有空位则立即唤醒）。
-  void promoteUrl(String url, PtiloImageLoadPriority priority) {
-    final trimmed = url.trim();
-    if (trimmed.isEmpty) return;
-    final waiter = _pendingWaiterByUrl[trimmed];
-    if (waiter == null || waiter.completer.isCompleted) return;
-    if (priority.index <= waiter.priority.index) return;
-    _queueFor(waiter.priority).remove(waiter);
-    waiter.priority = priority;
-    if (priority == PtiloImageLoadPriority.focused &&
-        _activeLoads < _maxFocusedConcurrentLoads) {
-      _pendingWaiterByUrl.remove(trimmed);
-      _activeLoads++;
-      waiter.completer.complete();
-      return;
-    }
-    _queueFor(priority).addLast(waiter);
-  }
-
-  Future<void> _acquireLoadSlot(
-    String url,
-    PtiloImageLoadPriority priority,
-  ) async {
-    final limit = priority == PtiloImageLoadPriority.focused
-        ? _maxFocusedConcurrentLoads
-        : _maxConcurrentLoads;
-    if (_activeLoads < limit) {
-      _activeLoads++;
-      return;
-    }
-    final waiter = _PtiloLoadWaiter(url: url, priority: priority);
-    _queueFor(priority).addLast(waiter);
-    _pendingWaiterByUrl[url] = waiter;
-    await waiter.completer.future;
-  }
-
-  void _releaseLoadSlot() {
-    while (_focusedWaiters.isNotEmpty &&
-        _activeLoads <= _maxFocusedConcurrentLoads) {
-      final next = _focusedWaiters.removeFirst();
-      _pendingWaiterByUrl.remove(next.url);
-      if (!next.completer.isCompleted) {
-        next.completer.complete();
-        return;
-      }
-    }
-    if (_activeLoads <= _maxConcurrentLoads) {
-      while (_highWaiters.isNotEmpty) {
-        final next = _highWaiters.removeFirst();
-        _pendingWaiterByUrl.remove(next.url);
-        if (!next.completer.isCompleted) {
-          next.completer.complete();
-          return;
-        }
-      }
-      while (_normalWaiters.isNotEmpty) {
-        final next = _normalWaiters.removeLast();
-        _pendingWaiterByUrl.remove(next.url);
-        if (!next.completer.isCompleted) {
-          next.completer.complete();
-          return;
-        }
-      }
-    }
-    _activeLoads = math.max(0, _activeLoads - 1);
-  }
-
-  /// 分级并发闸门：详情聚焦页（FIFO + 快车道）优先于详情其他分页（FIFO），
-  /// 两者均优先于瀑布流/缩略图（LIFO），避免进入详情页时第 1 页被后续页和缩略图饿死。
-  Future<T> _withLoadSlot<T>(
-    String url,
-    PtiloImageLoadPriority priority,
-    Future<T> Function() run,
-  ) async {
-    await _acquireLoadSlot(url, priority);
-    try {
-      return await run();
-    } finally {
-      _releaseLoadSlot();
-    }
-  }
-
-  void _remember<T>(LinkedHashMap<String, T> cache, String url, T value) {
-    cache.remove(url);
-    cache[url] = value;
-    if (cache.length > _maxMetadataEntries) cache.remove(cache.keys.first);
-  }
-
-  String? peekCachedPath(String key) => _paths.peek(key.trim());
-
-  bool hasRecentFailure(String url) {
-    final trimmed = url.trim();
-    if (trimmed.isEmpty) return false;
-    final failedAt = _failedAtByUrl[trimmed];
-    if (failedAt == null) return false;
-    if (DateTime.now().difference(failedAt) >= _failureCooldown) {
-      _failedAtByUrl.remove(trimmed);
-      return false;
-    }
-    return true;
-  }
-
-  Future<String?> existingPath(String key) async {
-    final path = peekCachedPath(key);
-    if (path != null) {
-      if (await File(path).exists()) return path;
-      if (peekCachedPath(key) == path) _paths.evict(key);
-    }
-    return null;
-  }
-
-  Future<String?> _resolve(
-    String key,
-    PtiloImageLoadPriority priority,
-    Future<String?> Function() load,
-  ) async {
-    if (peekCachedPath(key) != null) {
-      final path = await existingPath(key);
-      if (path != null) return path;
-    }
-    if (hasRecentFailure(key)) return null;
-    promoteUrl(key, priority);
-    return _paths.resolve(key, () async {
-      try {
-        final result = await _withLoadSlot(key, priority, load);
-        if (result != null) {
-          _failedAtByUrl.remove(key);
-          return result;
-        }
-      } catch (_) {
-        // Leave the fallback provider available when disk or network fails.
-      } finally {
-        _progressByUrl.remove(key);
-      }
-      _remember(_failedAtByUrl, key, DateTime.now());
-      return null;
-    });
-  }
-
-  Future<String?> resolveToLocalPath(
-    PtiloCoreClient client,
-    String url, {
-    PtiloImageLoadPriority priority = PtiloImageLoadPriority.normal,
-  }) {
-    final trimmed = url.trim();
-    if (trimmed.isEmpty) return Future.value(null);
-    return _resolve(trimmed, priority, () async {
-      final cached = await client.fetchImageToCache(trimmed);
-      return cached.path.isNotEmpty && await File(cached.path).exists()
-          ? cached.path
-          : null;
-    });
-  }
-
-  Future<String?> resolveWithHeaders(
-    String url,
-    Map<String, String> headers, {
-    PtiloImageLoadPriority priority = PtiloImageLoadPriority.normal,
-  }) {
-    final trimmed = url.trim();
-    if (trimmed.isEmpty) return Future.value(null);
-    final key = externalKey(trimmed, headers);
-    return _resolve(key, priority, () async {
-      final dir = _externalDirectory();
-      await dir.create(recursive: true);
-      final file = File(
-        '${dir.path}${Platform.pathSeparator}$key${_extensionOf(trimmed)}',
-      );
-      if (await file.exists() && await file.length() > 0) {
-        return file.path;
-      }
-      final client = _httpClient();
-      final request = await client.getUrl(Uri.parse(trimmed));
-      var hasUserAgent = false;
-      var hasAccept = false;
-      headers.forEach((k, v) {
-        final lower = k.toLowerCase();
-        if (lower == 'user-agent') hasUserAgent = true;
-        if (lower == 'accept') hasAccept = true;
-        request.headers.set(k, v);
-      });
-      if (!hasUserAgent) {
-        request.headers.set(
-          HttpHeaders.userAgentHeader,
-          PtiloAsyncImage.defaultExternalUserAgent,
-        );
-      }
-      if (!hasAccept) {
-        request.headers.set(
-          HttpHeaders.acceptHeader,
-          'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-        );
-      }
-      final response = await request.close();
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        await response.drain<void>();
-        return null;
-      }
-      final tmp = File(
-        '${file.path}.${DateTime.now().microsecondsSinceEpoch}.part',
-      );
-      try {
-        final sink = tmp.openWrite();
-        final totalBytes = response.contentLength;
-        final progressNotifier = _progressByUrl.putIfAbsent(
-          key,
-          () => ValueNotifier<double?>(null),
-        );
-        var receivedBytes = 0;
-        double? lastReported;
-        try {
-          await for (final chunk in response) {
-            sink.add(chunk);
-            receivedBytes += chunk.length;
-            if (totalBytes > 0) {
-              final ratio = (receivedBytes / totalBytes).clamp(0.0, 1.0);
-              if (lastReported == null ||
-                  (ratio - lastReported).abs() >= 0.01 ||
-                  ratio >= 1.0) {
-                lastReported = ratio;
-                progressNotifier.value = ratio;
-              }
-            }
-          }
-          await sink.flush();
-        } finally {
-          await sink.close();
-        }
-        if (await tmp.length() == 0) {
-          await tmp.delete();
-          return null;
-        }
-        await tmp.rename(file.path);
-        progressNotifier.value = 1.0;
-        return file.path;
-      } finally {
-        if (await tmp.exists()) await tmp.delete();
-      }
-    });
-  }
-
-  static String _extensionOf(String url) {
-    final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
-    for (final ext in const [
-      '.jpg',
-      '.jpeg',
-      '.png',
-      '.gif',
-      '.webp',
-      '.avif',
-    ]) {
-      if (path.endsWith(ext)) return ext;
-    }
-    return '.img';
-  }
-
-  void evictUrl(String url) {
-    final trimmed = url.trim();
-    _paths.evict(trimmed);
-    _failedAtByUrl.remove(trimmed);
-  }
-
-  void clearPaths() {
-    _paths.clear();
-    clearFailures();
-  }
-
-  void clearFailures() {
-    _failedAtByUrl.clear();
-  }
-
-  @visibleForTesting
-  void resetForTest({Directory Function()? directory}) {
-    _externalDirectory = directory ?? () => Directory(externalDirectory);
-    _paths.clear();
-    _progressByUrl.clear();
-    _failedAtByUrl.clear();
-    _pendingWaiterByUrl.clear();
-    _activeLoads = 0;
-    for (final q in [_focusedWaiters, _highWaiters, _normalWaiters]) {
-      while (q.isNotEmpty) {
-        final waiter = q.removeFirst();
-        if (!waiter.completer.isCompleted) waiter.completer.complete();
-      }
-    }
-    _sharedHttpClient?.close(force: true);
-    _sharedHttpClient = null;
-  }
-
-  Directory Function() _externalDirectory = () => Directory(externalDirectory);
-}
+typedef PtiloImageLoadPriority = VenireRequestPriority;
 
 /// 1:1 对齐原版 `PtiloAsyncImage`：
 /// 支持纯血 Kotlin ECH 磁盘缓存代理、Pixiv Referer 直连回退、淡入动画与失败重试。
@@ -455,17 +91,20 @@ class PtiloAsyncImage extends StatefulWidget {
   }
 
   static bool isPixivImageUrl(String url) {
-    final host = Uri.tryParse(normalizeRemoteUrl(url))?.host.toLowerCase() ?? '';
+    final host =
+        Uri.tryParse(normalizeRemoteUrl(url))?.host.toLowerCase() ?? '';
     return host == 'pximg.net' || host.endsWith('.pximg.net');
   }
 
   static bool isPawchiveUrl(String url) {
-    final host = Uri.tryParse(normalizeRemoteUrl(url))?.host.toLowerCase() ?? '';
+    final host =
+        Uri.tryParse(normalizeRemoteUrl(url))?.host.toLowerCase() ?? '';
     return host == 'pawchive.pw' || host.endsWith('.pawchive.pw');
   }
 
   static bool isAibooruUrl(String url) {
-    final host = Uri.tryParse(normalizeRemoteUrl(url))?.host.toLowerCase() ?? '';
+    final host =
+        Uri.tryParse(normalizeRemoteUrl(url))?.host.toLowerCase() ?? '';
     return host == 'aibooru.online' ||
         host.endsWith('.aibooru.online') ||
         host == 'aibooru.download' ||
@@ -571,11 +210,30 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
           ? PtiloImageLoadPriority.normal
           : PtiloImageLoadPriority.high);
 
-  @override
-  void initState() {
-    super.initState();
+  late VenireRequestScope _scope;
+  bool _started = false;
+  bool _visible = true;
+
+  PtiloImageLoadPriority get _ceiling =>
+      _visible ? _effectivePriority : PtiloImageLoadPriority.background;
+
+  void _startRequests() {
+    if (_started) _scope.dispose();
+    _started = true;
+    _scope = VenireRequestScope(ceiling: _ceiling);
     _kickoffLoad(fromBuildLifecycle: true);
     _resolveThumbnailPreview();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    if (!_started) {
+      _startRequests();
+    } else {
+      _scope.ceiling = _ceiling;
+    }
   }
 
   @override
@@ -587,8 +245,9 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
       (oldHeaders == null || oldHeaders.isEmpty) ? null : oldHeaders,
       (newHeaders == null || newHeaders.isEmpty) ? null : newHeaders,
     );
-    if (oldWidget.url.trim() != _normalizedUrl ||
-        (oldWidget.thumbnailUrl ?? '').trim() != _normalizedThumbUrl ||
+    if (PtiloAsyncImage.normalizeRemoteUrl(oldWidget.url) != _normalizedUrl ||
+        PtiloAsyncImage.normalizeRemoteUrl(oldWidget.thumbnailUrl ?? '') !=
+            _normalizedThumbUrl ||
         oldWidget.client != widget.client ||
         headersChanged) {
       _loadGeneration++;
@@ -598,19 +257,17 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
       _kotlinCacheFailed = false;
       _retryAttempt = 0;
       _lastProvider = null;
+      _downloadProgress = null;
       _detachSizeObserver();
-      _kickoffLoad(fromBuildLifecycle: true);
-      _resolveThumbnailPreview();
-    } else if (_loading && widget.priority != oldWidget.priority) {
-      PtiloImageCacheCoordinator.instance.promoteUrl(
-        _cacheKey,
-        _effectivePriority,
-      );
+      _startRequests();
+    } else {
+      _scope.ceiling = _ceiling;
     }
   }
 
   @override
   void dispose() {
+    _scope.dispose();
     _detachSizeObserver();
     super.dispose();
   }
@@ -660,20 +317,28 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
               url,
               headers: widget.headers,
             )
-        ? cache.resolveToLocalPath(client, url)
+        ? cache.resolveToLocalPath(
+            client,
+            url,
+            scope: _scope,
+            priority: PtiloImageLoadPriority.high,
+          )
         : cache.resolveWithHeaders(
             url,
             PtiloAsyncImage.effectiveNetworkHeadersFor(
               url,
               headers: widget.headers,
             ),
+            scope: _scope,
+            priority: PtiloImageLoadPriority.high,
           );
     load.then((path) {
       if (!mounted ||
           gen != _loadGeneration ||
           path == null ||
-          _localPath != null)
+          _localPath != null) {
         return;
+      }
       setState(() => _thumbnailLocalPath = path);
     });
   }
@@ -744,16 +409,20 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
       });
     }
 
+    // The scope caps demand to the current tile role. Keep the underlying
+    // demand promotable when a carousel page becomes the selected page.
     final path = useKotlin
         ? await PtiloImageCacheCoordinator.instance.resolveToLocalPath(
             widget.client!,
             url,
-            priority: _effectivePriority,
+            priority: PtiloImageLoadPriority.focused,
+            scope: _scope,
           )
         : await PtiloImageCacheCoordinator.instance.resolveWithHeaders(
             url,
             _effectiveNetworkHeaders,
-            priority: _effectivePriority,
+            priority: PtiloImageLoadPriority.focused,
+            scope: _scope,
           );
     if (!mounted || generation != _loadGeneration) return;
     setState(() {

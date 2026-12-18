@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 
+import 'ptilo_detail_requests.dart';
 import 'ptilo_detail_tabs_l10n.dart';
 
 import 'package:flutter/material.dart';
@@ -11,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_request_scheduler/venire_request_scheduler.dart';
 import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart'
@@ -18,14 +21,15 @@ import 'package:venire_source_contracts/venire_source_contracts.dart'
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
-import 'package:ptilo_flutter/core/ptilo_x_client.dart';
 import 'package:ptilo_flutter/features/telegram/ptilo_telegram_page.dart';
 import 'package:ptilo_flutter/features/web_media/ptilo_browser_bubble.dart';
 import 'package:ptilo_flutter/features/web_media/ptilo_web_media_detail_lifecycle.dart';
-import 'package:ptilo_flutter/features/telegram/telegram_strings.dart' show telegramStrings;
+import 'package:ptilo_flutter/features/telegram/telegram_strings.dart'
+    show telegramStrings;
 import 'package:ptilo_flutter/features/x/ui/x_post_detail_view.dart';
 import 'package:ptilo_flutter/features/x/ui/x_user_profile_view.dart';
-import 'package:venire_telegram_ui/venire_telegram_ui.dart' show TelegramChatKind;
+import 'package:venire_telegram_ui/venire_telegram_ui.dart'
+    show TelegramChatKind;
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_platform_identities.dart';
@@ -115,7 +119,8 @@ class PtiloBentoDetailView extends StatefulWidget {
   State<PtiloBentoDetailView> createState() => _PtiloBentoDetailViewState();
 }
 
-class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
+class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView>
+    with PtiloDetailRequests<PtiloBentoDetailView> {
   static const double _kBorrowEnterScrollPx = 180.0;
   static const double _kBorrowExitScrollPx = 72.0;
 
@@ -131,17 +136,23 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
     super.initState();
     _currentPage = widget.initialPage;
     _sideScrollController.addListener(_onSideScroll);
-    widget.controller.loadArtworkDetailExtras(widget.artwork);
+  }
+
+  @override
+  void loadDetailRequests(VenireRequestScope scope) {
+    widget.controller.loadArtworkDetailExtras(widget.artwork, scope: scope);
   }
 
   @override
   void didUpdateWidget(covariant PtiloBentoDetailView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.artwork.id != widget.artwork.id) {
+    if (oldWidget.artwork.id != widget.artwork.id ||
+        oldWidget.artwork.sourceId != widget.artwork.sourceId ||
+        oldWidget.controller != widget.controller) {
       _currentPage = widget.initialPage;
       _showFullComments = false;
       _relatedFocusBoosted = false;
-      widget.controller.loadArtworkDetailExtras(widget.artwork);
+      restartDetailRequests();
     }
   }
 

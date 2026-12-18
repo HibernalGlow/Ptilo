@@ -37,6 +37,7 @@ dependencies:
   venire_side_detail: any
   venire_quick_review: any
   venire_network_direct: any
+  venire_request_scheduler: any
   venire_notifications: any
   venire_source_contracts: any
   venire_undo: any

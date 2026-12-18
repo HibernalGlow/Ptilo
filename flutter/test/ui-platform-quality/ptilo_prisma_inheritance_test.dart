@@ -307,11 +307,14 @@ void main() {
 
       await controller.loadArtworkDetailExtras(item);
       expect(
-        controller.detailCache[item.id]?.caption,
+        controller.detailCache[item.detailCacheKey]?.caption,
         'Full description from detail endpoint',
       );
-      expect(controller.detailCache[item.id]?.pageUrls.length, 2);
-      expect(controller.commentsCache[item.id]?.single.comment, 'Nice set!');
+      expect(controller.detailCache[item.detailCacheKey]?.pageUrls.length, 2);
+      expect(
+        controller.commentsCache[item.detailCacheKey]?.single.comment,
+        'Nice set!',
+      );
     },
   );
 

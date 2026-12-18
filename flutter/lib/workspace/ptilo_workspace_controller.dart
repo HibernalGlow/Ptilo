@@ -1,3 +1,4 @@
+import 'package:venire_request_scheduler/venire_request_scheduler.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
 
@@ -70,6 +71,7 @@ part 'ptilo_workspace_local_ranking_run_actions.dart';
 part 'ptilo_workspace_local_ranking_pages.dart';
 part 'ptilo_workspace_reader_sources.dart';
 part 'ptilo_workspace_bubble_loads.dart';
+part 'ptilo_workspace_detail_loads.dart';
 part 'ptilo_workspace_collection_filter.dart';
 part 'ptilo_workspace_rust_review_bubbles.dart';
 part 'ptilo_workspace_recommend_actions.dart';
@@ -810,38 +812,10 @@ final class PtiloWorkspaceController extends ChangeNotifier
     }
   }
 
-  Future<void> loadArtworkDetailExtras(PtiloArtworkItem art) async {
-    if (!sourceCapabilities.isPixivBacked(art.sourceId)) {
-      await loadExternalArtworkDetailExtras(art);
-      return;
-    }
-    if (!isLiveBackend || art.numericId <= 0) return;
-    final id = art.numericId;
-    final accountId = activeAccountId;
-    bool current() => !_disposed && activeAccountId == accountId;
-    await Future.wait([
-      _safeCall(() => client.getIllustrationDetail(id)).then((detail) {
-        if (detail != null && current()) {
-          detailCache[art.detailCacheKey] = detail;
-          _scheduleCoalescedNotify();
-        }
-      }),
-      _safeCall(() => client.getIllustComments(id)).then((comments) {
-        if (comments != null && current()) {
-          commentsCache[art.detailCacheKey] = comments;
-          _scheduleCoalescedNotify();
-        }
-      }),
-      _safeCall(() => client.getRelatedIllustrations(id, limit: 12))
-          .then((related) {
-            if (related != null && current()) {
-              relatedCache[art.detailCacheKey] = _mapSummaries(related.items);
-              relatedNextCursorCache[art.detailCacheKey] = related.nextCursor;
-              _scheduleCoalescedNotify();
-            }
-          }),
-    ]);
-  }
+  Future<void> loadArtworkDetailExtras(
+    PtiloArtworkItem art, {
+    VenireRequestScope? scope,
+  }) => _loadArtworkExtras(art, scope);
 
   /// 分页加载更多相关推荐作品（对齐原版 `aec0be7bc`）。
   Future<void> loadMoreRelatedArtworks(PtiloArtworkItem art) async {

@@ -1,3 +1,4 @@
+import 'package:venire_request_scheduler/venire_request_scheduler.dart';
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -87,6 +88,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
   }
 
   void detachExternalSourceListener() {
+    _sourceEpoch++;
     sourceRegistry.removeListener(_onSourceRegistryChanged);
   }
 
@@ -759,8 +761,10 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
 
   void _notifyExternalChange() => notifyListeners();
 
-  Future<void> loadExternalArtworkDetailExtras(PtiloArtworkItem art) =>
-      _loadExternalExtras(art);
+  Future<void> loadExternalArtworkDetailExtras(
+    PtiloArtworkItem art, {
+    VenireRequestScope? scope,
+  }) => _loadExternalExtras(art, scope);
 
   void toggleExternalSiteEnabled(String sourceId, bool enabled) {
     final curr = sourceRegistry.credentialsFor(sourceId);
