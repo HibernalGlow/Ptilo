@@ -204,7 +204,9 @@ class _TranslationSettingsDialogState
                 onChanged: (value) => setState(() {
                   _draft = _draft.copyWith(
                     automatic: value,
-                    display: value && _draft.originalOnly ? PtiloTranslationDisplay.translatedOnly : null,
+                    display: value && _draft.originalOnly
+                        ? PtiloTranslationDisplay.translatedOnly
+                        : null,
                   );
                 }),
               ),
@@ -218,7 +220,10 @@ class _TranslationSettingsDialogState
             values: PtiloTranslationDisplay.values,
             display: (mode) => mode.label(t),
             onChanged: (mode) => setState(() {
-              _draft = _draft.copyWith(display: mode, automatic: mode != PtiloTranslationDisplay.originalOnly);
+              _draft = _draft.copyWith(
+                display: mode,
+                automatic: mode != PtiloTranslationDisplay.originalOnly,
+              );
             }),
           ),
           const SizedBox(height: 16),

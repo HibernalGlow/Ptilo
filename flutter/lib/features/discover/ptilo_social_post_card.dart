@@ -279,7 +279,10 @@ class PtiloSocialIllustPost extends StatelessWidget {
     final border = highlighted
         ? BorderSide(color: scheme.primary, width: 2.5)
         : (info.borderWidth > 0
-              ? BorderSide(color: scheme.outlineVariant, width: info.borderWidth)
+              ? BorderSide(
+                  color: scheme.outlineVariant,
+                  width: info.borderWidth,
+                )
               : BorderSide.none);
     final effectiveShowQuickDownload =
         (showQuickDownload || info.showQuickDownload) &&
@@ -428,11 +431,8 @@ class PtiloCompactSocialPostGroup extends StatelessWidget {
         padding: const EdgeInsets.all(_kCompactGroupPadding),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final available =
-                (constraints.maxWidth - _kCompactGroupGutter).clamp(
-                  1.0,
-                  double.infinity,
-                );
+            final available = (constraints.maxWidth - _kCompactGroupGutter)
+                .clamp(1.0, double.infinity);
             final share = available >= 380
                 ? (firstRatio / (firstRatio + secondRatio)).clamp(0.38, 0.62)
                 : 0.5;
@@ -596,7 +596,9 @@ class PtiloCompactSocialPostTile extends StatelessWidget {
                                 child: Text(
                                   '暂无预览',
                                   style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: scheme.onSurfaceVariant),
+                                      ?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
                                 ),
                               ),
                             )
@@ -725,13 +727,16 @@ class _SocialPostAuthor extends StatelessWidget {
     final avatarSize = compact ? 36.0 : 44.0;
     Widget subtitle(int lines) => PtiloTranslatedText(
       artwork.seriesTitle?.trim() ?? '',
-      kind: PtiloTranslationContext.title, siteId: artwork.sourceId,
+      kind: PtiloTranslationContext.title,
+      siteId: artwork.sourceId,
       separator: ' / ',
       builder: (series) => Text(
         _socialSubtitleFor(artwork, series),
         maxLines: lines,
         overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
       ),
     );
 
@@ -762,7 +767,11 @@ class _SocialPostAuthor extends StatelessWidget {
               color: scheme.secondaryContainer,
               borderRadius: BorderRadius.circular(999),
             ),
-            child: GlyphIcon(AppGlyphs.box, size: 13, color: scheme.onSecondaryContainer),
+            child: GlyphIcon(
+              AppGlyphs.box,
+              size: 13,
+              color: scheme.onSecondaryContainer,
+            ),
           ),
       ];
       if (pills.isEmpty) return const SizedBox.shrink();
@@ -778,8 +787,14 @@ class _SocialPostAuthor extends StatelessWidget {
       size: avatarSize,
     );
 
-    final avatar = !showAuthor && status.state == ArtistRelationshipState.followed
-        ? PtiloFollowDecoration(avatar: true, check: info.followCheck, tint: info.followTint, child: image)
+    final avatar =
+        !showAuthor && status.state == ArtistRelationshipState.followed
+        ? PtiloFollowDecoration(
+            avatar: true,
+            check: info.followCheck,
+            tint: info.followTint,
+            child: image,
+          )
         : image;
     if (compact) {
       return Material(
@@ -806,7 +821,9 @@ class _SocialPostAuthor extends StatelessWidget {
                             child: PtiloArtistIdentityRow(
                               authorName: artwork.artistName,
                               status: status,
-                              translateName: true, authorSiteId: artwork.sourceId, translatedAuthor: artwork.translatedArtistName,
+                              translateName: true,
+                              authorSiteId: artwork.sourceId,
+                              translatedAuthor: artwork.translatedArtistName,
                               followCheck: info.followCheck,
                               followTint: info.followTint,
                               showAvatar: false,
@@ -849,9 +866,11 @@ class _SocialPostAuthor extends StatelessWidget {
                       PtiloArtistIdentityRow(
                         authorName: artwork.artistName,
                         status: status,
-                              translateName: true, authorSiteId: artwork.sourceId, translatedAuthor: artwork.translatedArtistName,
-                              followCheck: info.followCheck,
-                              followTint: info.followTint,
+                        translateName: true,
+                        authorSiteId: artwork.sourceId,
+                        translatedAuthor: artwork.translatedArtistName,
+                        followCheck: info.followCheck,
+                        followTint: info.followTint,
                         showAvatar: false,
                         showName: true,
                         compact: false,

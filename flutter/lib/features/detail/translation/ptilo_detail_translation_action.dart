@@ -8,7 +8,8 @@ Translations$ptilo$zh_CN _strings(BuildContext context) =>
             : DetailTranslationLocale.zhCn.translations)
         .ptilo;
 
-Translations$ptilo$zh_CN ptiloContentStrings(BuildContext context) => _strings(context);
+Translations$ptilo$zh_CN ptiloContentStrings(BuildContext context) =>
+    _strings(context);
 
 class PtiloDetailTranslateAction extends StatelessWidget {
   const PtiloDetailTranslateAction({super.key, this.height});
