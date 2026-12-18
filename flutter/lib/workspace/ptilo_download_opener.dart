@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// 打开结果：[ok] 为真表示已交给系统处理；否则 [reason] 可直接展示给用户。
 class PtiloOpenOutcome {
@@ -122,10 +123,9 @@ abstract final class PtiloDownloadOpener {
         ], mode: ProcessStartMode.detached);
         return const PtiloOpenOutcome.ok();
       }
-      final result = await OpenFilex.open(trimmed);
-      return result.type == ResultType.done
+      return await launchUrl(uri, mode: LaunchMode.externalApplication)
           ? const PtiloOpenOutcome.ok()
-          : PtiloOpenOutcome.failed(result.message);
+          : const PtiloOpenOutcome.failed('Browser unavailable');
     } catch (e) {
       return PtiloOpenOutcome.failed('$e');
     }
