@@ -19,6 +19,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_ai_translate_live
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bookmark_novel_download_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_mute_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_permission_center_pane.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_qjs_site_override_dialog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_site_login_dialog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_site_network_editor.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
@@ -30,8 +31,10 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_topic_dialogs.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_sync_settings_pane.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/workspace/ptilo_qjs_site_override_service.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_engine_resolver.dart';
+import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 part 'ptilo_settings_panes_system_more.dart';
 part 'ptilo_settings_panes_system_about.dart';
@@ -161,6 +164,8 @@ class _PtiloSystemSettingsDetailPaneState
   List<Widget> _buildBooruPane(BuildContext context) {
     final sources = widget.controller.inheritedExternalSources;
     final s = ptiloSettingTranslations(context).ptilo;
+    final qjsService = PtiloQjsSiteOverrideService.instance;
+    final qjsRegistry = VenireQjsSitePluginRegistry.instance;
     bool enabled(int i) => widget.controller.sourceRegistry
         .credentialsFor(sources[i].descriptor.id)
         .enabled;
@@ -170,159 +175,257 @@ class _PtiloSystemSettingsDetailPaneState
     }
     String id(String name) => 'booruSources.$name';
     final count = sources.asMap().keys.where(enabled).length;
-    Widget site(int i) {
-      final d = sources[i].descriptor;
-      final credentials = widget.controller.sourceRegistry.credentialsFor(d.id);
-      return PtiloSegmentedTile(
-        index: 0,
-        count: 1,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              children: [
-                FilterChip(
-                  key: ValueKey('booru_enable_${d.id}'),
-                  label: Text(d.displayName),
-                  selected: credentials.enabled,
-                  onSelected: (v) =>
-                      widget.controller.toggleExternalSiteEnabled(d.id, v),
-                ),
-                IconButton(
-                  key: ValueKey('booru_login_${d.id}'),
-                  tooltip: s.stage_login,
-                  icon: Icon(
-                    credentials.hasCredentials
-                        ? Icons.verified_user_outlined
-                        : Icons.login_rounded,
-                  ),
-                  onPressed: () => showPtiloSiteLoginDialog(
-                    context,
-                    siteId: d.id,
-                    siteName: d.displayName,
-                    controller: widget.controller,
-                    settingsStore: widget.settingsStore,
-                  ),
-                ),
-                IconButton(
-                  key: ValueKey('booru_edit_${d.id}'),
-                  tooltip: s.stage_source_settings,
-                  icon: const GlyphIcon(AppGlyphs.edit, size: 18),
-                  onPressed: () => showPtiloBooruSiteEditorDialog(
-                    context,
-                    siteId: d.id,
-                    siteName: d.displayName,
-                    store: widget.settingsStore,
-                  ),
-                ),
-                IconButton(
-                  key: ValueKey('booru_verify_${d.id}'),
-                  tooltip: s.stage_import_cookie,
-                  icon: const GlyphIcon(AppGlyphs.shield, size: 18),
-                  onPressed: () => showPtiloBooruWebVerifyDialog(
-                    context,
-                    siteId: d.id,
-                    siteName: d.displayName,
-                    store: widget.settingsStore,
-                  ),
-                ),
-                if (ptiloResolveRustEngineForSource(d.id) != null)
-                  IconButton(
-                    key: ValueKey('booru_network_${d.id}'),
-                    tooltip: s.site_network_title,
-                    icon: const GlyphIcon(AppGlyphs.networkCheck, size: 18),
-                    onPressed: () =>
-                        _showSiteNetworkEditor(context, siteId: d.id),
-                  ),
-              ],
-            ),
-            Text(d.description, style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
+
+    Future<void> syncAllQjs() async {
+      final summary = await qjsService.syncAllFromUpdateChannels();
+      if (!context.mounted) return;
+      final msg = summary.updated > 0
+          ? '已更新 ${summary.updated} 个 QuickJS 站点脚本'
+          : (summary.failed > 0
+                ? '同步完成：${summary.failed} 个站点失败'
+                : '已检查 ${summary.checked} 个站点，均为最新版本');
+      VenireToast.show(
+        context,
+        msg,
+        tone: summary.failed > 0 && summary.updated == 0
+            ? VenireTone.warning
+            : VenireTone.success,
       );
     }
 
     return [
       VenireSettingsWideSlot(
-        child: PtiloSettingsControlStage(
-          name: 'booruSources',
-          preview: sources.isEmpty
-              ? Text(
-                  s.no_external_extension_sources_loaded_launch_venire_unified_to_load_all_13_prisma_sites,
-                )
-              : VenirePreviewStage(
-                  title: s.settings_sites,
-                  icon: Icons.hub_rounded,
-                  badgeText: '$count/${sources.length}',
-                  stage: Column(
-                    spacing: 6,
-                    children: [
-                      for (final group in groups.entries)
-                        VenirePreviewTarget(
-                          id: id(group.key),
-                          child: Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: Column(
-                              spacing: 6,
-                              children: [
-                                Row(
+        child: ListenableBuilder(
+          listenable: qjsService,
+          builder: (context, _) {
+            final scheme = Theme.of(context).colorScheme;
+            final overrideCount = qjsService.overrides.length;
+            Widget site(int i) {
+              final d = sources[i].descriptor;
+              final credentials = widget.controller.sourceRegistry
+                  .credentialsFor(d.id);
+              final qjsPlugin = qjsRegistry.bySourceId(d.id);
+              final hasQjsOverride = qjsService.hasOverride(d.id);
+              return PtiloSegmentedTile(
+                index: 0,
+                count: 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      children: [
+                        FilterChip(
+                          key: ValueKey('booru_enable_${d.id}'),
+                          label: Text(d.displayName),
+                          selected: credentials.enabled,
+                          onSelected: (v) => widget.controller
+                              .toggleExternalSiteEnabled(d.id, v),
+                        ),
+                        IconButton(
+                          key: ValueKey('booru_login_${d.id}'),
+                          tooltip: s.stage_login,
+                          icon: Icon(
+                            credentials.hasCredentials
+                                ? Icons.verified_user_outlined
+                                : Icons.login_rounded,
+                          ),
+                          onPressed: () => showPtiloSiteLoginDialog(
+                            context,
+                            siteId: d.id,
+                            siteName: d.displayName,
+                            controller: widget.controller,
+                            settingsStore: widget.settingsStore,
+                          ),
+                        ),
+                        IconButton(
+                          key: ValueKey('booru_edit_${d.id}'),
+                          tooltip: s.stage_source_settings,
+                          icon: const GlyphIcon(AppGlyphs.edit, size: 18),
+                          onPressed: () => showPtiloBooruSiteEditorDialog(
+                            context,
+                            siteId: d.id,
+                            siteName: d.displayName,
+                            store: widget.settingsStore,
+                          ),
+                        ),
+                        IconButton(
+                          key: ValueKey('booru_verify_${d.id}'),
+                          tooltip: s.stage_import_cookie,
+                          icon: const GlyphIcon(AppGlyphs.shield, size: 18),
+                          onPressed: () => showPtiloBooruWebVerifyDialog(
+                            context,
+                            siteId: d.id,
+                            siteName: d.displayName,
+                            store: widget.settingsStore,
+                          ),
+                        ),
+                        if (ptiloResolveRustEngineForSource(d.id) != null)
+                          IconButton(
+                            key: ValueKey('booru_network_${d.id}'),
+                            tooltip: s.site_network_title,
+                            icon: const GlyphIcon(
+                              AppGlyphs.networkCheck,
+                              size: 18,
+                            ),
+                            onPressed: () =>
+                                _showSiteNetworkEditor(context, siteId: d.id),
+                          ),
+                        if (qjsPlugin != null)
+                          IconButton(
+                            key: ValueKey('booru_qjs_override_${d.id}'),
+                            tooltip: hasQjsOverride
+                                ? 'QuickJS 外部覆盖（v${qjsPlugin.version}）'
+                                : 'QuickJS 脚本外部更新与覆盖（内置 v${qjsPlugin.version}）',
+                            icon: Icon(
+                              hasQjsOverride
+                                  ? Icons.extension_rounded
+                                  : Icons.extension_outlined,
+                              size: 18,
+                              color: hasQjsOverride ? scheme.tertiary : null,
+                            ),
+                            onPressed: () => showPtiloQjsSiteOverrideDialog(
+                              context,
+                              siteId: d.id,
+                              siteName: d.displayName,
+                            ),
+                          ),
+                      ],
+                    ),
+                    Text(
+                      d.description,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (qjsPlugin != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          hasQjsOverride
+                              ? 'QuickJS 外部覆盖 · v${qjsPlugin.version}'
+                              : 'QuickJS 内置脚本 · v${qjsPlugin.version}',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: hasQjsOverride
+                                    ? scheme.tertiary
+                                    : scheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            }
+
+            return PtiloSettingsControlStage(
+              name: 'booruSources',
+              preview: sources.isEmpty
+                  ? Text(
+                      s.no_external_extension_sources_loaded_launch_venire_unified_to_load_all_13_prisma_sites,
+                    )
+                  : VenirePreviewStage(
+                      title: s.settings_sites,
+                      icon: Icons.hub_rounded,
+                      badgeText: overrideCount > 0
+                          ? '$count/${sources.length} · 覆盖 $overrideCount'
+                          : '$count/${sources.length}',
+                      stage: Column(
+                        spacing: 8,
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.tonalIcon(
+                                key: const ValueKey('booru_qjs_import_btn'),
+                                onPressed: () =>
+                                    showPtiloQjsSiteImportDialog(context),
+                                icon: const Icon(
+                                  Icons.extension_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('导入 / 覆盖 QJS 脚本'),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey('booru_qjs_sync_all_btn'),
+                                onPressed: qjsService.isSyncing
+                                    ? null
+                                    : syncAllQjs,
+                                icon: const Icon(Icons.sync_rounded, size: 16),
+                                label: Text(
+                                  qjsService.isSyncing
+                                      ? '正在同步 QJS...'
+                                      : '同步全部 QJS 更新',
+                                ),
+                              ),
+                            ],
+                          ),
+                          for (final group in groups.entries)
+                            VenirePreviewTarget(
+                              id: id(group.key),
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Column(
+                                  spacing: 6,
                                   children: [
-                                    Expanded(child: Text(group.key)),
-                                    Text(
-                                      '${group.value.where(enabled).length}/${group.value.length}',
+                                    Row(
+                                      children: [
+                                        Expanded(child: Text(group.key)),
+                                        Text(
+                                          '${group.value.where(enabled).length}/${group.value.length}',
+                                        ),
+                                      ],
+                                    ),
+                                    LinearProgressIndicator(
+                                      value:
+                                          group.value.where(enabled).length /
+                                          group.value.length,
+                                      minHeight: 8,
+                                      borderRadius: BorderRadius.circular(4),
                                     ),
                                   ],
                                 ),
-                                LinearProgressIndicator(
-                                  value:
-                                      group.value.where(enabled).length /
-                                      group.value.length,
-                                  minHeight: 8,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ],
+                              ),
                             ),
-                          ),
+                        ],
+                      ),
+                    ),
+              actions: {
+                for (final group in groups.entries)
+                  id(group.key): Wrap(
+                    spacing: 4,
+                    children: [
+                      for (final i in group.value.take(3))
+                        FilterChip(
+                          label: Text(sources[i].descriptor.displayName),
+                          selected: enabled(i),
+                          onSelected: (v) =>
+                              widget.controller.toggleExternalSiteEnabled(
+                                sources[i].descriptor.id,
+                                v,
+                              ),
                         ),
+                      if (group.value.length > 3)
+                        Text('+${group.value.length - 3}'),
                     ],
                   ),
-                ),
-          actions: {
-            for (final group in groups.entries)
-              id(group.key): Wrap(
-                spacing: 4,
-                children: [
-                  for (final i in group.value.take(3))
-                    FilterChip(
-                      label: Text(sources[i].descriptor.displayName),
-                      selected: enabled(i),
-                      onSelected: (v) =>
-                          widget.controller.toggleExternalSiteEnabled(
-                            sources[i].descriptor.id,
-                            v,
-                          ),
+              },
+              panels: [
+                for (final group in groups.entries)
+                  (
+                    id: id(group.key),
+                    icon: Icons.collections_bookmark_rounded,
+                    title: group.key,
+                    value:
+                        '${group.value.where(enabled).length}/${group.value.length}',
+                    child: Column(
+                      spacing: 6,
+                      children: [for (final i in group.value) site(i)],
                     ),
-                  if (group.value.length > 3)
-                    Text('+${group.value.length - 3}'),
-                ],
-              ),
+                  ),
+              ],
+            );
           },
-          panels: [
-            for (final group in groups.entries)
-              (
-                id: id(group.key),
-                icon: Icons.collections_bookmark_rounded,
-                title: group.key,
-                value:
-                    '${group.value.where(enabled).length}/${group.value.length}',
-                child: Column(
-                  spacing: 6,
-                  children: [for (final i in group.value) site(i)],
-                ),
-              ),
-          ],
         ),
       ),
     ];

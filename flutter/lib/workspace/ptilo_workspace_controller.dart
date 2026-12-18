@@ -45,6 +45,7 @@ import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 import 'package:ptilo_flutter/workspace/ptilo_rust_external_sources.dart';
 import 'package:ptilo_flutter/workspace/ptilo_qjs_site_bridge.dart';
+import 'package:ptilo_flutter/workspace/ptilo_qjs_site_override_service.dart';
 import 'package:ptilo_flutter/workspace/ptilo_sync_status_scope.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_download_opener.dart';
@@ -100,6 +101,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
         );
     registerPtiloRustSources(this.sourceRegistry);
     PtiloQjsSiteBridge.ensureBuiltInPluginsRegistered();
+    unawaited(PtiloQjsSiteOverrideService.instance.hydrate());
     attachExternalSourceListener();
     // 唯一作品打开与下载入口：任何创作者页点作品/批量下载都进 Ptilo 详情页与下载队列。
     VenireCreatorPageHost.registerWorkOpener(_openHostedWork);

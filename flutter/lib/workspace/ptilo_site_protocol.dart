@@ -7,6 +7,9 @@ import 'ptilo_qjs_site_plugins.dart';
 enum PtiloHomeFeed { latest, day, week, month }
 
 /// The synchronous snapshot is generated from the same getInfo() as the bundle.
+/// When an external QJS override is active in [VenireQjsSitePluginRegistry] with
+/// a runtime [VenireQjsSitePlugin.manifestJson], it takes precedence over the
+/// compile-time snapshot so updated capabilities/navigation/sorts apply live.
 /// Older Breeze plugins have no extension and retain their existing routes.
 final class PtiloSiteProtocol {
   const PtiloSiteProtocol._(this.capabilities, this.home, this.sorts);
@@ -20,10 +23,24 @@ final class PtiloSiteProtocol {
     for (final entry in ptiloSiteManifests.entries)
       entry.key: parse(entry.value),
   };
+  static final _dynamicCache = <String, PtiloSiteProtocol>{};
 
-  static PtiloSiteProtocol forSource(String? sourceId) {
+  static PtiloSiteProtocol forSource(
+    String? sourceId, {
+    VenireQjsSitePluginRegistry? registry,
+  }) {
     if (sourceId == null) return empty;
     final key = VenireQjsSitePluginRegistry.normalizeSourceKey(sourceId);
+    final active = (registry ?? VenireQjsSitePluginRegistry.instance).bySourceId(
+      key,
+    );
+    final dynamicManifest = active?.manifestJson?.trim();
+    if (dynamicManifest != null && dynamicManifest.isNotEmpty) {
+      return _dynamicCache.putIfAbsent(
+        dynamicManifest,
+        () => parse(dynamicManifest),
+      );
+    }
     for (final entry in _installed.entries) {
       final plugin = entry.key;
       if (plugin.sourceId == key || plugin.aliases.contains(key)) {
