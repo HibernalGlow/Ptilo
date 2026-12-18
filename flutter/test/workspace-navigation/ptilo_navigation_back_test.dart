@@ -40,6 +40,11 @@ Future<void> _start(
   addTearDown(
     () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
   );
+  const secureStorage = MethodChannel(
+    'plugins.it_nomads.com/flutter_secure_storage',
+  );
+  messenger.setMockMethodCallHandler(secureStorage, (_) async => null);
+  addTearDown(() => messenger.setMockMethodCallHandler(secureStorage, null));
   final client = PtiloCoreClient(transport: transport);
   final settings = PtiloSettingsStore(client: client);
   addTearDown(settings.dispose);
@@ -80,7 +85,13 @@ void main() {
         _shell(tester).onTabSelect(PtiloTab.recommend);
         await tester.pumpAndSettle();
         transport.r18Calls.clear();
-        await tester.tap(_r18Entry);
+        if (_r18Entry.hitTestable().evaluate().isEmpty) {
+          await tester.tap(
+            find.byKey(const ValueKey('ptilo_desktop_more_menu')),
+          );
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(_r18Entry.hitTestable().last);
         await tester.pumpAndSettle();
         expect(_r18Page, findsOneWidget);
         expect(_shell(tester).activeTab, PtiloTab.recommend);
@@ -136,17 +147,29 @@ void main() {
 
         await _back(tester);
         expect(_r18Page, findsNothing);
+        if (_r18Entry.hitTestable().evaluate().isEmpty) {
+          await tester.tap(
+            find.byKey(const ValueKey('ptilo_desktop_more_menu')),
+          );
+          await tester.pumpAndSettle();
+        }
         expect(_r18Entry, findsOneWidget);
         expect(_shell(tester).activeTab, PtiloTab.recommend);
         expect(_exitDialog, findsNothing);
         expect(exitCount, 0);
-        await tester.tap(_r18Entry);
+        await tester.tap(_r18Entry.hitTestable().last);
         await tester.pumpAndSettle();
         final reopened = tester.state<ScrollableState>(viewport).position;
         reopened.jumpTo(reopened.minScrollExtent);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('ptilo_r18_back')));
         await tester.pumpAndSettle();
+        if (_r18Entry.hitTestable().evaluate().isEmpty) {
+          await tester.tap(
+            find.byKey(const ValueKey('ptilo_desktop_more_menu')),
+          );
+          await tester.pumpAndSettle();
+        }
         expect(_r18Entry, findsOneWidget);
         expect(exitCount, 0);
       },
@@ -159,10 +182,13 @@ void main() {
     await _start(tester, _NavigationTransport(), width: 1280);
     _shell(tester).onTabSelect(PtiloTab.library);
     await tester.pumpAndSettle();
-    final r18 = find.byKey(const ValueKey('ptilo_library_r18_chip'));
-    await tester.ensureVisible(r18);
+    await tester.tap(
+      find.byKey(const ValueKey('ptilo_library_section_select')),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(r18);
+    await tester.tap(
+      find.byKey(const ValueKey('ptilo_library_r18_chip')).last,
+    );
     await tester.pumpAndSettle();
     final hiddenGate = find.byKey(const ValueKey('ptilo_r18_hidden_gate'));
     expect(hiddenGate, findsOneWidget);
@@ -184,9 +210,7 @@ void main() {
     );
     _shell(tester).onTabSelect(PtiloTab.recommend);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.bySemanticsLabel(t.ptilo.settings).hitTestable().first,
-    );
+    await tester.tap(find.byTooltip(t.ptilo.settings).hitTestable().first);
     await tester.pumpAndSettle();
     expect(_shell(tester).activeTab, PtiloTab.settings);
     final navigation = find.byKey(const ValueKey('bento_tile_navigation'));
@@ -197,11 +221,6 @@ void main() {
       find.byKey(const ValueKey('settings_compact_detail_navigation')),
       findsOneWidget,
     );
-    final gestures = find.byKey(const ValueKey('nav_tab_3'));
-    await tester.ensureVisible(gestures);
-    await tester.pumpAndSettle();
-    await tester.tap(gestures);
-    await tester.pumpAndSettle();
     final setting = find.text(t.ptilo.confirm_exit_setting);
     await tester.ensureVisible(setting);
     await tester.pumpAndSettle();
