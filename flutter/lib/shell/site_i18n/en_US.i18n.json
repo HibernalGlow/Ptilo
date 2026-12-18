@@ -1,4 +1,8 @@
 {
+  "combinedSite": "All sites",
+  "chooseSite": "Choose site",
+  "emptySitePresets": "No presets for this site. Select All sites to see the others.",
+  "presetSite": "Site",
   "tagFavorites": "Favorite tags",
   "tagMutes": "Muted tags",
   "tagInput": "Filter or add a tag",

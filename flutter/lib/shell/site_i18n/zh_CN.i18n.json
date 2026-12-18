@@ -1,4 +1,8 @@
 {
+  "combinedSite": "综合",
+  "chooseSite": "切换站点",
+  "emptySitePresets": "当前站点暂无预设，可切换到综合查看其他站点。",
+  "presetSite": "所属站点",
   "tagFavorites": "收藏标签",
   "tagMutes": "屏蔽标签",
   "tagInput": "筛选或添加标签",

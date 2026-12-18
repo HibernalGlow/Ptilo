@@ -33,6 +33,10 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	TranslationsEnUs $copyWith({TranslationMetadata<AppLocale, Translations>? meta}) => TranslationsEnUs(meta: meta ?? this.$meta);
 
 	// Translations
+	@override String get combinedSite => 'All sites';
+	@override String get chooseSite => 'Choose site';
+	@override String get emptySitePresets => 'No presets for this site. Select All sites to see the others.';
+	@override String get presetSite => 'Site';
 	@override String get tagFavorites => 'Favorite tags';
 	@override String get tagMutes => 'Muted tags';
 	@override String get tagInput => 'Filter or add a tag';

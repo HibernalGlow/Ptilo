@@ -31,6 +31,18 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	// Translations
 
+	/// zh-CN: '综合'
+	String get combinedSite => '综合';
+
+	/// zh-CN: '切换站点'
+	String get chooseSite => '切换站点';
+
+	/// zh-CN: '当前站点暂无预设，可切换到综合查看其他站点。'
+	String get emptySitePresets => '当前站点暂无预设，可切换到综合查看其他站点。';
+
+	/// zh-CN: '所属站点'
+	String get presetSite => '所属站点';
+
 	/// zh-CN: '收藏标签'
 	String get tagFavorites => '收藏标签';
 
