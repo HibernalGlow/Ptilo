@@ -16,6 +16,7 @@ final class _EchoHost extends FixtureSiteHost {
     required String fnPath,
     required Map<String, Object?> args,
     Map<String, Object?> extern = const {},
+    Map<String, Object?>? siteNetworkProfile,
     String taskGroupKey = '',
   }) async {
     recordedCalls.add((runtimeName, sourceId, fnPath));
