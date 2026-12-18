@@ -12,6 +12,13 @@ class PtiloMediaPreferences {
   static const autoplayKey = 'media.autoplay';
   static const controlsPinnedKey = 'media.controlsPinned';
   static const fitKey = 'media.videoFit';
+  static const audioPitchCorrectionKey = 'media.fushiAudioPitchCorrection';
+  static const debandKey = 'media.fushiDeband';
+  static const ditherKey = 'media.fushiDither';
+  static const enableAudioRecoveryKey = 'media.fushiEnableAudioRecovery';
+  static const enablePlayableEndFixKey = 'media.fushiEnablePlayableEndFix';
+  static const resumeModeKey = 'media.fushiResumeMode';
+
   final PtiloSettingsStore? store;
 
   MediaPlayerBackendKind get backend => MediaPlayerBackendKind.parse(
@@ -22,6 +29,34 @@ class PtiloMediaPreferences {
   bool get autoplay => store?.boolValue(autoplayKey, true) ?? true;
   bool get controlsPinned =>
       store?.boolValue(controlsPinnedKey, false) ?? false;
+  bool get audioPitchCorrection =>
+      store?.boolValue(audioPitchCorrectionKey, true) ?? true;
+  bool get deband => store?.boolValue(debandKey, false) ?? false;
+  bool get dither => store?.boolValue(ditherKey, false) ?? false;
+  bool get enableAudioRecovery =>
+      store?.boolValue(enableAudioRecoveryKey, true) ?? true;
+  bool get enablePlayableEndFix =>
+      store?.boolValue(enablePlayableEndFixKey, true) ?? true;
+
+  MediaResumeMode get resumeMode => switch (store?.stringValue(
+    resumeModeKey,
+    MediaResumeMode.all.name,
+  )) {
+    'off' => MediaResumeMode.off,
+    'longVideos' => MediaResumeMode.longVideos,
+    _ => MediaResumeMode.all,
+  };
+
+  FushiMpvProfile get fushiProfile => FushiMpvProfile(
+    hardwareDecode: hardwareDecode,
+    deinterlace: deinterlace,
+    audioPitchCorrection: audioPitchCorrection,
+    deband: deband,
+    dither: dither,
+    enableAudioRecovery: enableAudioRecovery,
+    enablePlayableEndFix: enablePlayableEndFix,
+  );
+
   String get fitName => store?.stringValue(fitKey, 'contain') ?? 'contain';
   BoxFit get fit => switch (fitName) {
     'cover' => BoxFit.cover,
@@ -41,5 +76,7 @@ class PtiloMediaPreferences {
         (store?.boolValue('appearance.reducedMotion', false) ?? false) ||
         MediaQuery.disableAnimationsOf(context),
     playerBackend: sessionBackend ?? backend,
+    fushiProfile: fushiProfile,
+    resumeMode: resumeMode,
   );
 }
