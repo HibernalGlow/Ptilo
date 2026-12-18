@@ -615,6 +615,8 @@ void main() {
               .first,
         );
         expect(browserChip, findsOneWidget);
+        await tester.ensureVisible(browserChip);
+        await tester.pumpAndSettle();
         await tester.tap(browserChip);
         await tester.pumpAndSettle();
         await tester.tap(find.text('保存'));

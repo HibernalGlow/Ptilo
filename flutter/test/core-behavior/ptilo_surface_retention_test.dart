@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_discover_view.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_view.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bento_home.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -60,6 +62,82 @@ void main() {
       expect(tester.state(discover), same(original));
       expect(_discoverScrollable(tester), same(scrollable));
       expect(scrollable.position.pixels, closeTo(offset, .01));
+    });
+  }
+
+  for (final (width, tagSearch) in [(400.0, false), (1250.0, true)]) {
+    testWidgets('search bubble keeps its viewport behind an artist at $width', (
+      tester,
+    ) async {
+      final controller = await _start(tester, width: width);
+      final bubbles = controller.bubbles;
+      if (tagSearch) {
+        controller.openDetailTagSearch(
+          'result',
+          PtiloWorkspaceController.catalog.first,
+        );
+      } else {
+        bubbles.openSpecialPanel(SpecialPanelKind.search);
+      }
+      await tester.pumpAndSettle();
+      final searchId = bubbles.selectedWorkspaceId!;
+      final search = tester
+          .widget<PtiloSearchView>(find.byType(PtiloSearchView))
+          .controller;
+      search.recommendItems = List.generate(80, _searchResult);
+      search.setSearchQuery('result');
+      await tester.pumpAndSettle();
+      final page = find.byKey(const ValueKey('ptilo_search_page'));
+      final scrollable = _scrollableInside(tester, page);
+      final position = scrollable.position;
+      position.jumpTo(position.maxScrollExtent * .5);
+      await tester.pumpAndSettle();
+      final offset = position.pixels;
+      expect(offset, greaterThan(0));
+      final cards = find.descendant(
+        of: page,
+        matching: find.byType(PtiloOverlayArtworkCard),
+      );
+      final author = find
+          .descendant(of: cards, matching: find.byType(PtiloArtistIdentityRow))
+          .hitTestable()
+          .first;
+      final card = tester.widget<PtiloOverlayArtworkCard>(
+        find.ancestor(
+          of: author,
+          matching: find.byType(PtiloOverlayArtworkCard),
+        ),
+      );
+      final anchor = find.byWidgetPredicate(
+        (w) =>
+            w is PtiloOverlayArtworkCard &&
+            w.sourcePrefix == 'search' &&
+            w.artwork.id == card.artwork.id,
+      );
+      final originalY = tester.getTopLeft(anchor).dy;
+
+      await tester.tap(author);
+      await tester.pumpAndSettle();
+      expect(bubbles.activeWorkspace?.kind, WorkspaceBubbleKind.artist);
+      expect(scrollable.mounted, isTrue);
+      expect(scrollable.position, same(position));
+      expect(position.pixels, closeTo(offset, .01));
+
+      if (tagSearch) {
+        bubbles.selectWorkspace(searchId);
+      } else {
+        await tester.binding.handlePopRoute();
+      }
+      // 首帧就应在原位，不能依赖后续的进度恢复。
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(bubbles.selectedWorkspaceId, searchId);
+      expect(page, findsOneWidget);
+      expect(_scrollableInside(tester, page), same(scrollable));
+      expect(position.pixels, closeTo(offset, .01));
+      expect(tester.getTopLeft(anchor).dy, closeTo(originalY, .01));
+      await tester.pumpAndSettle();
+      expect(position.pixels, closeTo(offset, .01));
+      expect(tester.getTopLeft(anchor).dy, closeTo(originalY, .01));
     });
   }
 
@@ -331,6 +409,23 @@ void main() {
     expect(bubbles.isWorkspaceFocused, isTrue);
   });
 }
+
+PtiloArtworkItem _searchResult(int index) => PtiloArtworkItem(
+  id: '${index + 1}',
+  title: 'Result $index',
+  translatedTitle: 'Result $index',
+  artistId: 'artist:$index',
+  artistName: 'Artist $index',
+  translatedArtistName: 'Artist $index',
+  width: 900,
+  height: 1200,
+  pageCount: 1,
+  bookmarkCount: 1,
+  tags: const ['result'],
+  topColor: Colors.blue,
+  bottomColor: Colors.indigo,
+  artistStatus: PtiloWorkspaceController.catalog.first.artistStatus,
+);
 
 ScrollableState _discoverScrollable(WidgetTester tester) => _scrollableInside(
   tester,
