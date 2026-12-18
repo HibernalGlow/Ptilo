@@ -24,6 +24,7 @@ class PtiloSceneContextMenuRegion extends StatefulWidget {
     required this.onToggleBookmark,
     this.onToggleKeep,
     this.onOpenEmojiReaction,
+    this.onTouchEmojiReaction,
     required this.onOpenArtist,
     this.onQuickDownload,
     this.artworkId,
@@ -44,6 +45,7 @@ class PtiloSceneContextMenuRegion extends StatefulWidget {
   final VoidCallback onToggleBookmark;
   final VoidCallback? onToggleKeep;
   final VoidCallback? onOpenEmojiReaction;
+  final ValueChanged<Offset>? onTouchEmojiReaction;
   final VoidCallback onOpenArtist;
   final VoidCallback? onQuickDownload;
   final String? artworkId;
@@ -66,7 +68,11 @@ class PtiloSceneContextMenuRegion extends StatefulWidget {
 
 class _PtiloSceneContextMenuRegionState
     extends State<PtiloSceneContextMenuRegion> {
-  Future<void> _showMenu(BuildContext context, Offset globalPos) async {
+  Future<void> _showMenu(
+    BuildContext context,
+    Offset globalPos, {
+    bool fromTouch = false,
+  }) async {
     // 与标签菜单共用全局防重入闸门：最内层命中优先，绝不双重弹出。
     final navBox =
         Navigator.maybeOf(context)?.context.findRenderObject() as RenderBox?;
@@ -134,7 +140,9 @@ class _PtiloSceneContextMenuRegionState
               key: const ValueKey('ptilo_ctx_emoji_reaction'),
               icon: Icons.add_reaction_outlined,
               label: t.ptilo.reaction_menu_action,
-              onPressed: widget.onOpenEmojiReaction,
+              onPressed: fromTouch && widget.onTouchEmojiReaction != null
+                  ? () => widget.onTouchEmojiReaction!(globalPos)
+                  : widget.onOpenEmojiReaction,
             ),
           if (widget.onToggleWatchLater != null)
             VenireMoreMenuItem(
@@ -202,7 +210,8 @@ class _PtiloSceneContextMenuRegionState
           key: ValueKey('ptilo_context_menu_${widget.title.hashCode}'),
           behavior: HitTestBehavior.opaque,
           onSecondaryTapDown: (d) => _showMenu(context, d.globalPosition),
-          onLongPressStart: (d) => _showMenu(context, d.globalPosition),
+          onLongPressStart: (d) =>
+              _showMenu(context, d.globalPosition, fromTouch: true),
           child: widget.child,
         ),
       ),

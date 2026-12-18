@@ -6,6 +6,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/features/reactions/ptilo_reaction_picker_sheet.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_shortcuts.dart';
 import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
@@ -32,8 +33,10 @@ class PtiloCardReactionWheelSession {
       context: context,
       anchorGlobal: globalPosition,
       sticky: sticky,
+      useAccessibleMenu: false,
       innerItems: store.buildWheelSlots(config.innerSlotIds, activeIds),
       outerItems: store.buildWheelSlots(config.outerSlotIds, activeIds),
+      shortcutItems: store.wheelShortcuts(subject, activeIds),
       config: config,
       moreLabel: labels.reaction_more,
       closeLabel: labels.reaction_close,
@@ -89,32 +92,7 @@ class PtiloCardReactionWheelSession {
     controller.updatePointer(globalPosition, config: config);
   }
 
-  void endDrag({
-    required BuildContext context,
-    required PtiloReactionStore store,
-    required PtiloReactionSubject subject,
-    required String subjectKey,
-    PtiloArtworkItem? artwork,
-  }) {
-    final config = store.wheelConfig;
-    final activeIds =
-        store.stateFor(subject, subjectKey)?.emojiIds.toSet() ?? const {};
-    controller.finishDrag(
-      innerItems: store.buildWheelSlots(config.innerSlotIds, activeIds),
-      outerItems: store.buildWheelSlots(config.outerSlotIds, activeIds),
-      config: config,
-      onToggleSlot: (emojiId) => unawaited(
-        store.toggleReaction(
-          subject: subject,
-          subjectKey: subjectKey,
-          emojiId: emojiId,
-          artwork: artwork,
-          snackbarContext: context,
-          showUndoOnRemove: true,
-        ),
-      ),
-    );
-  }
+  void endDrag() => controller.finishDrag();
 
   void cancelDrag() => controller.dismiss();
 
@@ -257,6 +235,10 @@ class PtiloCardReactionOverlaySlot extends StatelessWidget {
                   ),
                   outerItems: store.buildWheelSlots(
                     config.outerSlotIds,
+                    activeIds,
+                  ),
+                  shortcutItems: store.wheelShortcuts(
+                    PtiloReactionSubject.artwork,
                     activeIds,
                   ),
                   config: config,

@@ -133,13 +133,7 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
                 ),
           onReactionDragEnd: reactionStore == null || isPreviewing
               ? null
-              : () => _reactionWheel.endDrag(
-                  context: context,
-                  store: reactionStore,
-                  subject: PtiloReactionSubject.artwork,
-                  subjectKey: reactionKey,
-                  artwork: art,
-                ),
+              : _reactionWheel.endDrag,
           onReactionDragCancel: reactionStore == null || isPreviewing
               ? null
               : _reactionWheel.cancelDrag,

@@ -369,6 +369,55 @@ void main() {
     expect(state?.isKept, isTrue);
   });
 
+  testWidgets('touch context action opens wheel with the newest custom emoji', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final harness = _TestHarness();
+    await harness.init();
+    addTearDown(harness.dispose);
+    final art = _artwork();
+    final latest = await harness.reactionStore.upsertCustomEmoji(
+      glyph: '🍒',
+      label: 'Cherry',
+    );
+    await tester.pumpWidget(
+      _wrapCardApp(
+        harness: harness,
+        artwork: art,
+        theme: VenireTheme.build(
+          brightness: Brightness.dark,
+          preset: VenirePalettePreset.ptiloSage,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byType(PtiloOverlayArtworkCard));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ptilo_ctx_emoji_reaction')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ptilo_reaction_picker_search')),
+      findsNothing,
+    );
+    final shortcut = find.byKey(
+      ValueKey('venire_reaction_slot_2_${latest.emojiId}'),
+    );
+    await tester.tap(shortcut);
+    await tester.pumpAndSettle();
+    expect(
+      harness.reactionStore
+          .stateFor(
+            PtiloReactionSubject.artwork,
+            PtiloReactionStore.artworkSubjectKey(art),
+          )
+          ?.emojiIds,
+      [latest.emojiId],
+    );
+  });
+
   testWidgets('桌面悬停显现轻量 [＋] 连续多选与右键菜单 Emoji 兜底入口', (tester) async {
     final harness = _TestHarness();
     await harness.init();

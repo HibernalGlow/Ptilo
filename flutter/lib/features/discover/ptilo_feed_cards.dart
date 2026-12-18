@@ -541,13 +541,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                     onReactionDragEnd:
                         reactionStore == null || isPreviewing
                         ? null
-                        : () => _reactionWheel.endDrag(
-                            context: context,
-                            store: reactionStore,
-                            subject: PtiloReactionSubject.artwork,
-                            subjectKey: reactionKey,
-                            artwork: art,
-                          ),
+                        : _reactionWheel.endDrag,
                     onReactionDragCancel:
                         reactionStore == null || isPreviewing
                         ? null
@@ -651,6 +645,19 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
             onOpenInRossi: effectiveOpenInRossi,
             onToggleBookmark: widget.onToggleBookmark,
             onToggleKeep: widget.onToggleKeep,
+            onTouchEmojiReaction: reactionStore == null
+                ? null
+                : (position) {
+                    if (!mounted) return;
+                    _reactionWheel.openSticky(
+                      context,
+                      globalPosition: position,
+                      store: reactionStore,
+                      subject: PtiloReactionSubject.artwork,
+                      subjectKey: reactionKey,
+                      artwork: art,
+                    );
+                  },
             onOpenEmojiReaction: reactionStore == null
                 ? null
                 : () => unawaited(
