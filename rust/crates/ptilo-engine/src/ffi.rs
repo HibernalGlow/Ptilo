@@ -256,6 +256,14 @@ async fn dispatch_payload_async(method: &str, params_raw: &str) -> Value {
                         .get("error")
                         .and_then(|e| e.get("message"))
                         .and_then(Value::as_str)
+                        .filter(|s| !s.trim().is_empty())
+                        .or_else(|| {
+                            value
+                                .get("data")
+                                .and_then(|d| d.get("message").or_else(|| d.get("lastSummary")))
+                                .and_then(Value::as_str)
+                                .filter(|s| !s.trim().is_empty())
+                        })
                         .unwrap_or("rpc returned ok=false");
                     crate::diag_log::record(
                         "ERROR",

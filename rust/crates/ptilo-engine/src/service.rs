@@ -314,10 +314,18 @@ impl VendorPixivService {
             "sync.test" => {
                 let (cfg, secrets, _) = self.local.load_sync_state()?;
                 let (ok, message) = crate::cloud_and_oauth::test_cloud_sync(&cfg, &secrets).await?;
-                Ok(json!({
+                let mut resp = json!({
                     "ok": ok,
                     "data": { "ok": ok, "message": message },
-                }))
+                });
+                if !ok {
+                    resp["error"] = json!({
+                        "code": "SYNC_FAILED",
+                        "message": message,
+                        "retryable": false,
+                    });
+                }
+                Ok(resp)
             }
             "sync.now" => {
                 let (cfg, secrets, snapshot) = self.local.load_sync_state()?;
@@ -367,7 +375,7 @@ impl VendorPixivService {
                 } else {
                     (0, false, Vec::new())
                 };
-                Ok(json!({
+                let mut resp = json!({
                     "ok": ok,
                     "data": {
                         "ok": ok,
@@ -381,7 +389,15 @@ impl VendorPixivService {
                         "lastTimestamp": ts,
                         "lastSummary": outcome.summary,
                     },
-                }))
+                });
+                if !ok {
+                    resp["error"] = json!({
+                        "code": "SYNC_FAILED",
+                        "message": outcome.summary,
+                        "retryable": false,
+                    });
+                }
+                Ok(resp)
             }
             "sync.github.create_repo" => {
                 let repo_name = required_str(params, "repoName")?;

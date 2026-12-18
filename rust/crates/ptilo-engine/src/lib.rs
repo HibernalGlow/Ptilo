@@ -274,6 +274,13 @@ mod tests {
             .await
             .expect("sync.test");
         assert_eq!(sync_test["ok"], false);
+        assert_eq!(sync_test["error"]["code"], "SYNC_FAILED");
+        assert!(
+            !sync_test["error"]["message"]
+                .as_str()
+                .unwrap_or("")
+                .is_empty()
+        );
 
         let pkce = svc
             .dispatch_json("auth.login_start", &json!({}))
