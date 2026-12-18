@@ -350,6 +350,8 @@ void main() {
       expect(find.text('blue_archive'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('search_preset_site_scope_toggle')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ptilo_local_site_all_prisma')));
+      await tester.pumpAndSettle();
       expect(find.text('blue_archive'), findsOneWidget);
 
       // 3. Toggling timeline mode on History renders chronological buckets.

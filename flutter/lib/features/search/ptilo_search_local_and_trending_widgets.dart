@@ -10,6 +10,7 @@ import 'package:ptilo_flutter/features/search/ptilo_local_ranking_preset_selecto
 import 'package:ptilo_flutter/features/search/ptilo_search_board_widgets.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_translation_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:ptilo_flutter/shell/ptilo_local_site_picker.dart';
 
 /// 5. 「热门标签趋势」小组件（4×2，PRIMARY，1:1 对齐 `TrendingTagsWidgetContent`）
 class PtiloSearchTrendingTagsWidgetCard extends StatelessWidget {
@@ -254,7 +255,18 @@ class _PtiloSearchLocalTabContentState
   PtiloWorkspaceController get controller => widget.controller;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => PtiloLocalSitePicker(
+      controller: controller,
+      menuKey: const ValueKey('local_ranking_site_menu'),
+      extraSites: controller.searchPresets.map((p) => p.providerId),
+      builder: (context, site, menu) =>
+          _buildContent(context, site.sourceId, menu),
+    ),
+  );
+
+  Widget _buildContent(BuildContext context, String sourceId, Widget menu) {
     final scheme = Theme.of(context).colorScheme;
     final presets = controller.searchPresets;
     final onGoToSearch = widget.onGoToSearch;
@@ -267,21 +279,26 @@ class _PtiloSearchLocalTabContentState
           );
 
     if (heroPreset != null && _entered) {
-      return PtiloLocalRankingCollectedBoard(
+      return PtiloLocalSitePicker(
         controller: controller,
-        preset: heroPreset,
-        asSliver: widget.asSliver,
-        onBackToList: () => setState(() => _entered = false),
-        onOpenDetail: widget.onOpenDetail,
-        onOpenArtist: widget.onOpenArtist,
+        initialSite: heroPreset.providerId,
+        builder: (context, site, menu) => PtiloLocalRankingCollectedBoard(
+          controller: controller,
+          preset: heroPreset,
+          asSliver: widget.asSliver,
+          onBackToList: () => setState(() => _entered = false),
+          onOpenDetail: widget.onOpenDetail,
+          onOpenArtist: widget.onOpenArtist,
+        ),
       );
     }
+    final count = controller.presetsForSite(sourceId).length;
     final selector = PtiloSearchWidgetCardShell(
       widgetId: 'local_ranking_strip',
       icon: Icons.leaderboard_rounded,
       title: '选择本地热度预设',
       subtitle: '先选定预设再加载榜单与恢复阅读进度',
-      badgeText: presets.isNotEmpty ? '${presets.length} 个' : null,
+      badgeText: presets.isNotEmpty ? '$count 个' : null,
       accentRole: WidgetAccentRole.secondary,
       child: presets.isEmpty
           ? VenireAdaptiveActionBanner(
@@ -301,6 +318,7 @@ class _PtiloSearchLocalTabContentState
           : PtiloLocalRankingPresetSelector(
               controller: controller,
               heroPreset: heroPreset!,
+              siteMenu: menu,
               onSelected: (_) => setState(() => _entered = true),
             ),
     );

@@ -61,11 +61,13 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
   }) async {
     if (!isLiveBackend) return;
     final account = activeAccountId;
+    final generation = _rankingPages.generation;
     final res = await _safeCall(
       () => client.localRankingRunStatusRust(presetId),
     );
     if (_disposed ||
         activeAccountId != account ||
+        _rankingPages.generation != generation ||
         activeSearchPresetId != presetId ||
         res == null) {
       return;
@@ -135,6 +137,7 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
     try {
       final preset = searchPresets.where((p) => p.id == presetId).firstOrNull;
+      final source = ptiloCanonicalSiteKey(preset?.providerId);
       var next = pending;
       while (running()) {
         final retryAt = (next?['retryAt'] as num?)?.toInt();
@@ -142,7 +145,21 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
           await driver.waitUntil(retryAt);
           if (!running()) break;
         }
+        final credentials = sourceRegistry.credentialsFor(source);
         final res = await client.collectLocalRankingPresetRust(
+          sourceId: preset == null ? null : source,
+          credentials: source == 'pixiv'
+              ? null
+              : {
+                  'username': credentials.username,
+                  'userId': credentials.userId,
+                  'apiKey': credentials.apiKey,
+                  'cookie': credentials.cookie,
+                  'customBaseUrl': credentials.customBaseUrl.trim().isNotEmpty
+                      ? credentials.customBaseUrl
+                      : sourceRegistry.byId(source)?.descriptor.baseUrl,
+                  'allowNsfw': credentials.allowNsfw,
+                },
           presetId: presetId,
           query: preset?.query,
           mode: mode,
@@ -155,8 +172,11 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
         if (!running()) break;
         final raw = res['run'];
         final run = raw is Map ? raw.cast<String, Object?>() : null;
+        if (res['skipped'] == true) {
+          if (visible() && run != null) localRankingRun = run;
+          break;
+        }
         if (visible()) localRankingRun = run;
-        if (res['skipped'] == true) break;
         final count = (res['totalCount'] as num?)?.toInt() ?? 0;
         collected = true;
         if (visible()) {

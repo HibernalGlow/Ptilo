@@ -1,3 +1,6 @@
+import '../../shell/ptilo_local_site_picker.dart';
+import '../../shell/ptilo_site_strings.dart';
+
 import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
@@ -245,7 +248,11 @@ class PtiloActiveFilterChipsBar extends StatelessWidget {
                   controller.clearSearchFilterDimension(dimKey);
                 }
               },
-              child: GlyphIcon(AppGlyphs.close, size: 16, color: scheme.onTertiaryContainer),
+              child: GlyphIcon(
+                AppGlyphs.close,
+                size: 16,
+                color: scheme.onTertiaryContainer,
+              ),
             ),
             onTap: onOpenFilter,
           ),
@@ -281,7 +288,6 @@ class _PtiloSearchPresetWidgetCardState
   bool _initialized = false;
   bool _groupByCategory = true;
   bool _timelineMode = false;
-  bool _isolateBySite = true;
 
   @override
   void didChangeDependencies() {
@@ -306,7 +312,7 @@ class _PtiloSearchPresetWidgetCardState
       isActive: c.activeSearchPresetId == preset.id,
       canOverwrite: widget.canOverwrite,
       showCategoryIcon: showCategoryIcon,
-      siteBadge: showSiteBadge ? preset.providerId : null,
+      siteBadge: showSiteBadge ? ptiloSiteLabel(c, preset.providerId) : null,
       timeLabel: timeLabel,
       onApply: () => widget.onApplyPreset(preset),
       onOverwrite: () => c.saveSearchPreset(
@@ -324,125 +330,131 @@ class _PtiloSearchPresetWidgetCardState
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final c = widget.controller;
-    final isAllPrisma = c.activeSearchSourceId.trim().toLowerCase() == 'all_prisma';
-    final presets = (_isolateBySite && !isAllPrisma)
-        ? c.activeSourceSearchPresets
-        : c.searchPresets;
-    final updates = presets.where((p) => p.unreadNewCount > 0).length;
-    final showSiteBadge = !_isolateBySite || isAllPrisma;
-    final groups = (!_timelineMode && _groupByCategory)
-        ? ptiloGroupSearchItemsByCategory(
-            context,
-            presets,
-            (p) => p.query.trim().isNotEmpty ? p.query : p.name,
-          )
-        : const <PtiloSearchCategoryGroup<PtiloSearchPreset>>[];
-    final renderGrouped =
-        !_timelineMode && _groupByCategory && ptiloHasCategorizedSearchGroups(groups);
+    return PtiloLocalSitePicker(
+      controller: c,
+      menuKey: const ValueKey('search_preset_site_scope_toggle'),
+      initialSite: c.activeSearchSourceId,
+      extraSites: c.searchPresets.map((p) => p.providerId),
+      builder: (context, site, menu) {
+        final presets = c.presetsForSite(site.sourceId);
+        final updates = presets.where((p) => p.unreadNewCount > 0).length;
+        final showSiteBadge = site.isMultiSource;
+        final groups = (!_timelineMode && _groupByCategory)
+            ? ptiloGroupSearchItemsByCategory(
+                context,
+                presets,
+                (p) => p.query.trim().isNotEmpty ? p.query : p.name,
+              )
+            : const <PtiloSearchCategoryGroup<PtiloSearchPreset>>[];
+        final renderGrouped =
+            !_timelineMode &&
+            _groupByCategory &&
+            ptiloHasCategorizedSearchGroups(groups);
 
-    Widget body;
-    if (presets.isEmpty) {
-      final hasOtherSites = !isAllPrisma && _isolateBySite && c.searchPresets.isNotEmpty;
-      body = Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Text(
-          hasOtherSites
-              ? '当前站点暂无搜索预设，可新建或切换「全部站」查看其余 ${c.searchPresets.length} 个预设。'
-              : '暂无搜索预设。在上方输入关键词后点击「存为预设」即可保存条件并追踪更新。',
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: scheme.onSurfaceVariant),
-        ),
-      );
-    } else if (_timelineMode) {
-      final buckets = ptiloGroupSearchItemsByTimeline(
-        presets,
-        (p) => p.effectiveTimelineAt,
-      );
-      body = PtiloSearchTimelineView<PtiloSearchPreset>(
-        buckets: buckets,
-        timestampOf: (p) => p.effectiveTimelineAt,
-        itemBuilder: (context, preset, timeLabel) => _buildPresetChip(
-          preset,
-          showCategoryIcon: true,
-          showSiteBadge: showSiteBadge,
-          timeLabel: timeLabel,
-        ),
-      );
-    } else if (renderGrouped) {
-      body = PtiloSearchCategoryGroupedWrap<PtiloSearchPreset>(
-        groups: groups,
-        itemBuilder: (context, preset) => _buildPresetChip(
-          preset,
-          showCategoryIcon: false,
-          showSiteBadge: showSiteBadge,
-        ),
-      );
-    } else {
-      body = Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final preset in presets)
-            _buildPresetChip(
+        Widget body;
+        if (presets.isEmpty) {
+          final hasOtherSites = !showSiteBadge && c.searchPresets.isNotEmpty;
+          body = Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              hasOtherSites
+                  ? siteStrings(context).emptySitePresets
+                  : '暂无搜索预设。在上方输入关键词后点击「存为预设」即可保存条件并追踪更新。',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          );
+        } else if (_timelineMode) {
+          final buckets = ptiloGroupSearchItemsByTimeline(
+            presets,
+            (p) => p.effectiveTimelineAt,
+          );
+          body = PtiloSearchTimelineView<PtiloSearchPreset>(
+            buckets: buckets,
+            timestampOf: (p) => p.effectiveTimelineAt,
+            itemBuilder: (context, preset, timeLabel) => _buildPresetChip(
               preset,
               showCategoryIcon: true,
               showSiteBadge: showSiteBadge,
+              timeLabel: timeLabel,
             ),
-        ],
-      );
-    }
+          );
+        } else if (renderGrouped) {
+          body = PtiloSearchCategoryGroupedWrap<PtiloSearchPreset>(
+            groups: groups,
+            itemBuilder: (context, preset) => _buildPresetChip(
+              preset,
+              showCategoryIcon: false,
+              showSiteBadge: showSiteBadge,
+            ),
+          );
+        } else {
+          body = Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final preset in presets)
+                _buildPresetChip(
+                  preset,
+                  showCategoryIcon: true,
+                  showSiteBadge: showSiteBadge,
+                ),
+            ],
+          );
+        }
 
-    return PtiloSearchWidgetCardShell(
-      widgetId: 'search_preset_bar',
-      icon: Icons.bookmark_rounded,
-      title: '搜索预设',
-      subtitle: !widget.isCompact && presets.isNotEmpty
-          ? '共 ${presets.length} 个预设 · $updates 个更新'
-          : null,
-      badgeText: updates > 0
-          ? '$updates 更新'
-          : (presets.isNotEmpty ? '${presets.length} 个' : null),
-      accentRole: WidgetAccentRole.secondary,
-      isEditing: widget.isEditing,
-      trailing: Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (!isAllPrisma)
-            PtiloSearchHeaderTogglePill(
-              key: const ValueKey('search_preset_site_scope_toggle'),
-              icon: Icons.public_rounded,
-              label: _isolateBySite ? '仅当前站' : '全部站',
-              active: _isolateBySite,
-              onTap: () => setState(() => _isolateBySite = !_isolateBySite),
-            ),
-          PtiloSearchHeaderTogglePill(
-            key: const ValueKey('search_preset_category_toggle'),
-            icon: Icons.category_outlined,
-            label: (_groupByCategory && !_timelineMode)
-                ? context.t.ptilo.tag_dict_grouping_on
-                : context.t.ptilo.tag_dict_group_by_category,
-            active: _groupByCategory && !_timelineMode,
-            onTap: () => setState(() {
-              if (_timelineMode) {
-                _timelineMode = false;
-                _groupByCategory = true;
-              } else {
-                _groupByCategory = !_groupByCategory;
-              }
-            }),
+        return PtiloSearchWidgetCardShell(
+          widgetId: 'search_preset_bar',
+          icon: Icons.bookmark_rounded,
+          title: '搜索预设',
+          subtitle: !widget.isCompact && presets.isNotEmpty
+              ? '共 ${presets.length} 个预设 · $updates 个更新'
+              : null,
+          badgeText: updates > 0
+              ? '$updates 更新'
+              : (presets.isNotEmpty ? '${presets.length} 个' : null),
+          accentRole: WidgetAccentRole.secondary,
+          isEditing: widget.isEditing,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  menu,
+                  PtiloSearchHeaderTogglePill(
+                    key: const ValueKey('search_preset_category_toggle'),
+                    icon: Icons.category_outlined,
+                    label: (_groupByCategory && !_timelineMode)
+                        ? context.t.ptilo.tag_dict_grouping_on
+                        : context.t.ptilo.tag_dict_group_by_category,
+                    active: _groupByCategory && !_timelineMode,
+                    onTap: () => setState(() {
+                      if (_timelineMode) {
+                        _timelineMode = false;
+                        _groupByCategory = true;
+                      } else {
+                        _groupByCategory = !_groupByCategory;
+                      }
+                    }),
+                  ),
+                  PtiloSearchHeaderTogglePill(
+                    key: const ValueKey('search_preset_timeline_toggle'),
+                    icon: Icons.timeline_rounded,
+                    label: '时间线',
+                    active: _timelineMode,
+                    onTap: () => setState(() => _timelineMode = !_timelineMode),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              body,
+            ],
           ),
-          PtiloSearchHeaderTogglePill(
-            key: const ValueKey('search_preset_timeline_toggle'),
-            icon: Icons.timeline_rounded,
-            label: '时间线',
-            active: _timelineMode,
-            onTap: () => setState(() => _timelineMode = !_timelineMode),
-          ),
-        ],
-      ),
-      child: body,
+        );
+      },
     );
   }
 }
@@ -514,15 +526,19 @@ class _ExpressivePresetChip extends StatelessWidget {
                   GlyphIcon(AppGlyphs.check, size: 14, color: fg),
                   const SizedBox(width: 4),
                 ],
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 188),
-                  child: Text(
-                    ptiloSearchDisplayTerm(context, preset.name),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: fg,
-                      fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 188),
+                    child: Text(
+                      ptiloSearchDisplayTerm(context, preset.name),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: fg,
+                        fontWeight: isActive
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
@@ -579,7 +595,11 @@ class _ExpressivePresetChip extends StatelessWidget {
                   tooltip: '预设操作',
                   child: Padding(
                     padding: const EdgeInsets.all(5),
-                    child: GlyphIcon(AppGlyphs.more, size: 15, color: fg.withValues(alpha: 0.72)),
+                    child: GlyphIcon(
+                      AppGlyphs.more,
+                      size: 15,
+                      color: fg.withValues(alpha: 0.72),
+                    ),
                   ),
                   itemsBuilder: (menuContext) => [
                     if (canOverwrite)
@@ -715,9 +735,15 @@ class _PtiloSearchHistoryWidgetCardState
 
     final groups = (!_timelineMode && _groupByCategory)
         ? ptiloGroupSearchItemsByCategory(context, entries, (e) => e.term)
-        : const <PtiloSearchCategoryGroup<({String term, bool pinned, int timestampMs})>>[];
+        : const <
+            PtiloSearchCategoryGroup<
+              ({String term, bool pinned, int timestampMs})
+            >
+          >[];
     final renderGrouped =
-        !_timelineMode && _groupByCategory && ptiloHasCategorizedSearchGroups(groups);
+        !_timelineMode &&
+        _groupByCategory &&
+        ptiloHasCategorizedSearchGroups(groups);
 
     Widget body;
     if (entries.isEmpty) {
@@ -734,29 +760,33 @@ class _PtiloSearchHistoryWidgetCardState
         entries,
         (e) => e.timestampMs,
       );
-      body = PtiloSearchTimelineView<({String term, bool pinned, int timestampMs})>(
-        buckets: buckets,
-        timestampOf: (e) => e.timestampMs,
-        itemBuilder: (context, entry, timeLabel) => _buildHistoryPill(
-          entry.term,
-          pinned: entry.pinned,
-          needle: needle,
-          showCategoryIcon: true,
-          timeLabel: timeLabel,
-        ),
-      );
+      body =
+          PtiloSearchTimelineView<
+            ({String term, bool pinned, int timestampMs})
+          >(
+            buckets: buckets,
+            timestampOf: (e) => e.timestampMs,
+            itemBuilder: (context, entry, timeLabel) => _buildHistoryPill(
+              entry.term,
+              pinned: entry.pinned,
+              needle: needle,
+              showCategoryIcon: true,
+              timeLabel: timeLabel,
+            ),
+          );
     } else if (renderGrouped) {
-      body = PtiloSearchCategoryGroupedWrap<
-        ({String term, bool pinned, int timestampMs})
-      >(
-        groups: groups,
-        itemBuilder: (context, entry) => _buildHistoryPill(
-          entry.term,
-          pinned: entry.pinned,
-          needle: needle,
-          showCategoryIcon: false,
-        ),
-      );
+      body =
+          PtiloSearchCategoryGroupedWrap<
+            ({String term, bool pinned, int timestampMs})
+          >(
+            groups: groups,
+            itemBuilder: (context, entry) => _buildHistoryPill(
+              entry.term,
+              pinned: entry.pinned,
+              needle: needle,
+              showCategoryIcon: false,
+            ),
+          );
     } else {
       body = Wrap(
         spacing: 8,

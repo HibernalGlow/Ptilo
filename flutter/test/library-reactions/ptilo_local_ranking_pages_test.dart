@@ -229,6 +229,8 @@ void main() {
       expect(transport.requests.map((p) => p['offset']), [0, 80, 160]);
       expect(c.localRankingItems.last.id, '2000');
       expect(c.hasMoreLocalRanking, isFalse);
+      // Persisting the filter also queues the pending cloud-change count.
+      await tester.pump(const Duration(milliseconds: 1500));
       expect(tester.takeException(), isNull);
     },
   );

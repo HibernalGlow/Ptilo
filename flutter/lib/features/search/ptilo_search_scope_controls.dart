@@ -241,31 +241,39 @@ Future<void> showSaveOrUpdatePresetDialog(
   required PtiloWorkspaceController controller,
   required String currentQuery,
 }) {
-  final existing = controller.searchPresets;
-  final activePreset = existing
-      .where((p) => p.id == controller.activeSearchPresetId)
-      .firstOrNull;
-  // 仅当当前关键词与筛选条件已经完整落在某个预设组合里时才默认“更新已有”；
-  // 用户改了标签/关键词组合后应默认新建，避免误覆盖无关预设。
-  bool matchesCurrentSearch(PtiloSearchPreset preset) =>
-      preset.query.trim() == currentQuery.trim() &&
-      preset.hideAi == controller.searchHideAi &&
-      preset.hideR18 == controller.searchHideR18 &&
-      preset.sort == controller.searchSort;
-  final matchedPreset =
-      (activePreset != null && matchesCurrentSearch(activePreset))
-      ? activePreset
-      : existing.where(matchesCurrentSearch).firstOrNull;
-  var updateExisting = matchedPreset != null;
-  var selectedTargetId =
-      matchedPreset?.id ?? activePreset?.id ?? existing.firstOrNull?.id;
-  final nameCtrl = TextEditingController(
-    text: updateExisting
-        ? (existing.where((p) => p.id == selectedTargetId).firstOrNull?.name ??
-              currentQuery.trim())
-        : currentQuery.trim(),
-  );
+  var provider = ptiloCanonicalSiteKey(controller.activeSearchSourceId);
+  if (provider == ptiloCombinedSite) provider = 'pixiv';
+  final nameCtrl = TextEditingController();
+  late List<PtiloSearchPreset> existing;
+  var updateExisting = false;
+  String? draftName;
+  String? selectedTargetId;
   var autoCheck = true;
+
+  void selectSite(String site) {
+    if (!updateExisting && nameCtrl.text.isNotEmpty) {
+      draftName = nameCtrl.text;
+    }
+    provider = site;
+    existing = controller.presetsForSite(site);
+    final active = existing
+        .where((p) => p.id == controller.activeSearchPresetId)
+        .firstOrNull;
+    bool matches(PtiloSearchPreset preset) =>
+        preset.query.trim() == currentQuery.trim() &&
+        preset.hideAi == controller.searchHideAi &&
+        preset.hideR18 == controller.searchHideR18 &&
+        preset.sort == controller.searchSort;
+    final match = active != null && matches(active)
+        ? active
+        : existing.where(matches).firstOrNull;
+    updateExisting = match != null;
+    selectedTargetId = match?.id ?? active?.id ?? existing.firstOrNull?.id;
+    nameCtrl.text = match?.name ?? draftName ?? currentQuery.trim();
+    autoCheck = match?.autoCheckEnabled ?? true;
+  }
+
+  selectSite(provider);
 
   return showVenireOverlay<void>(
     context: context,
@@ -287,6 +295,7 @@ Future<void> showSaveOrUpdatePresetDialog(
                   : () {
                       controller.saveSearchPreset(
                         name: nameCtrl.text,
+                        providerId: provider,
                         query: currentQuery,
                         autoCheck: autoCheck,
                         updatePresetId: updateExisting
@@ -302,6 +311,23 @@ Future<void> showSaveOrUpdatePresetDialog(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Row(
+                children: [
+                  Expanded(child: Text(siteStrings(context).presetSite)),
+                  Flexible(
+                    child: PtiloSiteMenu(
+                      key: const ValueKey('preset_save_site'),
+                      controller: controller,
+                      value: provider,
+                      extraSites: controller.searchPresets.map(
+                        (p) => p.providerId,
+                      ),
+                      onChanged: (id) => setState(() => selectSite(id)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
               if (existing.isNotEmpty) ...[
                 ConnectedButtonGroup.singleSelect<bool>(
                   equalWidth: true,
@@ -318,7 +344,17 @@ Future<void> showSaveOrUpdatePresetDialog(
                       label: Text('更新已有'),
                     ),
                   ],
-                  onChanged: (v) => setState(() => updateExisting = v),
+                  onChanged: (v) => setState(() {
+                    if (!updateExisting) draftName = nameCtrl.text;
+                    updateExisting = v;
+                    final target = existing
+                        .where((p) => p.id == selectedTargetId)
+                        .firstOrNull;
+                    nameCtrl.text = v
+                        ? target?.name ?? currentQuery.trim()
+                        : draftName ?? currentQuery.trim();
+                    autoCheck = v ? target?.autoCheckEnabled ?? true : true;
+                  }),
                 ),
                 const SizedBox(height: 12),
               ],
@@ -334,6 +370,7 @@ Future<void> showSaveOrUpdatePresetDialog(
                         onTap: () => setState(() {
                           selectedTargetId = p.id;
                           nameCtrl.text = p.name;
+                          autoCheck = p.autoCheckEnabled;
                         }),
                       ),
                   ],

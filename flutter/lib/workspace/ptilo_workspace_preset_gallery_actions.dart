@@ -88,8 +88,7 @@ extension PtiloWorkspacePresetGalleryActions on PtiloWorkspaceController {
         final hay = '${art.title} ${art.artistName} ${art.tags.join(' ')}'
             .toLowerCase();
         return hay.contains(q);
-      }).toList()
-        ..sort((a, b) => b.bookmarkCount.compareTo(a.bookmarkCount));
+      }).toList()..sort((a, b) => b.bookmarkCount.compareTo(a.bookmarkCount));
       return matched.take(limit).toList(growable: false);
     }
     final res = await _safeCall(
@@ -104,9 +103,12 @@ extension PtiloWorkspacePresetGalleryActions on PtiloWorkspaceController {
   }
 
   /// 全部预设已采集作品合并去重后，按收藏数取最热门的前 [count] 张。
-  Future<List<PtiloArtworkItem>> loadHottestCollectedArtworks(int count) async {
+  Future<List<PtiloArtworkItem>> loadHottestCollectedArtworks(
+    int count, {
+    List<PtiloSearchPreset>? scopedPresets,
+  }) async {
     final limit = clampPtiloPresetCarouselCount(count);
-    final presets = searchPresets.where(
+    final presets = (scopedPresets ?? searchPresets).where(
       (p) => !isLiveBackend || (p.collectedCount ?? 0) > 0,
     );
     final lists = await Future.wait([
@@ -116,7 +118,7 @@ extension PtiloWorkspacePresetGalleryActions on PtiloWorkspaceController {
     final all = [
       for (final l in lists)
         for (final a in l)
-          if (seen.add(a.id)) a,
+          if (seen.add('${a.sourceId}:${a.id}')) a,
     ]..sort((a, b) => b.bookmarkCount.compareTo(a.bookmarkCount));
     return all.take(limit).toList(growable: false);
   }

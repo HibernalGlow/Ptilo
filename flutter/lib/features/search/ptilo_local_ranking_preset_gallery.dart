@@ -1,3 +1,5 @@
+import '../../shell/ptilo_local_site_picker.dart';
+
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
@@ -19,10 +21,12 @@ class PtiloPresetGalleryHeader extends StatefulWidget {
     super.key,
     required this.controller,
     this.onOpenDetail,
+    this.presets,
   });
 
   final PtiloWorkspaceController controller;
   final ValueChanged<PtiloArtworkItem>? onOpenDetail;
+  final List<PtiloSearchPreset>? presets;
 
   @override
   State<PtiloPresetGalleryHeader> createState() =>
@@ -41,7 +45,8 @@ class _PtiloPresetGalleryHeaderState extends State<PtiloPresetGalleryHeader> {
   }
 
   int _signature() => Object.hashAll([
-    for (final p in widget.controller.searchPresets) '${p.id}:${p.collectedCount}',
+    for (final p in widget.presets ?? widget.controller.searchPresets)
+      '${p.providerId}:${p.id}:${p.collectedCount}',
   ]);
 
   void _maybeReload() {
@@ -50,9 +55,14 @@ class _PtiloPresetGalleryHeaderState extends State<PtiloPresetGalleryHeader> {
     if (count == _loadedCount && sig == _presetSignature) return;
     _loadedCount = count;
     _presetSignature = sig;
-    widget.controller.loadHottestCollectedArtworks(count).then((items) {
-      if (mounted && _loadedCount == count) setState(() => _hottest = items);
-    });
+    _hottest = const [];
+    widget.controller
+        .loadHottestCollectedArtworks(count, scopedPresets: widget.presets)
+        .then((items) {
+          if (mounted && _loadedCount == count && sig == _presetSignature) {
+            setState(() => _hottest = items);
+          }
+        });
   }
 
   @override
@@ -90,19 +100,24 @@ class _PtiloPresetGalleryHeaderState extends State<PtiloPresetGalleryHeader> {
                     size: kPtiloActionIconSize,
                   ),
                   buttonLabel: Text(switch (c.presetGalleryLayout) {
-                    PtiloPresetGalleryLayout.list => tr.preset_gallery_layout_list,
-                    PtiloPresetGalleryLayout.masonry => tr.preset_gallery_layout_masonry,
-                    PtiloPresetGalleryLayout.feed => tr.preset_gallery_layout_feed,
+                    PtiloPresetGalleryLayout.list =>
+                      tr.preset_gallery_layout_list,
+                    PtiloPresetGalleryLayout.masonry =>
+                      tr.preset_gallery_layout_masonry,
+                    PtiloPresetGalleryLayout.feed =>
+                      tr.preset_gallery_layout_feed,
                   }),
                   onPressed: c.cyclePresetGalleryLayout,
-                  onLongPressAnchored: (anchorOf) => showPtiloFeedDensityPopover(
-                    context: context,
-                    anchorOf: anchorOf,
-                    controller: c,
-                    store: PtiloCardSettingsScope.storeOf(context) ??
-                        PtiloSettingsStore(client: c.client),
-                    destination: kPtiloPresetGalleryDestination,
-                  ),
+                  onLongPressAnchored: (anchorOf) =>
+                      showPtiloFeedDensityPopover(
+                        context: context,
+                        anchorOf: anchorOf,
+                        controller: c,
+                        store:
+                            PtiloCardSettingsScope.storeOf(context) ??
+                            PtiloSettingsStore(client: c.client),
+                        destination: kPtiloPresetGalleryDestination,
+                      ),
                 ),
               ],
             ),
@@ -165,7 +180,8 @@ class _PtiloPresetGalleryHeaderState extends State<PtiloPresetGalleryHeader> {
                   ? null
                   : (i) => widget.onOpenDetail!(items[i]),
               children: [
-                for (final art in items) _CarouselSlide(controller: c, art: art),
+                for (final art in items)
+                  _CarouselSlide(controller: c, art: art),
               ],
             ),
           ),
@@ -241,13 +257,17 @@ class PtiloPresetGalleryGrid extends StatefulWidget {
 class _PtiloPresetGalleryGridState extends State<PtiloPresetGalleryGrid> {
   final Map<String, Future<List<PtiloArtworkItem>>> _covers = {};
 
-  Future<List<PtiloArtworkItem>> _cover(PtiloSearchPreset p) => _covers
-      .putIfAbsent(
-        '${p.id}:${p.collectedCount}',
+  Future<List<PtiloArtworkItem>> _cover(PtiloSearchPreset p) =>
+      _covers.putIfAbsent(
+        '${p.providerId}:${p.id}:${p.collectedCount}',
         () => widget.controller.loadPresetTopArtworks(p.id, count: 1),
       );
 
-  Widget _tile(BuildContext context, PtiloSearchPreset p, {required bool feed}) {
+  Widget _tile(
+    BuildContext context,
+    PtiloSearchPreset p, {
+    required bool feed,
+  }) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     return VenireSurfaceCard(
@@ -277,7 +297,11 @@ class _PtiloPresetGalleryGridState extends State<PtiloPresetGalleryGrid> {
                   child: art == null
                       ? ColoredBox(
                           color: scheme.surfaceContainerHighest,
-                          child: GlyphIcon(AppGlyphs.bookmark, fill: 1.0, color: scheme.onSurfaceVariant),
+                          child: GlyphIcon(
+                            AppGlyphs.bookmark,
+                            fill: 1.0,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         )
                       : PtiloAsyncImage(
                           url: art.previewUrl,
@@ -313,9 +337,9 @@ class _PtiloPresetGalleryGridState extends State<PtiloPresetGalleryGrid> {
                     ],
                   ),
                   Text(
-                    t.ptilo.preset_gallery_collected(
-                      ph1: p.collectedCount ?? 0,
-                    ),
+                    '${ptiloSiteLabel(widget.controller, p.providerId)} · ${t.ptilo.preset_gallery_collected(ph1: p.collectedCount ?? 0)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: text.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -345,13 +369,15 @@ class _PtiloPresetGalleryGridState extends State<PtiloPresetGalleryGrid> {
       );
     }
     final store = PtiloCardSettingsScope.storeOf(context);
-    final minWidth = (store?.intValue('cards.cardMinWidthDp', kWaterfallMinWidthDefault) ??
-            kWaterfallMinWidthDefault)
-        .clamp(kWaterfallMinWidthMin, kWaterfallMinWidthMax);
-    final spacing = (store?.intValue('cards.cardGridSpacingDp', kWaterfallSpacingDefault) ??
-            kWaterfallSpacingDefault)
-        .clamp(kWaterfallSpacingMin, kWaterfallSpacingMax)
-        .toDouble();
+    final minWidth =
+        (store?.intValue('cards.cardMinWidthDp', kWaterfallMinWidthDefault) ??
+                kWaterfallMinWidthDefault)
+            .clamp(kWaterfallMinWidthMin, kWaterfallMinWidthMax);
+    final spacing =
+        (store?.intValue('cards.cardGridSpacingDp', kWaterfallSpacingDefault) ??
+                kWaterfallSpacingDefault)
+            .clamp(kWaterfallSpacingMin, kWaterfallSpacingMax)
+            .toDouble();
     return LayoutBuilder(
       builder: (context, constraints) => VenireMasonryGrid<PtiloSearchPreset>(
         key: const ValueKey('preset_gallery_masonry'),

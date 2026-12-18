@@ -81,6 +81,8 @@ String ptiloCanonicalSiteKey(String? raw) {
   if (sourceId.startsWith('prisma.')) {
     sourceId = sourceId.substring('prisma.'.length);
   }
+  if (sourceId == 'danbooru_v2') return 'danbooru';
+  if (sourceId == 'gelbooru_dapi' || sourceId == 'gelbooru_v02') return 'gelbooru';
   if (sourceId == 'pawarchive') return 'pawchive';
   return sourceId;
 }

@@ -13,6 +13,7 @@ class _RankingTransport implements PtiloCoreTransport {
   Map<String, Object?>? run;
   final batches = <Map<String, Object?>>[];
   int budgetRounds = 0;
+  List<Map<String, Object?>> rows = const [];
 
   @override
   String get transportName => 'rust-frb-test';
@@ -51,7 +52,7 @@ class _RankingTransport implements PtiloCoreTransport {
         'data': {
           'run': run,
           'changed': true,
-          'items': const [],
+          'items': rows,
           'totalCount': 1500 + batches.length,
         },
       },
@@ -69,6 +70,45 @@ void main() {
     )..searchPresets.add(_preset);
   });
   tearDown(() => controller.dispose());
+
+  test(
+    'external preset uses its own site on every batch and maps native media',
+    () async {
+      controller.searchPresets.add(
+        const PtiloSearchPreset(
+          id: 'ext',
+          name: 'Dan',
+          query: 'sky',
+          providerId: 'booru.danbooru',
+        ),
+      );
+      transport.budgetRounds = 1;
+      transport.rows = [
+        {
+          'nativeId': '00123',
+          'sourceId': 'danbooru',
+          'title': 'Sky',
+          'originalUrl': 'https://example.org/original.jpg',
+          'previewUrl': 'https://example.org/thumb.jpg',
+          'authorNativeId': 'artist',
+        },
+      ];
+      await controller.collectLocalRankingForPreset('ext');
+      expect(controller.lastLocalRankingError, isNull);
+      expect(transport.batches, hasLength(2));
+      for (final params in transport.batches) {
+        expect(params['sourceId'], 'danbooru');
+        expect(params['query'], 'sky');
+        expect(params['credentials'], contains('allowNsfw'));
+      }
+      final artwork = controller.localRankingItems.single;
+      expect(artwork.sourceId, 'danbooru');
+      expect(artwork.id, '00123');
+      expect(artwork.previewUrl, endsWith('/thumb.jpg'));
+      expect(artwork.pageUrls, contains('https://example.org/original.jpg'));
+      expect(controller.activeSearchSourceId, 'pixiv');
+    },
+  );
 
   testWidgets('open recovers legacy coverage and keeps going after batch 50', (
     tester,

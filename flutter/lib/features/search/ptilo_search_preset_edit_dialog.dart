@@ -1,3 +1,6 @@
+import '../../shell/ptilo_local_site_picker.dart';
+import '../../shell/ptilo_site_strings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
@@ -38,6 +41,7 @@ class _PtiloSearchPresetEditDialogState
   late final TextEditingController _start;
   late final TextEditingController _end;
   late bool _autoCheck;
+  late String _providerId;
 
   static final _datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
@@ -53,6 +57,7 @@ class _PtiloSearchPresetEditDialogState
     _start = TextEditingController(text: p.startDate ?? '');
     _end = TextEditingController(text: p.endDate ?? '');
     _autoCheck = p.autoCheckEnabled;
+    _providerId = p.providerId;
   }
 
   @override
@@ -80,6 +85,7 @@ class _PtiloSearchPresetEditDialogState
     final updated = widget.preset.copyWith(
       name: name.isEmpty ? query : name,
       query: query,
+      providerId: _providerId,
       minBookmarks: int.tryParse(_minBm.text.trim()) ?? 0,
       autoCheckEnabled: _autoCheck,
       clearDateRange: start.isEmpty,
@@ -126,6 +132,23 @@ class _PtiloSearchPresetEditDialogState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            children: [
+              Expanded(child: Text(siteStrings(context).presetSite)),
+              Flexible(
+                child: PtiloSiteMenu(
+                  key: const ValueKey('preset_edit_site'),
+                  controller: widget.controller,
+                  value: _providerId,
+                  extraSites: widget.controller.searchPresets.map(
+                    (p) => p.providerId,
+                  ),
+                  onChanged: (id) => setState(() => _providerId = id),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           TextField(
             key: const ValueKey('preset_edit_name'),
             controller: _name,

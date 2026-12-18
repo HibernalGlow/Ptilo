@@ -1,3 +1,4 @@
+import '../../shell/ptilo_local_site_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/features/search/ptilo_local_ranking_preset_selector.dart';
@@ -28,6 +29,7 @@ class PtiloLocalRankingPresetStrip extends StatelessWidget {
         child: PtiloLocalRankingPresetSelector(
           controller: controller,
           heroPreset: selected,
+          initialSite: selected.providerId,
           onSelected: (_) => Navigator.of(sheetContext).pop(),
         ),
       ),
@@ -40,6 +42,7 @@ class PtiloLocalRankingPresetStrip extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final s = siteStrings(context);
     final meta = [
+      ptiloSiteLabel(controller, selected.providerId),
       s.rankCount(count: total),
       if (selected.unreadNewCount > 0) '+${selected.unreadNewCount}',
     ].join(' · ');
