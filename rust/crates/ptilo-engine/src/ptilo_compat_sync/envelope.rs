@@ -60,6 +60,11 @@ pub fn build_cmp_sync_envelope_value(
                                 .unwrap_or(now_ms)
                         ),
                     );
+                    for field in ["width", "height"] {
+                        if let Some(value) = item.get(field).and_then(Value::as_i64) {
+                            obj.insert(field.into(), json!(value));
+                        }
+                    }
                     if let Some(tags) = item.get("tags").and_then(Value::as_array)
                         && !tags.is_empty()
                     {
