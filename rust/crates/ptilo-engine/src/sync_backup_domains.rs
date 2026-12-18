@@ -692,38 +692,7 @@ pub fn restore_collections(
     Ok(count)
 }
 
-pub(crate) fn prune_synced_search_presets(
-    conn: &Connection,
-    val: &Value,
-) -> Result<(), PtiloError> {
-    let Some(arr) = val.as_array() else {
-        return Ok(());
-    };
-    let keep: std::collections::HashSet<String> = arr
-        .iter()
-        .filter_map(|item| item.get("id").and_then(Value::as_str).map(str::trim))
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
-        .collect();
-    let existing = crate::search_presets_and_ranking::load_search_presets_full(conn)?;
-    for item in existing {
-        let Some(id) = item.get("id").and_then(Value::as_str) else {
-            continue;
-        };
-        if !keep.contains(id) {
-            conn.execute(
-                "DELETE FROM ptilo_search_presets WHERE id = ?1;",
-                params![id],
-            )
-            .map_err(sql_err)?;
-            let _ = conn.execute(
-                "DELETE FROM ptilo_preset_collected_works WHERE presetId = ?1;",
-                params![id],
-            );
-        }
-    }
-    Ok(())
-}
+pub(crate) use crate::search_presets_and_ranking::prune_synced_search_presets;
 
 pub(crate) fn prune_synced_search_history_terms(
     conn: &Connection,

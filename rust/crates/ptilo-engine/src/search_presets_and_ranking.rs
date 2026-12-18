@@ -2,6 +2,7 @@ use ptilo_contracts::PtiloError;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
+pub(crate) mod external_works;
 mod favorite_tags;
 mod list_query;
 pub(crate) mod site_tags;
@@ -48,6 +49,14 @@ CREATE TABLE IF NOT EXISTS ptilo_site_tags (
     PRIMARY KEY(source, kind, tag)
 );
 
+CREATE TABLE IF NOT EXISTS ptilo_preset_site_works (
+    presetId TEXT NOT NULL,
+    sourceId TEXT NOT NULL,
+    nativeId TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    observedAt INTEGER NOT NULL,
+    PRIMARY KEY(presetId, sourceId, nativeId)
+);
 CREATE TABLE IF NOT EXISTS ptilo_preset_collected_works (
     presetId TEXT NOT NULL,
     workId INTEGER NOT NULL,
@@ -128,6 +137,11 @@ pub fn try_dispatch_search_presets_and_ranking(
                 "DELETE FROM ptilo_preset_collected_works WHERE presetId = ?1;",
                 params![id],
             );
+            conn.execute(
+                "DELETE FROM ptilo_preset_site_works WHERE presetId=?1",
+                [id],
+            )
+            .map_err(sql_err)?;
             json!({ "ok": true, "data": { "id": id, "deleted": affected > 0 } })
         }
         "search.presets.reorder" => {
@@ -211,12 +225,19 @@ pub fn try_dispatch_search_presets_and_ranking(
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .trim();
-            let affected = conn
-                .execute(
-                    "DELETE FROM ptilo_preset_collected_works WHERE presetId = ?1;",
-                    params![preset_id],
+            let site = external_works::stored_provider(conn, preset_id)?;
+            let affected = if site == "pixiv" {
+                conn.execute(
+                    "DELETE FROM ptilo_preset_collected_works WHERE presetId=?1",
+                    [preset_id],
                 )
-                .map_err(sql_err)?;
+            } else {
+                conn.execute(
+                    "DELETE FROM ptilo_preset_site_works WHERE presetId=?1 AND sourceId=?2",
+                    params![preset_id, site],
+                )
+            }
+            .map_err(sql_err)?;
             let _ = conn.execute(
                 "UPDATE ptilo_search_presets SET collectedCount = 0, updatedAt = ?2 WHERE id = ?1;",
                 params![preset_id, now_ms],
@@ -326,9 +347,12 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
         };
         let start_date = raw_str("startDate");
         let end_date = raw_str("endDate");
-        let provider_id = raw_str("providerId")
-            .or_else(|| raw_str("sourceId"))
-            .unwrap_or_else(|| "pixiv".to_string());
+        let provider_id = external_works::provider(&raw);
+        let collected = if provider_id == "pixiv" {
+            actual_collected.max(stored_collected)
+        } else {
+            external_works::count(conn, &id, &provider_id)?
+        };
         let last_checked_at = raw
             .get("lastCheckedAt")
             .and_then(Value::as_i64)
@@ -349,7 +373,7 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
             "autoCheckEnabled": auto_check,
             "unreadNewCount": unread,
             "lastKnownCount": last_known,
-            "collectedCount": actual_collected.max(stored_collected),
+            "collectedCount": collected,
             "hideAi": hide_ai,
             "hideR18": hide_r18,
             "sortOrder": sort_order,
@@ -436,7 +460,7 @@ pub fn upsert_search_preset(
         .get("lastKnownCount")
         .and_then(Value::as_i64)
         .unwrap_or(0);
-    let collected = obj
+    let mut collected = obj
         .get("collectedCount")
         .and_then(Value::as_i64)
         .unwrap_or(0);
@@ -454,6 +478,21 @@ pub fn upsert_search_preset(
         .or(existing_order)
         .unwrap_or(0);
     let mut raw_obj = obj.clone();
+    let previous = external_works::stored_provider(conn, &id)?;
+    if !obj["providerId"].is_string() && !obj["sourceId"].is_string() {
+        raw_obj["providerId"] = json!(previous);
+    }
+    let source = external_works::provider(&raw_obj);
+    if source == "all_prisma" || source.is_empty() {
+        return Err(PtiloError::InvalidArgument {
+            message: "a preset requires a single site".into(),
+        });
+    }
+    raw_obj["providerId"] = json!(source);
+    if source != previous {
+        collected = 0;
+        raw_obj["lastCheckedAt"] = json!(0);
+    }
     match raw_obj
         .get("collectionConfig")
         .filter(|v| !v.is_null())
@@ -491,8 +530,8 @@ pub fn upsert_search_preset(
             size_filter,
             min_bookmarks,
             i64::from(auto_check),
-            unread,
-            last_known,
+            if previous == source { unread } else { 0 },
+            if previous == source { last_known } else { 0 },
             collected,
             sort_order,
             raw_json,
@@ -509,6 +548,10 @@ pub fn load_collected_works_for_preset(
     conn: &Connection,
     preset_id: &str,
 ) -> Result<Vec<Value>, PtiloError> {
+    let source = external_works::stored_provider(conn, preset_id)?;
+    if source != "pixiv" {
+        return external_works::list(conn, preset_id, &source);
+    }
     let mut stmt = match conn.prepare(
         "SELECT workId, title, authorId, authorName, previewUrl, pageCount, width, height, \
                 bookmarks, views, workType, isAi, isR18, tagsJson, publishedAt, observedAt \
@@ -558,6 +601,16 @@ pub fn upsert_collected_works_for_preset(
 ) -> Result<usize, PtiloError> {
     let mut count = 0usize;
     for item in items {
+        if item["sourceId"].is_string() && external_works::provider(item) != "pixiv" {
+            count += external_works::store(
+                conn,
+                preset_id,
+                &external_works::provider(item),
+                std::slice::from_ref(item),
+                now_ms,
+            )?;
+            continue;
+        }
         let Some(work_id) = item
             .get("id")
             .or_else(|| item.get("workId"))
@@ -696,240 +749,36 @@ pub fn upsert_collected_works_for_preset(
         count += 1;
     }
 
-    let total: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM ptilo_preset_collected_works WHERE presetId = ?1;",
-            params![preset_id],
+    refresh_work_counts(conn, preset_id, now_ms)?;
+    Ok(count)
+}
+
+pub(crate) fn refresh_work_counts(
+    conn: &Connection,
+    preset_id: &str,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
+    let source = external_works::stored_provider(conn, preset_id)?;
+    let total: i64 = if source == "pixiv" {
+        conn.query_row(
+            "SELECT COUNT(*) FROM ptilo_preset_collected_works WHERE presetId=?1",
+            [preset_id],
             |r| r.get(0),
         )
-        .unwrap_or(count as i64);
-    let _ = conn.execute(
-        "UPDATE ptilo_search_presets SET collectedCount = ?2, lastKnownCount = ?2, updatedAt = ?3 WHERE id = ?1;",
-        params![preset_id, total, now_ms],
-    );
-    Ok(count)
-}
-
-pub fn load_all_preset_collected_works_sync(conn: &Connection) -> Result<Vec<Value>, PtiloError> {
-    let mut stmt = match conn.prepare(
-        "SELECT presetId, workId, title, authorId, authorName, previewUrl, pageCount, width, height, \
-                bookmarks, views, workType, isAi, isR18, tagsJson, publishedAt, observedAt \
-         FROM ptilo_preset_collected_works ORDER BY observedAt DESC LIMIT 20000;",
-    ) {
-        Ok(s) => s,
-        Err(_) => return Ok(Vec::new()),
+        .map_err(sql_err)?
+    } else {
+        external_works::count(conn, preset_id, &source)?
     };
-    let rows = stmt
-        .query_map([], |r| {
-            let tags_raw: String = r.get(14)?;
-            let tags: Vec<String> = serde_json::from_str(&tags_raw).unwrap_or_default();
-            Ok(json!({
-                "presetId": r.get::<_, String>(0)?,
-                "workId": r.get::<_, i64>(1)?,
-                "title": r.get::<_, String>(2)?,
-                "authorId": r.get::<_, i64>(3)?,
-                "authorName": r.get::<_, String>(4)?,
-                "previewUrl": r.get::<_, String>(5)?,
-                "pageCount": r.get::<_, i64>(6)?,
-                "width": r.get::<_, i64>(7)?,
-                "height": r.get::<_, i64>(8)?,
-                "bookmarks": r.get::<_, i64>(9)?,
-                "views": r.get::<_, i64>(10)?,
-                "workType": r.get::<_, String>(11)?,
-                "isAi": r.get::<_, i64>(12)? != 0,
-                "isR18": r.get::<_, i64>(13)? != 0,
-                "tags": tags,
-                "publishedAt": r.get::<_, String>(15)?,
-                "observedAt": r.get::<_, i64>(16)?,
-            }))
-        })
-        .map_err(sql_err)?;
-    let mut out = Vec::new();
-    for r in rows {
-        out.push(r.map_err(sql_err)?);
-    }
-    Ok(out)
+    conn.execute(
+        "UPDATE ptilo_search_presets SET collectedCount=?2, lastKnownCount=?2, updatedAt=?3 WHERE id=?1",
+        params![preset_id,total,now_ms]
+    ).map_err(sql_err)?;
+    Ok(())
 }
 
-/// Restores collected local-ranking works from EITHER Venire Rust's `presetWorks` array
-/// OR Ptilo CMP's `PresetCollectionSyncArchive` (`versions` + `works`).
-pub fn restore_preset_collected_works_sync(
-    conn: &Connection,
-    val: &Value,
-    now_ms: i64,
-) -> Result<usize, PtiloError> {
-    let mut count = 0usize;
-    if let Some(arr) = val.as_array() {
-        for item in arr {
-            let pid = item
-                .get("presetId")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim();
-            if pid.is_empty() {
-                continue;
-            }
-            count +=
-                upsert_collected_works_for_preset(conn, pid, std::slice::from_ref(item), now_ms)?;
-        }
-        return Ok(count);
-    }
-    if let Some(obj) = val.as_object() {
-        if let Some(arr) = obj.get("presetWorks").and_then(Value::as_array) {
-            for item in arr {
-                let pid = item
-                    .get("presetId")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .trim();
-                if pid.is_empty() {
-                    continue;
-                }
-                count += upsert_collected_works_for_preset(
-                    conn,
-                    pid,
-                    std::slice::from_ref(item),
-                    now_ms,
-                )?;
-            }
-        }
-        // Ptilo CMP `PresetCollectionSyncArchive`: { v / versions: [...], w / works: [...] }
-        let works_arr = obj
-            .get("w")
-            .or_else(|| obj.get("works"))
-            .and_then(Value::as_array);
-        let versions_arr = obj
-            .get("v")
-            .or_else(|| obj.get("versions"))
-            .and_then(Value::as_array);
-        if let (Some(works), Some(versions)) = (works_arr, versions_arr) {
-            let mut by_id = std::collections::HashMap::<i64, &Value>::new();
-            for w in works {
-                if let Some(wid) = w
-                    .get("id")
-                    .or_else(|| w.get("w"))
-                    .or_else(|| w.get("workId"))
-                    .and_then(Value::as_i64)
-                {
-                    by_id.insert(wid, w);
-                }
-            }
-            let mut by_preset = std::collections::BTreeMap::<String, Vec<&Value>>::new();
-            for ver in versions {
-                let pid = ver
-                    .get("presetId")
-                    .or_else(|| ver.get("p"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .trim();
-                if !pid.is_empty() {
-                    by_preset.entry(pid.to_string()).or_default().push(ver);
-                }
-            }
-            for (pid, vers) in by_preset {
-                let active: Vec<&Value> = vers
-                    .iter()
-                    .copied()
-                    .filter(|ver| {
-                        ver.get("archivedAt")
-                            .or_else(|| ver.get("a"))
-                            .is_none_or(Value::is_null)
-                    })
-                    .collect();
-                let selected: Vec<&Value> = if !active.is_empty() {
-                    active
-                } else if let Some(latest) = vers.iter().copied().max_by_key(|ver| {
-                    let arch = ver
-                        .get("archivedAt")
-                        .or_else(|| ver.get("a"))
-                        .and_then(Value::as_i64)
-                        .unwrap_or(0);
-                    let created = ver
-                        .get("createdAt")
-                        .or_else(|| ver.get("c"))
-                        .and_then(Value::as_i64)
-                        .unwrap_or(0);
-                    (arch, created)
-                }) {
-                    vec![latest]
-                } else {
-                    Vec::new()
-                };
-                let mut batch = Vec::new();
-                for ver in selected {
-                    let links = ver
-                        .get("links")
-                        .or_else(|| ver.get("l"))
-                        .and_then(Value::as_array);
-                    if let Some(links) = links {
-                        for link in links {
-                            let wid = link
-                                .get("workId")
-                                .or_else(|| link.get("w"))
-                                .or_else(|| link.get("id"))
-                                .and_then(Value::as_i64);
-                            if let Some(wid) = wid
-                                && let Some(w) = by_id.get(&wid)
-                            {
-                                let mut merged_work = (*w).clone();
-                                if let Some(wobj) = merged_work.as_object_mut() {
-                                    let has_bm = wobj
-                                        .get("totalBookmarks")
-                                        .or_else(|| wobj.get("bookmarks"))
-                                        .or_else(|| wobj.get("b"))
-                                        .and_then(Value::as_i64)
-                                        .is_some();
-                                    if !has_bm
-                                        && let Some(fb) = link
-                                            .get("frozenBookmarks")
-                                            .or_else(|| link.get("fb"))
-                                            .and_then(Value::as_i64)
-                                    {
-                                        wobj.insert("bookmarks".into(), json!(fb));
-                                    }
-                                    let has_views = wobj
-                                        .get("totalViews")
-                                        .or_else(|| wobj.get("views"))
-                                        .or_else(|| wobj.get("v"))
-                                        .and_then(Value::as_i64)
-                                        .is_some();
-                                    if !has_views
-                                        && let Some(fv) = link
-                                            .get("frozenViews")
-                                            .or_else(|| link.get("fv"))
-                                            .and_then(Value::as_i64)
-                                    {
-                                        wobj.insert("views".into(), json!(fv));
-                                    }
-                                    let has_obs = wobj
-                                        .get("observedAt")
-                                        .or_else(|| wobj.get("o"))
-                                        .and_then(Value::as_i64)
-                                        .is_some();
-                                    if !has_obs
-                                        && let Some(obs) = link
-                                            .get("frozenObservedAt")
-                                            .or_else(|| link.get("fo"))
-                                            .or_else(|| link.get("linkedAt"))
-                                            .or_else(|| link.get("la"))
-                                            .and_then(Value::as_i64)
-                                    {
-                                        wobj.insert("observedAt".into(), json!(obs));
-                                    }
-                                }
-                                batch.push(merged_work);
-                            }
-                        }
-                    }
-                }
-                if !batch.is_empty() {
-                    count += upsert_collected_works_for_preset(conn, &pid, &batch, now_ms)?;
-                }
-            }
-        }
-    }
-    Ok(count)
-}
+mod sync;
+pub(crate) use sync::prune_synced_search_presets;
+pub use sync::{load_all_preset_collected_works_sync, restore_preset_collected_works_sync};
 
 fn resolve_published_at(item: &Value) -> String {
     for key in ["createDate", "publishedAt"] {
@@ -962,7 +811,7 @@ fn resolve_published_at(item: &Value) -> String {
     String::new()
 }
 
-fn sql_err(err: rusqlite::Error) -> PtiloError {
+pub(crate) fn sql_err(err: rusqlite::Error) -> PtiloError {
     PtiloError::Storage {
         message: err.to_string(),
     }

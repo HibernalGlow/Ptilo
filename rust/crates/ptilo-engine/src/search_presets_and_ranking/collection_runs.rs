@@ -108,8 +108,20 @@ pub fn preset_fingerprint(conn: &Connection, preset_id: &str) -> Result<String, 
         )
         .optional()
         .map_err(sql_err)?;
+    let source = super::external_works::stored_provider(conn, preset_id)?;
     Ok(row
-        .map(|(q, s, m, t)| format!("{q}|{s}|{m}|{t}"))
+        .map(|(q, s, m, t)| {
+            let base = format!("{q}|{s}|{m}|{t}");
+            if source == "pixiv" {
+                return Ok(base);
+            }
+            let raw = load_raw(conn, preset_id)?.unwrap_or_default();
+            Ok::<_, PtiloError>(format!(
+                "{base}|{source}|{}|{}|{}|{}",
+                raw["startDate"], raw["endDate"], raw["hideAi"], raw["hideR18"]
+            ))
+        })
+        .transpose()?
         .unwrap_or_default())
 }
 
@@ -288,8 +300,8 @@ const RUN_COLS: &str = "id, presetId, revisionId, mode, status, fromDate, toDate
 
 pub fn last_run(conn: &Connection, preset_id: &str) -> Result<Option<Value>, PtiloError> {
     let Some(mut run) = conn.query_row(
-        &format!("SELECT {RUN_COLS} FROM ptilo_preset_collection_runs WHERE presetId = ?1 ORDER BY updatedAt DESC, startedAt DESC LIMIT 1;"),
-        params![preset_id],
+        &format!("SELECT {RUN_COLS} FROM ptilo_preset_collection_runs WHERE presetId = ?1 AND revisionId IN (SELECT id FROM ptilo_preset_collection_revisions WHERE presetId=?1 AND archivedAt IS NULL AND fingerprint=?2) ORDER BY updatedAt DESC, startedAt DESC LIMIT 1;"),
+        params![preset_id, preset_fingerprint(conn, preset_id)?],
         run_json,
     )
     .optional()
@@ -304,7 +316,8 @@ pub fn last_run(conn: &Connection, preset_id: &str) -> Result<Option<Value>, Pti
         }
         Some("PARTIAL") if run["reason"] == "page_budget" => true,
         Some("PARTIAL") if run["reason"] == "coverage_incomplete" => {
-            recover_open_checkpoint(conn, &mut run)?
+            super::external_works::stored_provider(conn, preset_id)? == "pixiv"
+                && recover_open_checkpoint(conn, &mut run)?
         }
         _ => false,
     };

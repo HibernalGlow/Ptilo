@@ -6,6 +6,8 @@
 //! - 断流 / 限流 → PAUSED + retryAt（30s × 2^attempts 指数退避），鉴权失败 → PAUSED/check_account，
 //!   请求被拒 → FAILED/search_rejected。页间随机 600–1200ms 节流。
 
+mod external;
+
 use std::collections::HashSet;
 
 use ptilo_contracts::PtiloError;
@@ -41,7 +43,10 @@ pub(crate) fn classify_collect_error(err: &PtiloError) -> CollectFailure {
         CollectFailure::Rejected
     } else if m.contains("429") || m.contains("rate") {
         CollectFailure::RateLimit
-    } else if m.starts_with("pixiv_network_error") {
+    } else if m.starts_with("pixiv_network_error")
+        || m.starts_with("booru request failed")
+        || m.starts_with("booru http 5")
+    {
         CollectFailure::Network
     } else {
         CollectFailure::Fatal
@@ -75,22 +80,21 @@ impl VendorPixivService {
     ) -> Result<Value, PtiloError> {
         let preset_id = required_str(params, "presetId")?;
         let preset = self.local.load_search_preset_by_id(preset_id)?;
-        let query = params
-            .get("query")
-            .and_then(Value::as_str)
+        let query = preset
+            .as_ref()
+            .and_then(|p| p["query"].as_str())
             .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-            .or_else(|| {
-                preset
-                    .as_ref()
-                    .and_then(|p| p.get("query").and_then(Value::as_str))
-                    .map(ToOwned::to_owned)
-            })
+            .filter(|q| !q.is_empty())
+            .map(str::to_owned)
             .ok_or_else(|| PtiloError::InvalidArgument {
                 message: format!("preset not found or empty query: {preset_id}"),
             })?;
-
+        let mut site = external::SiteSearch::resolve(
+            self,
+            preset.as_ref().unwrap_or(&Value::Null),
+            params,
+            &query,
+        )?;
         let config = self
             .local
             .try_dispatch(
@@ -144,7 +148,19 @@ impl VendorPixivService {
                 let req = (mode == Mode::Backfill).then_some(&requested);
                 Checkpoint::new(
                     today,
-                    collection_windows(p_start, p_end, mode, today, req, None, unrestricted),
+                    if site.is_some() {
+                        // External adapters page by site cursor. Never replay each page for every Pixiv week.
+                        vec![if unrestricted {
+                            DateWindow::default()
+                        } else {
+                            DateWindow {
+                                from: requested.from.or_else(|| p_start.map(str::to_owned)),
+                                to: requested.to.or_else(|| p_end.map(str::to_owned)),
+                            }
+                        }]
+                    } else {
+                        collection_windows(p_start, p_end, mode, today, req, None, unrestricted)
+                    },
                 )
             }
         };
@@ -179,27 +195,29 @@ impl VendorPixivService {
             let Some(window) = checkpoint.windows.first().cloned() else {
                 break;
             };
-            let mut page_params = base.clone();
-            if let Some(obj) = page_params.as_object_mut() {
-                if let Some(f) = &window.from {
-                    obj.insert("startDate".into(), json!(f));
-                }
-                if let Some(t) = &window.to {
-                    obj.insert("endDate".into(), json!(t));
-                }
-                if let Some(off) = checkpoint
-                    .cursor
-                    .as_deref()
-                    .and_then(|c| c.parse::<u64>().ok())
-                {
-                    obj.insert("offset".into(), json!(off));
-                }
-            }
-            let options = mapper::build_search_options(&page_params);
-            let resp = match self
-                .call_with_refresh(async |api| api.search_illust(&query, options.clone()).await)
-                .await
+            if pages_done > 0
+                && !self
+                    .local
+                    .with_conn(|c| external::is_current(c, preset_id, &run_id))?
             {
+                return Ok(envelope(json!({"skipped":true})));
+            }
+            let result = if let Some(site) = &mut site {
+                site.collect_page(self, preset_id, &run_id, &mut checkpoint)
+                    .await
+            } else {
+                self.collect_pixiv_page(
+                    method,
+                    preset_id,
+                    &query,
+                    &base,
+                    &window,
+                    mode,
+                    &mut checkpoint,
+                )
+                .await
+            };
+            let saved = match result {
                 Ok(r) => r,
                 Err(e) => {
                     let (reason, retry) = match classify_collect_error(&e) {
@@ -211,7 +229,7 @@ impl VendorPixivService {
                             return Err(e);
                         }
                         CollectFailure::Fatal => {
-                            finish("FAILED", Some(&e.to_string()))?;
+                            finish("FAILED", Some("collection_failed"))?;
                             return Err(e);
                         }
                     };
@@ -223,49 +241,18 @@ impl VendorPixivService {
                     break;
                 }
             };
-            let data = unwrap_api_data(resp, method)?;
-            let mapped: Vec<Value> = data
-                .illusts
-                .iter()
-                .map(mapper::map_illust_summary)
-                .collect();
-            let seen: Vec<SeenWork> = mapped
-                .iter()
-                .filter_map(|w| {
-                    let id = w.get("id").and_then(Value::as_i64)?;
-                    let at = w
-                        .get("createDate")
-                        .and_then(Value::as_str)
-                        .and_then(parse_published_ms);
-                    let in_range = crate::search_presets_and_ranking::collection_windows::in_window(
-                        &window,
-                        at.map(pixiv_publication_day),
-                    );
-                    (id > 0 && in_range).then_some(SeenWork {
-                        id,
-                        published_at: at,
-                    })
-                })
-                .collect();
-            let keep: HashSet<i64> = seen.iter().map(|s| s.id).collect();
-            let kept: Vec<Value> = mapped
-                .into_iter()
-                .filter(|w| {
-                    w.get("id")
-                        .and_then(Value::as_i64)
-                        .is_some_and(|id| keep.contains(&id))
-                })
-                .collect();
-            let saved = if kept.is_empty() {
-                0
-            } else {
-                self.local
-                    .upsert_collected_works_for_preset(preset_id, &kept)?
-            };
+            if !self
+                .local
+                .with_conn(|c| external::is_current(c, preset_id, &run_id))?
+            {
+                let current = self
+                    .local
+                    .try_dispatch("local_ranking.run.status", &json!({"presetId":preset_id}))?;
+                return Ok(envelope(
+                    json!({"skipped":true,"run":current.map(|r|r["data"]["run"].clone())}),
+                ));
+            }
             saved_total += saved;
-            let next = cursor_from_next_url(data.next_url.as_deref());
-            checkpoint =
-                checkpoint.advance_discovery(mode, &seen, &HashSet::new(), None, next.as_deref());
             pages_done += 1;
             let status = self
                 .local
@@ -329,6 +316,80 @@ impl VendorPixivService {
             "items": listed["data"]["items"],
         })))
     }
+    async fn collect_pixiv_page(
+        &self,
+        method: &str,
+        preset_id: &str,
+        query: &str,
+        base: &Value,
+        window: &DateWindow,
+        mode: Mode,
+        checkpoint: &mut Checkpoint,
+    ) -> Result<usize, PtiloError> {
+        let mut page_params = base.clone();
+        if let Some(obj) = page_params.as_object_mut() {
+            if let Some(f) = &window.from {
+                obj.insert("startDate".into(), json!(f));
+            }
+            if let Some(t) = &window.to {
+                obj.insert("endDate".into(), json!(t));
+            }
+            if let Some(off) = checkpoint
+                .cursor
+                .as_deref()
+                .and_then(|c| c.parse::<u64>().ok())
+            {
+                obj.insert("offset".into(), json!(off));
+            }
+        }
+        let options = mapper::build_search_options(&page_params);
+        let resp = self
+            .call_with_refresh(async |api| api.search_illust(query, options.clone()).await)
+            .await?;
+        let data = unwrap_api_data(resp, method)?;
+        let mapped: Vec<Value> = data
+            .illusts
+            .iter()
+            .map(mapper::map_illust_summary)
+            .collect();
+        let seen: Vec<SeenWork> = mapped
+            .iter()
+            .filter_map(|w| {
+                let id = w.get("id").and_then(Value::as_i64)?;
+                let at = w
+                    .get("createDate")
+                    .and_then(Value::as_str)
+                    .and_then(parse_published_ms);
+                let in_range = crate::search_presets_and_ranking::collection_windows::in_window(
+                    window,
+                    at.map(pixiv_publication_day),
+                );
+                (id > 0 && in_range).then_some(SeenWork {
+                    id,
+                    published_at: at,
+                })
+            })
+            .collect();
+        let keep: HashSet<i64> = seen.iter().map(|s| s.id).collect();
+        let kept: Vec<Value> = mapped
+            .into_iter()
+            .filter(|w| {
+                w.get("id")
+                    .and_then(Value::as_i64)
+                    .is_some_and(|id| keep.contains(&id))
+            })
+            .collect();
+        let saved = if kept.is_empty() {
+            0
+        } else {
+            self.local
+                .upsert_collected_works_for_preset(preset_id, &kept)?
+        };
+        let next = cursor_from_next_url(data.next_url.as_deref());
+        *checkpoint =
+            checkpoint.advance_discovery(mode, &seen, &HashSet::new(), None, next.as_deref());
+        Ok(saved)
+    }
 }
 
 #[cfg(test)]
@@ -373,3 +434,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod site_tests;

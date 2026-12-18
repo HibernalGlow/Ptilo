@@ -284,7 +284,17 @@ pub(super) fn map_post(
         primary_file_type,
         creator_service: None,
         attachments: Vec::new(),
-        published_at: None,
+        published_at: raw.get("created_at").and_then(|v| {
+            if let Some(epoch) = v.as_i64() {
+                return chrono::DateTime::from_timestamp(epoch, 0).map(|d| d.to_rfc3339());
+            }
+            let s = v.as_str()?;
+            Some(
+                chrono::DateTime::parse_from_str(s, "%a %b %d %H:%M:%S %z %Y")
+                    .map(|d| d.to_rfc3339())
+                    .unwrap_or_else(|_| s.to_owned()),
+            )
+        }),
     })
 }
 
