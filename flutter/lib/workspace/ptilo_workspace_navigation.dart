@@ -187,6 +187,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
             case PtiloTab.keep:
             case PtiloTab.watchLater:
               unawaited(_controller.loadBookmarksAndHistory(refresh: true));
+              unawaited(_controller.hydrateExternalFollowsAndBookmarks());
             default:
               unawaited(_controller.hydrateFromBackend());
           }
@@ -228,6 +229,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
       case PtiloTab.keep:
       case PtiloTab.watchLater:
         _controller.loadBookmarksAndHistory(refresh: false);
+        unawaited(_controller.hydrateExternalFollowsAndBookmarks());
       case PtiloTab.ranking:
         if (_controller.rankingItems.isEmpty) {
           _controller.loadRankingFeed(_controller.activeRanking, refresh: true);

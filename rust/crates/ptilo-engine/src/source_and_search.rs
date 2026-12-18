@@ -936,7 +936,8 @@ fn list_local_source_bookmarks(
     let src_filter = params
         .get("sourceId")
         .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty());
+        .map(normalize_source_filter_key)
+        .filter(|s| !s.is_empty());
     let query_filter = params
         .get("query")
         .and_then(Value::as_str)
@@ -995,8 +996,10 @@ fn list_local_source_bookmarks(
     let mut out = Vec::new();
     for r in rows {
         let item = r.map_err(sql_err)?;
-        if let Some(sf) = src_filter
-            && item.get("sourceId").and_then(Value::as_str) != Some(sf)
+        if let Some(ref sf) = src_filter
+            && normalize_source_filter_key(
+                item.get("sourceId").and_then(Value::as_str).unwrap_or(""),
+            ) != *sf
         {
             continue;
         }
@@ -1172,7 +1175,8 @@ pub(crate) fn list_local_source_follows(
     let src_filter = params
         .get("sourceId")
         .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty());
+        .map(normalize_source_filter_key)
+        .filter(|s| !s.is_empty());
     let mut stmt = conn
         .prepare(
             "SELECT canonicalKey, sourceId, engine, service, artistId, artistName, avatarUrl, followedAt \
@@ -1196,8 +1200,10 @@ pub(crate) fn list_local_source_follows(
     let mut out = Vec::new();
     for r in rows {
         let item = r.map_err(sql_err)?;
-        if let Some(sf) = src_filter
-            && item.get("sourceId").and_then(Value::as_str) != Some(sf)
+        if let Some(ref sf) = src_filter
+            && normalize_source_filter_key(
+                item.get("sourceId").and_then(Value::as_str).unwrap_or(""),
+            ) != *sf
         {
             continue;
         }
@@ -1206,8 +1212,71 @@ pub(crate) fn list_local_source_follows(
     Ok(out)
 }
 
+fn normalize_source_filter_key(raw: &str) -> String {
+    let mut lower = raw.trim().to_ascii_lowercase();
+    if let Some(rest) = lower.strip_prefix("booru.") {
+        lower = rest.to_string();
+    }
+    if let Some(rest) = lower.strip_prefix("prisma.") {
+        lower = rest.to_string();
+    }
+    if lower == "pawarchive" {
+        return "pawchive".to_string();
+    }
+    lower
+}
+
 fn sql_err(err: rusqlite::Error) -> PtiloError {
     PtiloError::Storage {
         message: err.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_bookmark_and_follow_list_match_booru_prefix_aliases() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SOURCE_AND_SEARCH_TABLES_SQL).unwrap();
+
+        upsert_local_source_bookmark(
+            &conn,
+            &json!({
+                "canonicalKey": "danbooru:12345",
+                "sourceId": "danbooru",
+                "nativeId": "12345",
+                "title": "Test Danbooru Post",
+                "authorName": "artist_a",
+                "previewUrl": ""
+            }),
+            1_000,
+        )
+        .unwrap();
+
+        let by_alias = list_local_source_bookmarks(&conn, &json!({ "sourceId": "booru.danbooru" })).unwrap();
+        assert_eq!(by_alias.len(), 1);
+        assert_eq!(by_alias[0]["nativeId"], "12345");
+
+        let by_short = list_local_source_bookmarks(&conn, &json!({ "sourceId": "danbooru" })).unwrap();
+        assert_eq!(by_short.len(), 1);
+
+        let other = list_local_source_bookmarks(&conn, &json!({ "sourceId": "booru.gelbooru" })).unwrap();
+        assert!(other.is_empty());
+
+        upsert_local_source_follow(
+            &conn,
+            &json!({
+                "sourceId": "danbooru",
+                "artistId": "artist_a",
+                "artistName": "Artist A"
+            }),
+            2_000,
+        )
+        .unwrap();
+        let follows_by_alias = list_local_source_follows(&conn, &json!({ "sourceId": "booru.danbooru" })).unwrap();
+        assert_eq!(follows_by_alias.len(), 1);
+        assert_eq!(follows_by_alias[0]["artistId"], "artist_a");
     }
 }

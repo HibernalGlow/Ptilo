@@ -109,18 +109,25 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
     if (wasBookmarked && !bookmarkAllowUnbookmark) {
       return;
     }
+    final artSourceKey = PtiloActiveSiteContext.normalizeSourceKey(art.sourceId);
     if (wasBookmarked) {
       bookmarkedIds.remove(art.id);
       if (!sourceCapabilities.isPixivBacked(art.sourceId)) {
         externalBookmarkItems.removeWhere(
-          (item) => item.id == art.id && item.sourceId == art.sourceId,
+          (item) =>
+              item.id == art.id &&
+              PtiloActiveSiteContext.normalizeSourceKey(item.sourceId) ==
+                  artSourceKey,
         );
       }
     } else {
       bookmarkedIds.add(art.id);
       if (!sourceCapabilities.isPixivBacked(art.sourceId)) {
         externalBookmarkItems.removeWhere(
-          (item) => item.id == art.id && item.sourceId == art.sourceId,
+          (item) =>
+              item.id == art.id &&
+              PtiloActiveSiteContext.normalizeSourceKey(item.sourceId) ==
+                  artSourceKey,
         );
         externalBookmarkItems.insert(0, art);
       }
@@ -655,10 +662,15 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
           changed = true;
         }
       } else {
+        final cleanSourceKey = PtiloActiveSiteContext.normalizeSourceKey(
+          cleanSource,
+        );
         final merged = <PtiloArtworkItem>[
           ...hydrated,
           for (final existing in externalBookmarkItems)
-            if (existing.sourceId != cleanSource) existing,
+            if (PtiloActiveSiteContext.normalizeSourceKey(existing.sourceId) !=
+                cleanSourceKey)
+              existing,
         ];
         if (merged.length != externalBookmarkItems.length ||
             hydrated.isNotEmpty) {

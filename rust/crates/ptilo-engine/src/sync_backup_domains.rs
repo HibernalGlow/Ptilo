@@ -679,9 +679,16 @@ pub fn restore_collections(
             let preview = bo.get("previewUrl").and_then(Value::as_str).unwrap_or("");
             let saved = bo.get("savedAt").and_then(Value::as_i64).unwrap_or(now_ms);
             let _ = conn.execute(
-                "INSERT OR REPLACE INTO ptilo_local_source_bookmarks \
+                "INSERT INTO ptilo_local_source_bookmarks \
                  (canonicalKey, sourceId, nativeId, title, authorName, previewUrl, savedAt) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7);",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                 ON CONFLICT(canonicalKey) DO UPDATE SET \
+                 sourceId = excluded.sourceId, \
+                 nativeId = excluded.nativeId, \
+                 title = CASE WHEN excluded.title != '' THEN excluded.title ELSE ptilo_local_source_bookmarks.title END, \
+                 authorName = CASE WHEN excluded.authorName != '' THEN excluded.authorName ELSE ptilo_local_source_bookmarks.authorName END, \
+                 previewUrl = CASE WHEN excluded.previewUrl != '' THEN excluded.previewUrl ELSE ptilo_local_source_bookmarks.previewUrl END, \
+                 savedAt = MAX(ptilo_local_source_bookmarks.savedAt, excluded.savedAt);",
                 params![key, sid, nid, title, author, preview, saved],
             );
             count += 1;

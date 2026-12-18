@@ -53,6 +53,7 @@ extension PtiloWorkspaceCollectionLoads on PtiloWorkspaceController {
     final accountsFuture = _safeCall(() => client.listAccounts());
     final tasksFuture = _safeCall(() => client.listDownloadTasks());
     final bmFuture = loadBookmarksAndHistory(refresh: true);
+    final extFuture = hydrateExternalFollowsAndBookmarks();
     final syncFuture = syncQuickReviewCloudSilently();
 
     final auth = await authFuture;
@@ -64,7 +65,7 @@ extension PtiloWorkspaceCollectionLoads on PtiloWorkspaceController {
     if (loadedTasks != null) downloadTasks = loadedTasks;
     _notifyWorkspaceListeners();
 
-    await Future.wait([bmFuture, syncFuture]);
+    await Future.wait([bmFuture, extFuture, syncFuture]);
   }
 
   void _invalidateBookmarkHistory() {

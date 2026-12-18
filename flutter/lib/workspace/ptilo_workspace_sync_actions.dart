@@ -58,6 +58,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     if (pools != null) localPools = pools;
     await syncQuickReviewForActiveAccount();
     await restoreQuickReviewWorks();
+    await hydrateExternalFollowsAndBookmarks();
     await onCloudSyncApplied?.call();
     await reloadBookmarkStatesFromStore();
     _notifyWorkspaceListeners();

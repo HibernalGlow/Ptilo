@@ -112,7 +112,8 @@ extension _FeedViews on PtiloWorkspaceController {
         (rankingItems.length << 12) ^
         (followingItems.length << 16) ^
         (remoteSearchItems.length << 20) ^
-        (remoteBookmarkItems.length << 24);
+        (remoteBookmarkItems.length << 24) ^
+        (externalBookmarkItems.length << 28);
     final cached = _knownPoolCache;
     if (cached != null &&
         cached.$1 == _notifyGeneration &&
@@ -132,7 +133,7 @@ extension _FeedViews on PtiloWorkspaceController {
       if (!isLiveBackend) PtiloWorkspaceController.catalog,
     ]) {
       for (final item in list) {
-        map.putIfAbsent(item.id, () => item);
+        map.putIfAbsent('${item.sourceId}:${item.id}', () => item);
       }
     }
     final result = map.values.toList(growable: false);
