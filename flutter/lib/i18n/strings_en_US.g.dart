@@ -1094,6 +1094,7 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get tab_me => 'Me';
 	@override String get tab_downloads => 'Downloads';
 	@override String get tab_settings => 'Settings';
+	@override String get tab_browser => 'Browser';
 	@override String get network_direct_2 => 'Network & Direct';
 	@override String get proxy_free_direct_ech_quic_doh_image_host_mirrors_and_network_diagnostics => 'Proxy-free direct, ECH/QUIC, DoH, image-host mirrors and network diagnostics';
 	@override String get multi_source_booru_2 => 'Multi-source & Booru';
@@ -2764,6 +2765,7 @@ extension on TranslationsEnUs {
 			'ptilo.tab_me' => 'Me',
 			'ptilo.tab_downloads' => 'Downloads',
 			'ptilo.tab_settings' => 'Settings',
+			'ptilo.tab_browser' => 'Browser',
 			'ptilo.network_direct_2' => 'Network & Direct',
 			'ptilo.proxy_free_direct_ech_quic_doh_image_host_mirrors_and_network_diagnostics' => 'Proxy-free direct, ECH/QUIC, DoH, image-host mirrors and network diagnostics',
 			'ptilo.multi_source_booru_2' => 'Multi-source & Booru',

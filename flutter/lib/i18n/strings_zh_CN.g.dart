@@ -3183,6 +3183,9 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '设置'
 	String get tab_settings => '设置';
 
+	/// zh-CN: '浏览器'
+	String get tab_browser => '浏览器';
+
 	/// zh-CN: '网络与直连'
 	String get network_direct_2 => '网络与直连';
 
@@ -6042,6 +6045,7 @@ extension on Translations {
 			'ptilo.tab_me' => '我的',
 			'ptilo.tab_downloads' => '下载',
 			'ptilo.tab_settings' => '设置',
+			'ptilo.tab_browser' => '浏览器',
 			'ptilo.network_direct_2' => '网络与直连',
 			'ptilo.proxy_free_direct_ech_quic_doh_image_host_mirrors_and_network_diagnostics' => '免代理直连、ECH/QUIC、DoH、图床镜像与网络诊断',
 			'ptilo.multi_source_booru_2' => '多图源与 Booru',
