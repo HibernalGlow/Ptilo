@@ -12,6 +12,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/shell/ptilo_direct_site_catalog.dart';
+import 'package:ptilo_flutter/shell/ptilo_host_module_switcher.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_logo.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_editor_dialog.dart';
@@ -19,6 +20,7 @@ import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 import 'package:ptilo_flutter/shell/ptilo_window_startup_scheduler.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+export 'package:ptilo_flutter/shell/ptilo_host_module_switcher.dart';
 export 'package:ptilo_flutter/shell/ptilo_workspace_editor_dialog.dart'
     show showPtiloWorkspaceEditorDialog;
 
@@ -50,7 +52,11 @@ List<VenireSidebarWorkspaceItem> _directSiteSwitcherItems({
   double logoSize = 24,
 }) {
   final windowService = VenireShellScope.maybeOf(context)?.windowService;
-  return [
+  final hostModules = buildPtiloHostModuleSwitcherItems(
+    context,
+    logoSize: logoSize,
+  );
+  final directItems = [
     for (final entry in entries)
       entry.toSidebarItem(
         context: context,
@@ -101,6 +107,9 @@ List<VenireSidebarWorkspaceItem> _directSiteSwitcherItems({
         openInNewWindowTooltip: '在新窗口打开',
       ),
   ];
+  if (hostModules.isEmpty) return directItems;
+  if (directItems.isEmpty) return hostModules;
+  return [directItems.first, ...hostModules, ...directItems.skip(1)];
 }
 
 Future<void> openPtiloSiteInWindow(
@@ -215,6 +224,10 @@ VenireSidebarWorkspaceConfig buildPtiloSidebarWorkspaceConfig({
     activeLeading: _activeLogo(registry.activeWorkspace, 30),
     onSelectWorkspace: (targetId) {
       if (targetId == resolvedActiveId) return;
+      if (isPtiloHostModuleTarget(targetId)) {
+        unawaited(handlePtiloHostModuleTarget(context, targetId));
+        return;
+      }
       onSwitchWorkspace(targetId);
     },
     onManageWorkspaces: () => showPtiloWorkspaceManagerDialog(
@@ -376,6 +389,10 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
     final targetId = result.selectedWorkspaceId;
     if (targetId != null) {
       if (targetId == resolvedActiveId) return;
+      if (isPtiloHostModuleTarget(targetId)) {
+        await handlePtiloHostModuleTarget(context, targetId);
+        return;
+      }
       final scope = PtiloWorkspaceSwitcherScope.maybeOf(context);
       if (scope != null) {
         await scope.onSwitchWorkspace(targetId);
@@ -600,6 +617,9 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                     }
                     final nextId = result.selectedWorkspaceId;
                     if (nextId != null && nextId != resolvedActiveId) {
+                      if (await handlePtiloHostModuleTarget(context, nextId)) {
+                        return;
+                      }
                       await scope.onSwitchWorkspace(nextId);
                     }
                   },
@@ -698,9 +718,12 @@ class PtiloWorkspaceSwitcherWidget extends StatelessWidget {
           isEditing: isEditing,
           borderless: borderless,
           onSelectWorkspace: (id) {
-            if (id != resolvedActiveId) {
-              scope.onSwitchWorkspace(id);
+            if (id == resolvedActiveId) return;
+            if (isPtiloHostModuleTarget(id)) {
+              unawaited(handlePtiloHostModuleTarget(context, id));
+              return;
             }
+            scope.onSwitchWorkspace(id);
           },
           onManageWorkspaces: () => showPtiloWorkspaceManagerDialog(
             context,

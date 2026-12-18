@@ -261,6 +261,10 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
   }
 
   Future<void> _switchActiveWorkspace(String targetWorkspaceId) async {
+    if (isPtiloHostModuleTarget(targetWorkspaceId)) {
+      await handlePtiloHostModuleTarget(context, targetWorkspaceId);
+      return;
+    }
     if (widget.siteWindowKey != null) {
       final windowService = VenireShellScope.maybeOf(context)?.windowService;
       if (windowService?.supportsWindowInstances != true) return;
