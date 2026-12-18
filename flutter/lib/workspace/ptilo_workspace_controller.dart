@@ -95,10 +95,12 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   PtiloWorkspaceController({
     PtiloCoreClient? client,
+    VenireSecureStore? syncVault,
     ContentSourceRegistry? sourceRegistry,
     PtiloSiteCredentialVault? siteCredentialVault,
     this.dispatcher,
   }) : _owner = null,
+       syncVault = syncVault ?? FlutterVenireSecureStore.withMacOsLoginKeychainFallback(),
        client = client ?? PtiloCoreClient(),
        sourceRegistry = sourceRegistry ?? ContentSourceRegistry.instance {
     this.siteCredentialVault =
@@ -137,6 +139,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   PtiloWorkspaceController._search(PtiloWorkspaceController owner)
     : _owner = owner,
       client = owner.client,
+      syncVault = owner.syncVault,
       dispatcher = owner.dispatcher,
       sourceRegistry = owner.sourceRegistry {
     siteCredentialVault = owner.siteCredentialVault;
@@ -145,6 +148,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   final CapabilityDispatcher? dispatcher;
   @override
+  final VenireSecureStore syncVault;
   final PtiloCoreClient client;
   late final PtiloXClient xClient = _owner?.xClient ?? PtiloXClient(client);
   final Map<String, ({String? handle, String? avatarUrl, String? displayName})>

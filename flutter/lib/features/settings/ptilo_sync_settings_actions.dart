@@ -125,7 +125,7 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
       }
       _webDavUserCtrl.text = creds.username.trim();
       _webDavPassCtrl.text = creds.password;
-      await _persistConfig(overrideProvider: 'WEBDAV');
+      await _verifyAndSave();
       if (!mounted) return;
       _updateState(() {
         _webDavPassCtrl.clear();
@@ -170,7 +170,7 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
       if (res.ok) await _loadSyncStatus();
       if (!mounted) return;
       _updateState(() {
-        _statusMessage = res.message;
+        _statusMessage = _message(res.message);
         _statusIsError = !res.ok;
       });
     } catch (e) {
@@ -229,7 +229,7 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
           await widget.settingsStore.hydrate();
           if (!mounted) return;
           _updateState(() {
-            _statusMessage = res.message;
+            _statusMessage = _message(res.message);
             _statusIsError = false;
           });
         } catch (e) {
@@ -252,17 +252,18 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
       _statusIsError = false;
     });
     try {
-      await _persistConfig();
-      final res = await widget.controller.client.testSyncConnection();
+      final message = await _verifyAndSave();
       if (!mounted) return;
       _updateState(() {
-        _statusMessage = res.message;
-        _statusIsError = !res.ok;
+        _statusMessage = message;
+        _statusIsError = false;
       });
     } catch (e) {
       if (!mounted) return;
       _updateState(() {
-        _statusMessage = t.ptilo.connection_test_failed_e(ph1: e);
+        _statusMessage = t.ptilo.connection_test_failed_e(
+          ph1: _message(e.toString()),
+        );
         _statusIsError = true;
       });
     } finally {
@@ -277,11 +278,13 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
       _statusIsError = false;
     });
     try {
-      await _persistConfig();
+      await _verifyAndSave(test: false);
+      if (!mounted) return;
       await widget.controller.quickReview.pendingPersistence;
       await widget.settingsStore.flushSettingsWrites();
       final res = await widget.controller.client.runCloudSyncNow(
         conflictPolicy: _conflictPolicy,
+        githubToken: await _token(),
       );
       if (res.ok) {
         final dir = res.direction.toUpperCase();
@@ -297,7 +300,7 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
       }
       if (!mounted) return;
       _updateState(() {
-        _statusMessage = res.message;
+        _statusMessage = _message(res.message);
         _statusIsError = !res.ok;
         if (res.lastTimestamp > 0) {
           _lastTimestamp = res.lastTimestamp;
@@ -307,7 +310,7 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
     } catch (e) {
       if (!mounted) return;
       _updateState(() {
-        _statusMessage = t.ptilo.sync_failed_e(ph1: e);
+        _statusMessage = t.ptilo.sync_failed_e(ph1: _message(e.toString()));
         _statusIsError = true;
       });
     } finally {
@@ -322,19 +325,23 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
       _statusIsError = false;
     });
     try {
-      await _persistConfig();
+      if (_form.currentState?.validate() == false) return;
       final target = _githubRepoCtrl.text.trim().isEmpty
           ? 'ptilo-sync-backup'
           : _githubRepoCtrl.text.trim();
-      final res = await widget.controller.client.createGithubSyncRepo(target);
+      final res = await widget.controller.client.createGithubSyncRepo(
+        target,
+        githubToken: await _token(),
+      );
       if (!mounted) return;
       _updateState(() {
         if (res.fullName.isNotEmpty) {
           _githubRepoCtrl.text = res.fullName;
         }
-        _statusMessage = res.message;
+        _statusMessage = _message(res.message);
         _statusIsError = !res.ok;
       });
+      if (res.ok) await _verifyAndSave();
     } catch (e) {
       if (!mounted) return;
       _updateState(() {
@@ -379,7 +386,7 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
       await widget.settingsStore.hydrate();
       if (!mounted) return;
       _updateState(() {
-        _statusMessage = res.message;
+        _statusMessage = _message(res.message);
         _statusIsError = false;
       });
     } catch (e) {

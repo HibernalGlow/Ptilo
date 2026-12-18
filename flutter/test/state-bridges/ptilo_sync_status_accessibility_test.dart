@@ -20,6 +20,8 @@ void main() {
       final client = PtiloCoreClient(transport: transport);
       await client.saveSyncConfig({
         'provider': 'WEBDAV',
+        'webDavUsername': 'tester',
+        'webDavPassword': 'example',
         'webDavUrl': 'https://example.test/dav/',
       });
       final controller = PtiloWorkspaceController(client: client);
@@ -27,11 +29,13 @@ void main() {
       addTearDown(controller.dispose);
       addTearDown(store.dispose);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PtiloSyncSettingsPane(
-              controller: controller,
-              settingsStore: store,
+        TranslationProvider(
+          child: MaterialApp(
+            home: Scaffold(
+              body: PtiloSyncSettingsPane(
+                controller: controller,
+                settingsStore: store,
+              ),
             ),
           ),
         ),

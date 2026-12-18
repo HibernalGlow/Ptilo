@@ -26,18 +26,20 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.indigo),
-        home: VenireViewportScope(
-          width: 1280,
-          viewportClass: VenireViewportClass.expanded,
-          inSwimlane: false,
-          child: PtiloSettingsView(
-            controller: controller,
-            settingsStore: store,
-            sidebarExpanded: true,
-            onToggleSidebarExpanded: () {},
-            initialSection: PtiloSettingSection.backup,
+      TranslationProvider(
+        child: MaterialApp(
+          theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.indigo),
+          home: VenireViewportScope(
+            width: 1280,
+            viewportClass: VenireViewportClass.expanded,
+            inSwimlane: false,
+            child: PtiloSettingsView(
+              controller: controller,
+              settingsStore: store,
+              sidebarExpanded: true,
+              onToggleSidebarExpanded: () {},
+              initialSection: PtiloSettingSection.backup,
+            ),
           ),
         ),
       ),
@@ -50,6 +52,14 @@ void main() {
     expect(find.text('Aa'), findsOneWidget);
 
     expect(find.byKey(const ValueKey('backup_live_preview')), findsOneWidget);
+    Future<void> stage(String name) async {
+      final node = find.byKey(ValueKey('ptilo_stage_node_backup.$name'));
+      await tester.ensureVisible(node);
+      await tester.tap(node);
+      await tester.pumpAndSettle();
+    }
+
+    await stage('import');
     expect(
       find.byKey(const ValueKey('ptilo_sync_import_zip_tile')),
       findsOneWidget,
@@ -60,6 +70,7 @@ void main() {
     );
 
     // 同步配置与导入现在共用一个舞台。
+    await stage('sync');
     final webdavChip = find.byKey(const ValueKey('sync_provider_WEBDAV'));
     await tester.ensureVisible(webdavChip);
     await tester.pumpAndSettle();

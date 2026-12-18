@@ -18,6 +18,9 @@ import 'package:ptilo_flutter/features/settings/ptilo_sync_actions_helper.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_sync_backup_sections.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+import 'sync_i18n/strings.g.dart' as sync;
+
+part 'ptilo_sync_login.dart';
 part 'ptilo_sync_settings_actions.dart';
 part 'ptilo_sync_path_dialog.dart';
 
@@ -91,6 +94,10 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
   bool _syncIncludeCollections = true;
   bool _syncIncludeTagDictionary = true;
   bool _syncIncludeEmojiReactions = true;
+  final _form = GlobalKey<FormState>();
+  bool _useVault = false, _useCli = false;
+  String _savedUrl = '', _savedUser = '';
+  Map<String, Object?> _savedLogin = {};
   bool _hasWebDavPass = false;
   bool _hasGithubToken = false;
   int _lastTimestamp = 0;
@@ -140,7 +147,15 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
     try {
       final data = await widget.controller.client.getSyncStatus();
       if (!mounted) return;
-      _applyStatusMap(data);
+      if (data['githubUseVault'] == true) {
+        final token = await widget.controller.syncVault.read(
+          PtiloWorkspaceSyncActions.tokenKey,
+        );
+        if (!mounted) return;
+        _applyStatusMap({...data, 'hasGithubToken': token?.isNotEmpty == true});
+      } else {
+        _applyStatusMap(data);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -159,6 +174,11 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
           ? '/Ptilo/ptilo-sync.json'
           : remotePath;
       _webDavUserCtrl.text = (data['webDavUsername'] as String?) ?? '';
+      _savedLogin = {...data};
+      _useVault = data['githubUseVault'] == true;
+      _useCli = Platform.isMacOS && data['githubUseCli'] == true;
+      _savedUrl = _webDavUrlCtrl.text.trim();
+      _savedUser = _webDavUserCtrl.text.trim();
       _hasWebDavPass = (data['hasWebDavPassword'] as bool?) ?? false;
 
       _githubRepoCtrl.text = (data['githubRepo'] as String?) ?? '';
@@ -203,7 +223,10 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
     });
   }
 
-  Future<void> _persistConfig({String? overrideProvider}) async {
+  Future<void> _persistConfig({
+    String? overrideProvider,
+    Map<String, Object?>? login,
+  }) async {
     if (!_configLoaded) {
       // 尚未读到后端配置：重试一次加载，仍失败则拒绝写入，绝不用默认值覆盖。
       await _loadSyncStatus();
@@ -211,25 +234,9 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
         throw StateError('sync config not loaded; refusing to overwrite');
       }
     }
-    final nextProvider = overrideProvider ?? _provider;
     final payload = <String, Object?>{
-      'provider': nextProvider,
-      'webDavUrl': _webDavUrlCtrl.text.trim(),
-      'webDavRemotePath': _webDavPathCtrl.text.trim().isEmpty
-          ? '/Ptilo/ptilo-sync.json'
-          : _webDavPathCtrl.text.trim(),
-      'webDavUsername': _webDavUserCtrl.text.trim(),
-      if (_webDavPassCtrl.text.isNotEmpty)
-        'webDavPassword': _webDavPassCtrl.text,
-      'githubRepo': _githubRepoCtrl.text.trim(),
-      'githubBranch': _githubBranchCtrl.text.trim().isEmpty
-          ? 'main'
-          : _githubBranchCtrl.text.trim(),
-      'githubFilePath': _githubPathCtrl.text.trim().isEmpty
-          ? 'ptilo-sync.json'
-          : _githubPathCtrl.text.trim(),
-      if (_githubTokenCtrl.text.trim().isNotEmpty)
-        'githubToken': _githubTokenCtrl.text.trim(),
+      if (overrideProvider == 'NONE') 'provider': 'NONE',
+      ...?login,
       'conflictPolicy': _conflictPolicy,
       'autoEnabled': _autoEnabled,
       'intervalMinutes': _intervalMinutes,
@@ -248,9 +255,13 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
     final saved = await widget.controller.client.saveSyncConfig(payload);
     if (!mounted) return;
     setState(() {
-      _provider = (saved['provider'] as String?) ?? nextProvider;
-      _hasWebDavPass = (saved['hasWebDavPassword'] as bool?) ?? _hasWebDavPass;
-      _hasGithubToken = (saved['hasGithubToken'] as bool?) ?? _hasGithubToken;
+      if (login != null) {
+        _hasWebDavPass =
+            (saved['hasWebDavPassword'] as bool?) ?? _hasWebDavPass;
+        if (!_useVault)
+          _hasGithubToken =
+              (saved['hasGithubToken'] as bool?) ?? _hasGithubToken;
+      }
     });
     unawaited(widget.controller.refreshCloudSyncSchedule());
   }
@@ -386,7 +397,8 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                       : (v) async {
                           if (!v) return;
                           setState(() => _provider = p);
-                          await _persistFromUi(overrideProvider: p);
+                          if (p == 'NONE')
+                            await _persistFromUi(overrideProvider: p);
                         },
                 ),
             ],
@@ -499,8 +511,9 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                       ),
                   ],
                   onChanged: (p) async {
+                    if (_busy || !_configLoaded) return;
                     setState(() => _provider = p);
-                    await _persistFromUi(overrideProvider: p);
+                    if (p == 'NONE') await _persistFromUi(overrideProvider: p);
                   },
                 ),
               ],
@@ -604,143 +617,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                         style: Theme.of(context).textTheme.bodySmall
                             ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
-                    if (_provider == 'WEBDAV') ...[
-                      TextField(
-                        key: const ValueKey('sync_webdav_url'),
-                        controller: _webDavUrlCtrl,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          labelText: t
-                              .ptilo
-                              .webdav_server_address_e_g_https_dav_jianguoyun_com_dav,
-                        ),
-                      ),
-                      if (_webDavUrlCtrl.text.trim().startsWith('http://')) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          t
-                              .ptilo
-                              .a_plaintext_http_address_was_detected_credentials_could_leak_https_is_strongly_recommended,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: scheme.error),
-                        ),
-                      ],
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: const ValueKey('sync_webdav_path'),
-                        controller: _webDavPathCtrl,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          labelText: t.ptilo.remote_file_path,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              key: const ValueKey('sync_webdav_user'),
-                              controller: _webDavUserCtrl,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                labelText: t.ptilo.username,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              key: const ValueKey('sync_webdav_pass'),
-                              controller: _webDavPassCtrl,
-                              obscureText: true,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                labelText: _hasWebDavPass
-                                    ? t
-                                          .ptilo
-                                          .password_app_password_saved_leave_blank_to_keep
-                                    : t.ptilo.password_app_password,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        t
-                            .ptilo
-                            .credentials_are_stored_only_in_local_restricted_storage_and_never_exported_with_config_jianguoyun_enables_manifest_fingerprint_protection_automatically,
-                        style: Theme.of(context).textTheme.labelSmall
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                    if (_provider == 'GITHUB') ...[
-                      TextField(
-                        key: const ValueKey('sync_github_token'),
-                        controller: _githubTokenCtrl,
-                        obscureText: true,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          labelText: _hasGithubToken
-                              ? t
-                                    .ptilo
-                                    .github_personal_access_token_saved_leave_blank_to_keep
-                              : t
-                                    .ptilo
-                                    .github_personal_access_token_repo_scope_required,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 14,
-                            child: TextField(
-                              key: const ValueKey('sync_github_repo'),
-                              controller: _githubRepoCtrl,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                labelText: t.ptilo.repository_owner_repo,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 6,
-                            child: TextField(
-                              key: const ValueKey('sync_github_branch'),
-                              controller: _githubBranchCtrl,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                labelText: t.ptilo.branch,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: const ValueKey('sync_github_path'),
-                        controller: _githubPathCtrl,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          labelText: t.ptilo.sync_file_path,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      FilledButton.tonal(
-                        key: const ValueKey('sync_github_create_repo_btn'),
-                        onPressed:
-                            (_busy ||
-                                (_githubTokenCtrl.text.trim().isEmpty &&
-                                    !_hasGithubToken))
-                            ? null
-                            : _handleCreateGithubRepo,
-                        child: Text(t.ptilo.create_default_private_repo),
-                      ),
-                    ],
+                    if (_provider != 'NONE') _loginFields(),
                     if (_provider != 'NONE') ...[
                       const SizedBox(height: 12),
                       Wrap(
@@ -750,7 +627,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                           OutlinedButton(
                             key: const ValueKey('sync_test_connection_btn'),
                             onPressed: _busy ? null : _handleTestConnection,
-                            child: Text(t.ptilo.save_test),
+                            child: Text(_labels.verify),
                           ),
                           FilledButton.icon(
                             key: const ValueKey('sync_now_btn'),

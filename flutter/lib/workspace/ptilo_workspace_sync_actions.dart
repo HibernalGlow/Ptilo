@@ -1,6 +1,14 @@
 part of 'ptilo_workspace_controller.dart';
 
 extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
+  static const tokenKey = 'ptilo.sync.github.token';
+  Future<String?> cloudToken([Map<String, Object?>? config]) async {
+    final status = config ?? await client.getSyncStatus();
+    if (status['provider'] != 'GITHUB' || status['githubUseVault'] != true)
+      return null;
+    return await syncVault.read(tokenKey) ?? '';
+  }
+
   Future<void> addComment(String workId, String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
@@ -174,7 +182,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
       await quickReview.pendingPersistence;
       await beforeCloudSyncFlush?.call();
       if (_disposed) return;
-      final res = await client.runCloudSyncNow();
+      final res = await client.runCloudSyncNow(githubToken: await cloudToken());
       if (_disposed || !res.ok) return;
       _notifyRemoteOverwrite(res.overwrittenSettings);
       final dir = res.direction.toUpperCase();
@@ -254,7 +262,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
       await quickReview.pendingPersistence;
       await beforeCloudSyncFlush?.call();
       if (_disposed) return;
-      final res = await client.runCloudSyncNow();
+      final res = await client.runCloudSyncNow(githubToken: await cloudToken());
       lastSyncStatus = res.lastSummary.isNotEmpty
           ? res.lastSummary
           : res.message;
