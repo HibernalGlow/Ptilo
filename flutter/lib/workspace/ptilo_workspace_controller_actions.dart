@@ -383,6 +383,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     if (willResume) {
       await _safeCall(() => client.resumeDownloadTask(taskId));
     } else {
+      backgroundDownloads.cancel(taskId);
       _cancelDownloadProgressNotify(taskId);
       await _safeCall(() => client.pauseDownloadTask(taskId));
     }
@@ -407,6 +408,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       _notifyWorkspaceListeners();
       return;
     }
+    backgroundDownloads.cancel(taskId);
     _cancelDownloadProgressNotify(taskId);
     await _safeCall(() => client.cancelDownloadTask(taskId));
     if (stateStore.revision > 0) {
@@ -542,10 +544,17 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       '共 ${failed.length} 项',
       emitSystemNotification: false,
     );
-    for (final task in failed) {
-      if (_disposed) return;
-      await retryDownloadTask(task.taskId);
-    }
+    await Future.wait([
+      for (final task in failed)
+        backgroundDownloads.schedule(
+          'retry:${task.taskId}',
+          () async {
+            if (_disposed) return;
+            await retryDownloadTask(task.taskId);
+          },
+          shouldRetry: (_) => false,
+        ),
+    ]);
   }
 
   Future<void> deleteDownloadTask(String taskId) async {
@@ -553,6 +562,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       _notifyWorkspaceListeners();
       return;
     }
+    backgroundDownloads.cancel(taskId);
     _cancelDownloadProgressNotify(taskId);
     await _safeCall(() => client.deleteDownloadTask(taskId));
     downloadTasks = downloadTasks

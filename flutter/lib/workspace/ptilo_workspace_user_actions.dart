@@ -100,7 +100,10 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
   }
 
-  Future<void> toggleBookmark(PtiloArtworkItem art) async {
+  Future<void> toggleBookmark(
+    PtiloArtworkItem art, {
+    bool allowAutoDownload = true,
+  }) async {
     final scope = similarity.scope;
     final wasBookmarked = bookmarkedIds.contains(art.id);
     if (wasBookmarked && !bookmarkAllowUnbookmark) {
@@ -270,7 +273,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
           avatarUrl: art.authorAvatarUrl,
         );
       }
-      if (bookmarkAutoDownloadAfterStar) {
+      if (allowAutoDownload && bookmarkAutoDownloadAfterStar) {
         await enqueueDownload(art);
       }
     }

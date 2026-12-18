@@ -1,6 +1,26 @@
 part of 'ptilo_workspace_controller.dart';
 
 extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
+  void attachReactionBatchAddHook(
+    Future<void> Function(PtiloArtworkItem art, List<String> emojiIds) hook,
+  ) => workspace._reactionBatchAddHook = hook;
+
+  void detachReactionBatchAddHook(
+    Future<void> Function(PtiloArtworkItem art, List<String> emojiIds) hook,
+  ) {
+    if (workspace._reactionBatchAddHook == hook) {
+      workspace._reactionBatchAddHook = null;
+    }
+  }
+
+  void updateDownloadAutomation(PtiloDownloadAutomationConfig next) {
+    if (downloadAutomation == next) return;
+    downloadAutomation = next;
+    backgroundDownloads.maxConcurrent = next.effectiveMaxConcurrent;
+    backgroundDownloads.maxRetries = next.effectiveMaxRetries;
+    _scheduleCoalescedNotify();
+  }
+
   Future<void> downloadSiteFile(
     MediaWork work,
     CreatorPostAttachment file,
@@ -11,15 +31,19 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
       throw StateError('Attachment unavailable');
     }
     final dir = await resolveDownloadDirectory();
-    await client.enqueueAndExecuteExternalDownload(
-      sourceId: work.sourceId,
-      nativeId: work.id,
-      title: file.name,
-      mediaUrl: file.url,
-      mediaHeaders: publicMediaHeaders(work),
-      fileAttachment: file.kind != 'video',
-      videoAttachment: file.kind == 'video',
-      rootDir: dir.isEmpty ? null : dir,
+    await backgroundDownloads.schedule(
+      '${work.sourceId}:${work.id}:file:${file.name}',
+      () => client.enqueueAndExecuteExternalDownload(
+        sourceId: work.sourceId,
+        nativeId: work.id,
+        title: file.name,
+        mediaUrl: file.url,
+        mediaHeaders: publicMediaHeaders(work),
+        fileAttachment: file.kind != 'video',
+        videoAttachment: file.kind == 'video',
+        rootDir: dir.isEmpty ? null : dir,
+      ),
+      shouldRetry: _isRetryableDownloadError,
     );
     if (!_disposed) await refreshDownloadTasks();
   }
@@ -30,6 +54,7 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
     final canonicalKey = '${art.sourceId}:${art.id}';
     if (!_saveWhileReadingInFlight.add(canonicalKey)) return;
     try {
+      if (backgroundDownloads.isTracked(canonicalKey)) return;
       final matching = downloadTasks.where(
         (t) =>
             t.taskId == canonicalKey || t.taskId.startsWith('$canonicalKey:'),
@@ -53,7 +78,7 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
         }
         if (allPresent) return;
       }
-      await enqueueDownload(art, silent: true);
+      await enqueueDownload(art, silent: true, isSaveWhileReading: true);
     } finally {
       _saveWhileReadingInFlight.remove(canonicalKey);
     }
@@ -73,9 +98,66 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
           return true;
         })
         .toList(growable: false);
-    for (final task in pending) {
-      if (_disposed) return;
-      await retryDownloadTask(task.taskId, silent: true);
+    if (pending.isEmpty) return;
+    await Future.wait([
+      for (final task in pending)
+        backgroundDownloads.schedule(
+          'resume:${task.taskId}',
+          () async {
+            if (_disposed) return;
+            await retryDownloadTask(task.taskId, silent: true);
+          },
+          shouldRetry: (_) => false,
+        ),
+    ]);
+  }
+
+  Future<void> _runPostDownloadAutomation(
+    PtiloArtworkItem art, {
+    required bool isSaveWhileReading,
+  }) async {
+    if (_disposed) return;
+    final cfg = downloadAutomation;
+    if (!cfg.hasAnyPostAction) return;
+    if (isSaveWhileReading && !cfg.applyOnSaveWhileReading) return;
+
+    if (cfg.autoBookmark && !bookmarkedIds.contains(art.id)) {
+      await _safeCall(() => toggleBookmark(art, allowAutoDownload: false));
+    }
+    if (_disposed) return;
+
+    if (cfg.autoReact && cfg.autoReactEmojiIds.isNotEmpty) {
+      final emojiIds = cfg.autoReactEmojiIds;
+      final hook = workspace._reactionBatchAddHook;
+      if (hook != null) {
+        await _safeCall(() => hook(art, emojiIds));
+      } else {
+        await _safeCall(() async {
+          final canonicalKey = '${art.sourceId}:${art.id}';
+          final res = await client.batchApplyReactions(
+            subject: PtiloReactionSubject.artwork,
+            subjectKeys: [canonicalKey],
+            addEmojiIds: emojiIds,
+            accountId: activeAccountId,
+          );
+          if (!_disposed &&
+              (res.updatedCount > 0 || res.items.any((e) => e.isKept))) {
+            syncArtworkKeptFromReaction(art, kept: true);
+          }
+        });
+      }
+    }
+    if (_disposed) return;
+
+    if (cfg.autoKeep && !isArtworkKept(art)) {
+      await _safeCall(() => toggleKeep(art));
+    }
+    if (_disposed) return;
+
+    if (cfg.autoWatchLater &&
+        art.numericId > 0 &&
+        !watchLaterItems.any((e) => e.workId == art.numericId)) {
+      await _safeCall(() => toggleWatchLater(art));
     }
   }
 
@@ -83,15 +165,20 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
     PtiloArtworkItem art, {
     BuildContext? context,
     bool silent = false,
+    bool isSaveWhileReading = false,
   }) async {
+    final effectiveSilent = silent || downloadAutomation.silentBackground;
     final canonicalKey = '${art.sourceId}:${art.id}';
-    final existingActive = downloadTasks.any(
-      (t) =>
-          (t.taskId == canonicalKey || t.taskId.startsWith('$canonicalKey:')) &&
-          (t.status == 'downloading' || t.status == 'queued'),
-    );
+    final existingActive =
+        backgroundDownloads.isTracked(canonicalKey) ||
+        downloadTasks.any(
+          (t) =>
+              (t.taskId == canonicalKey ||
+                  t.taskId.startsWith('$canonicalKey:')) &&
+              (t.status == 'downloading' || t.status == 'queued'),
+        );
     if (existingActive) {
-      if (!silent) {
+      if (!effectiveSilent) {
         _notifyDownloadStatus(
           '已在下载队列中',
           art.title,
@@ -110,7 +197,7 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
       if (telegramTarget == null) {
         if (!_disposed) {
           lastBackendError = 'INVALID_TELEGRAM_TARGET';
-          if (!silent) {
+          if (!effectiveSilent) {
             final strings = context != null && context.mounted
                 ? siteStrings(context)
                 : siteStringsForLanguage(
@@ -128,296 +215,297 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
       }
     }
 
-    MediaWork? original;
-    if (!sourceCapabilities.isPixivBacked(art.sourceId) &&
-        !isTelegram &&
-        !isX) {
-      try {
-        original = await resolveSiteOriginal(art);
-        if (_disposed) return;
-        art = externalWorkToArtworkItem(original);
-      } catch (_) {
-        if (!_disposed) {
-          lastBackendError = 'NO_MEDIA_URL';
-          if (!silent) {
-            final strings = context != null && context.mounted
-                ? siteStrings(context)
-                : siteStringsForLanguage(
-                    LocaleSettings.currentLocale.languageCode,
-                  );
-            _notifyDownloadStatus(
-              strings.missingOriginal,
-              art.title,
-              tone: VenireTone.error,
-              context: context != null && context.mounted ? context : null,
-            );
-          }
-        }
-        return;
-      }
-    }
-    unawaited(
-      _safeCall(
-        () => client.saveSharedWorkMetadata(
-          source: art.sourceId,
-          workId: art.id,
-          metadata: _artworkToSharedMetadataJson(art),
-        ),
-      ),
-    );
-
-    final baseDir = await resolveDownloadDirectory();
-    final relDir = _resolveRelativeDownloadDir(art);
     final displayTitle = art.title.trim().isNotEmpty
         ? art.title.trim()
         : '作品 #${art.id}';
-    final plannedPath = baseDir.isNotEmpty
-        ? '$baseDir/$relDir'
-        : resolveDownloadOutputPath(art, pageIndex: 0);
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final mediaUrl =
-        original?.originalUrl ??
-        (art.resolvedMediaUrls.isNotEmpty
-            ? art.resolvedMediaUrls.first
-            : art.previewUrl);
+    final willQueue =
+        backgroundDownloads.activeCount >= backgroundDownloads.maxConcurrent;
+    final initialStatus = willQueue ? 'queued' : 'downloading';
+    final initialMediaUrl = art.resolvedMediaUrls.isNotEmpty
+        ? art.resolvedMediaUrls.first
+        : art.previewUrl;
+    final initialPlannedPath = defaultDownloadDir.isNotEmpty
+        ? '$defaultDownloadDir/${_resolveRelativeDownloadDir(art)}'
+        : resolveDownloadOutputPath(art, pageIndex: 0);
 
     _upsertOptimisticTask(
       PtiloDownloadTaskSummary(
         taskId: canonicalKey,
         title: displayTitle,
         workId: art.numericId,
-        status: 'downloading',
-        outputPath: plannedPath,
-        progress: 0.08,
+        status: initialStatus,
+        outputPath: initialPlannedPath,
+        progress: willQueue ? 0.0 : 0.08,
         sourceId: art.sourceId,
         sourceDisplayName: sourceCapabilities.isPixivBacked(art.sourceId)
             ? 'Pixiv'
             : (isTelegram ? 'Telegram' : (isX ? 'X' : art.sourceId)),
         nativeId: art.id,
-        mediaUrl: mediaUrl,
+        mediaUrl: initialMediaUrl,
         createdAt: nowMs,
         updatedAt: nowMs,
       ),
     );
-    if (!silent) {
-      _notifyDownloadStatus(
-        '开始下载',
-        displayTitle,
-        context: context != null && context.mounted ? context : null,
-        taskId: canonicalKey,
-        outputPath: plannedPath,
-        systemPhase: PtiloDownloadNotifyPhase.progress,
-      );
-    }
 
-    // Rust owns the external-media queue in this database. Mirroring the same
-    // task through the shared host queue races booru_download.enqueue and can
-    // seed it with plannedPath, which is a directory rather than a file path.
-    if (stateStore.revision > 0 &&
-        sourceCapabilities.isPixivBacked(art.sourceId)) {
+    if (downloadAutomation.trigger ==
+        PtiloDownloadPostActionTrigger.onEnqueue) {
       unawaited(
-        _safeCall(
-          () => stateStore.enqueueDownload(
-            taskId: canonicalKey,
-            source: mediaUrl.isNotEmpty ? mediaUrl : art.sourceId,
-            title: displayTitle,
-            targetPath: plannedPath,
-          ),
+        _runPostDownloadAutomation(
+          art,
+          isSaveWhileReading: isSaveWhileReading,
         ),
       );
     }
 
-    try {
-      if (telegramTarget != null) {
-        final tgResult = await client.telegramDownloadMedia(
-          telegramTarget.chatId,
-          telegramTarget.messageId,
-          title: displayTitle,
-          rootDir: baseDir.isNotEmpty ? baseDir : null,
-        );
-        if (_disposed) return;
-        await refreshDownloadTasks();
-        final resolvedOut =
-            ((tgResult['destFilePath'] as String?) ?? '').trim().isNotEmpty
-            ? (tgResult['destFilePath'] as String).trim()
-            : plannedPath;
-        if (!silent) {
-          _notifyDownloadStatus(
-            '下载完成',
-            '$displayTitle · 已保存至 .freya 下载目录',
-            tone: VenireTone.success,
-            context: context != null && context.mounted ? context : null,
-            taskId: canonicalKey,
-            outputPath: resolvedOut,
-            systemPhase: PtiloDownloadNotifyPhase.completed,
-          );
-        }
-        return;
-      }
-      if (isX) {
-        final videos = art.videoUrls
-            .map((u) => u.trim())
-            .where((u) => u.isNotEmpty)
-            .toList(growable: false);
-        final videoSet = videos.toSet();
-        final photos = <String>[
-          for (final u in art.resolvedMediaUrls)
-            if (u.trim().isNotEmpty && !videoSet.contains(u.trim())) u.trim(),
-        ];
-        if (photos.isEmpty && videos.isEmpty) {
-          throw const PtiloBridgeError(
-            code: 'NO_MEDIA_URL',
-            message: '未找到可下载的 X 媒体地址',
-          );
-        }
-        String resolvedOut = plannedPath;
-        final totalCount = photos.length + videos.length;
-        for (var i = 0; i < photos.length; i++) {
-          final url = photos[i];
-          final effectiveHeaders = PtiloAsyncImage.effectiveNetworkHeadersFor(
-            url,
-            headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
-          );
-          final cacheKey = PtiloImageCacheCoordinator.externalKey(
-            url,
-            effectiveHeaders,
-          );
-          final cachedPath = await PtiloImageCacheCoordinator.instance
-              .existingPath(cacheKey);
-          final pageExt = _inferMediaExtension(url, fallback: 'jpg');
-          final pageDest = baseDir.isNotEmpty && i > 0
-              ? '$baseDir/x/${art.id}_p$i.$pageExt'
-              : null;
-          final pageTitle = photos.length > 1
-              ? '$displayTitle (${i + 1}/${photos.length})'
-              : displayTitle;
-          final extResult = await client.enqueueAndExecuteExternalDownload(
-            sourceId: 'x',
-            nativeId: art.id,
-            canonicalKeyOverride: i == 0 ? canonicalKey : '$canonicalKey:p$i',
-            slot: 'p$i',
-            sourceDisplayName: 'X',
-            title: pageTitle,
-            mediaUrl: url,
-            existingCachePath: cachedPath,
-            rootDir: baseDir.isNotEmpty ? baseDir : null,
-            destFilePath: pageDest,
-          );
-          final out = ((extResult['destFilePath'] as String?) ?? '').trim();
-          if (i == 0 && out.isNotEmpty) resolvedOut = out;
-        }
-        for (final videoUrl in videos) {
-          final extResult = await client.enqueueAndExecuteExternalDownload(
-            sourceId: 'x',
-            nativeId: art.id,
-            sourceDisplayName: 'X',
-            title: displayTitle,
-            mediaUrl: videoUrl,
-            videoAttachment: true,
-            rootDir: baseDir.isNotEmpty ? baseDir : null,
-          );
-          final out = ((extResult['destFilePath'] as String?) ?? '').trim();
-          if (photos.isEmpty && out.isNotEmpty) resolvedOut = out;
-        }
-        if (_disposed) return;
-        await refreshDownloadTasks();
-        if (!silent) {
-          final countLabel = totalCount > 1 ? '（共 $totalCount 项）' : '';
-          _notifyDownloadStatus(
-            '下载完成',
-            '$displayTitle$countLabel · 已保存至 .freya 下载目录',
-            tone: VenireTone.success,
-            context: context != null && context.mounted ? context : null,
-            taskId: canonicalKey,
-            outputPath: resolvedOut,
-            systemPhase: PtiloDownloadNotifyPhase.completed,
-          );
-        }
-        return;
-      }
-      if (sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0) {
-        final result = art.mediaType == PtiloMediaLens.novel
-            ? await client.downloadNovel(
-                art.numericId,
-                relativePath: relDir,
-                title: displayTitle,
-                authorName: art.artistName,
-                tags: art.tags,
-              )
-            : await client.downloadIllustration(
-                art.numericId,
-                relativePath: relDir,
-                title: displayTitle,
-              );
-        if (_disposed) return;
-        await refreshDownloadTasks();
-        final files = (result['files'] as List<Object?>?) ?? const [];
-        final resolvedOut =
-            ((result['outputPath'] as String?) ?? '').trim().isNotEmpty
-            ? (result['outputPath'] as String).trim()
-            : (files.isNotEmpty && files.first is String
-                  ? (files.first as String)
-                  : plannedPath);
-        if (!silent) {
-          final countLabel = files.length > 1 ? '（共 ${files.length} 页）' : '';
-          _notifyDownloadStatus(
-            '下载完成',
-            '$displayTitle$countLabel · 已保存至 .freya 下载目录',
-            tone: VenireTone.success,
-            context: context != null && context.mounted ? context : null,
-            taskId: canonicalKey,
-            outputPath: resolvedOut,
-            systemPhase: PtiloDownloadNotifyPhase.completed,
-          );
-        }
-        return;
-      }
+    if (!effectiveSilent) {
+      _notifyDownloadStatus(
+        willQueue ? '已加入后台队列' : '开始下载',
+        displayTitle,
+        context: context != null && context.mounted ? context : null,
+        taskId: canonicalKey,
+        outputPath: initialPlannedPath,
+        systemPhase: PtiloDownloadNotifyPhase.progress,
+      );
+    }
 
-      if (mediaUrl.trim().isEmpty) {
-        throw const PtiloBridgeError(
-          code: 'NO_MEDIA_URL',
-          message: '未找到可下载的原图地址',
-        );
-      }
-      final effectiveHeaders = PtiloAsyncImage.effectiveNetworkHeadersFor(
-        mediaUrl,
-        headers: original == null ? null : publicMediaHeaders(original),
+    var resolvedArt = art;
+    String plannedPath = initialPlannedPath;
+    String mediaUrl = initialMediaUrl;
+
+    try {
+      await backgroundDownloads.schedule(
+        canonicalKey,
+        () async {
+          if (_disposed) return;
+          MediaWork? original;
+          if (!sourceCapabilities.isPixivBacked(resolvedArt.sourceId) &&
+              !isTelegram &&
+              !isX) {
+            try {
+              original = await resolveSiteOriginal(resolvedArt);
+              if (_disposed) return;
+              resolvedArt = externalWorkToArtworkItem(original);
+            } catch (_) {
+              throw const PtiloBridgeError(
+                code: 'NO_MEDIA_URL',
+                message: '未找到可下载的原图地址',
+              );
+            }
+          }
+
+          unawaited(
+            _safeCall(
+              () => client.saveSharedWorkMetadata(
+                source: resolvedArt.sourceId,
+                workId: resolvedArt.id,
+                metadata: _artworkToSharedMetadataJson(resolvedArt),
+              ),
+            ),
+          );
+
+          final baseDir = await resolveDownloadDirectory();
+          final relDir = _resolveRelativeDownloadDir(resolvedArt);
+          plannedPath = baseDir.isNotEmpty
+              ? '$baseDir/$relDir'
+              : resolveDownloadOutputPath(resolvedArt, pageIndex: 0);
+          mediaUrl =
+              original?.originalUrl ??
+              (resolvedArt.resolvedMediaUrls.isNotEmpty
+                  ? resolvedArt.resolvedMediaUrls.first
+                  : resolvedArt.previewUrl);
+
+          // Rust owns the external-media queue in this database. Mirroring the
+          // same task through the shared host queue races booru_download.enqueue
+          // and can seed it with plannedPath, which is a directory rather than
+          // a file path.
+          if (stateStore.revision > 0 &&
+              sourceCapabilities.isPixivBacked(resolvedArt.sourceId)) {
+            unawaited(
+              _safeCall(
+                () => stateStore.enqueueDownload(
+                  taskId: canonicalKey,
+                  source: mediaUrl.isNotEmpty ? mediaUrl : resolvedArt.sourceId,
+                  title: displayTitle,
+                  targetPath: plannedPath,
+                ),
+              ),
+            );
+          }
+
+          String resolvedOut = plannedPath;
+          String countLabel = '';
+
+          if (telegramTarget != null) {
+            final tgResult = await client.telegramDownloadMedia(
+              telegramTarget.chatId,
+              telegramTarget.messageId,
+              title: displayTitle,
+              rootDir: baseDir.isNotEmpty ? baseDir : null,
+            );
+            if (_disposed) return;
+            final out = ((tgResult['destFilePath'] as String?) ?? '').trim();
+            if (out.isNotEmpty) resolvedOut = out;
+          } else if (isX) {
+            final videos = resolvedArt.videoUrls
+                .map((u) => u.trim())
+                .where((u) => u.isNotEmpty)
+                .toList(growable: false);
+            final videoSet = videos.toSet();
+            final photos = <String>[
+              for (final u in resolvedArt.resolvedMediaUrls)
+                if (u.trim().isNotEmpty && !videoSet.contains(u.trim()))
+                  u.trim(),
+            ];
+            if (photos.isEmpty && videos.isEmpty) {
+              throw const PtiloBridgeError(
+                code: 'NO_MEDIA_URL',
+                message: '未找到可下载的 X 媒体地址',
+              );
+            }
+            final totalCount = photos.length + videos.length;
+            for (var i = 0; i < photos.length; i++) {
+              final url = photos[i];
+              final effectiveHeaders = PtiloAsyncImage.effectiveNetworkHeadersFor(
+                url,
+                headers: resolvedArt.mediaHeaders.isEmpty
+                    ? null
+                    : resolvedArt.mediaHeaders,
+              );
+              final cacheKey = PtiloImageCacheCoordinator.externalKey(
+                url,
+                effectiveHeaders,
+              );
+              final cachedPath = await PtiloImageCacheCoordinator.instance
+                  .existingPath(cacheKey);
+              final pageExt = _inferMediaExtension(url, fallback: 'jpg');
+              final pageDest = baseDir.isNotEmpty && i > 0
+                  ? '$baseDir/x/${resolvedArt.id}_p$i.$pageExt'
+                  : null;
+              final pageTitle = photos.length > 1
+                  ? '$displayTitle (${i + 1}/${photos.length})'
+                  : displayTitle;
+              final extResult = await client.enqueueAndExecuteExternalDownload(
+                sourceId: 'x',
+                nativeId: resolvedArt.id,
+                canonicalKeyOverride:
+                    i == 0 ? canonicalKey : '$canonicalKey:p$i',
+                slot: 'p$i',
+                sourceDisplayName: 'X',
+                title: pageTitle,
+                mediaUrl: url,
+                existingCachePath: cachedPath,
+                rootDir: baseDir.isNotEmpty ? baseDir : null,
+                destFilePath: pageDest,
+              );
+              final out = ((extResult['destFilePath'] as String?) ?? '').trim();
+              if (i == 0 && out.isNotEmpty) resolvedOut = out;
+            }
+            for (final videoUrl in videos) {
+              final extResult = await client.enqueueAndExecuteExternalDownload(
+                sourceId: 'x',
+                nativeId: resolvedArt.id,
+                sourceDisplayName: 'X',
+                title: displayTitle,
+                mediaUrl: videoUrl,
+                videoAttachment: true,
+                rootDir: baseDir.isNotEmpty ? baseDir : null,
+              );
+              final out = ((extResult['destFilePath'] as String?) ?? '').trim();
+              if (photos.isEmpty && out.isNotEmpty) resolvedOut = out;
+            }
+            if (_disposed) return;
+            if (totalCount > 1) countLabel = '（共 $totalCount 项）';
+          } else if (sourceCapabilities.isPixivBacked(resolvedArt.sourceId) &&
+              resolvedArt.numericId > 0) {
+            final result = resolvedArt.mediaType == PtiloMediaLens.novel
+                ? await client.downloadNovel(
+                    resolvedArt.numericId,
+                    relativePath: relDir,
+                    title: displayTitle,
+                    authorName: resolvedArt.artistName,
+                    tags: resolvedArt.tags,
+                  )
+                : await client.downloadIllustration(
+                    resolvedArt.numericId,
+                    relativePath: relDir,
+                    title: displayTitle,
+                  );
+            if (_disposed) return;
+            final files = (result['files'] as List<Object?>?) ?? const [];
+            final out = ((result['outputPath'] as String?) ?? '').trim();
+            if (out.isNotEmpty) {
+              resolvedOut = out;
+            } else if (files.isNotEmpty && files.first is String) {
+              resolvedOut = files.first as String;
+            }
+            if (files.length > 1) countLabel = '（共 ${files.length} 页）';
+          } else {
+            if (mediaUrl.trim().isEmpty) {
+              throw const PtiloBridgeError(
+                code: 'NO_MEDIA_URL',
+                message: '未找到可下载的原图地址',
+              );
+            }
+            final effectiveHeaders = PtiloAsyncImage.effectiveNetworkHeadersFor(
+              mediaUrl,
+              headers: original == null ? null : publicMediaHeaders(original),
+            );
+            final cacheKey = PtiloImageCacheCoordinator.externalKey(
+              mediaUrl,
+              effectiveHeaders,
+            );
+            final cachedPath = await PtiloImageCacheCoordinator.instance
+                .existingPath(cacheKey);
+            final extResult = await client.enqueueAndExecuteExternalDownload(
+              sourceId: resolvedArt.sourceId,
+              nativeId: resolvedArt.id,
+              title: displayTitle,
+              mediaUrl: mediaUrl,
+              mediaHeaders: original == null
+                  ? const {}
+                  : publicMediaHeaders(original),
+              existingCachePath: cachedPath,
+              rootDir: baseDir.isNotEmpty ? baseDir : null,
+            );
+            if (_disposed) return;
+            final out = ((extResult['destFilePath'] as String?) ?? '').trim();
+            if (out.isNotEmpty) resolvedOut = out;
+          }
+
+          await refreshDownloadTasks();
+          if (downloadAutomation.trigger ==
+              PtiloDownloadPostActionTrigger.onComplete) {
+            await _runPostDownloadAutomation(
+              resolvedArt,
+              isSaveWhileReading: isSaveWhileReading,
+            );
+          }
+          if (!effectiveSilent && !_disposed) {
+            _notifyDownloadStatus(
+              '下载完成',
+              '$displayTitle$countLabel · 已保存至 .freya 下载目录',
+              tone: VenireTone.success,
+              context: context != null && context.mounted ? context : null,
+              taskId: canonicalKey,
+              outputPath: resolvedOut,
+              systemPhase: PtiloDownloadNotifyPhase.completed,
+            );
+          }
+        },
+        onStart: () {
+          if (_disposed) return;
+          final current = downloadTasks
+              .where((t) => t.taskId == canonicalKey)
+              .firstOrNull;
+          if (current != null && current.status == 'queued') {
+            _upsertOptimisticTask(
+              current.copyWith(status: 'downloading', progress: 0.08),
+            );
+          }
+        },
+        shouldRetry: _isRetryableDownloadError,
       );
-      final cacheKey = PtiloImageCacheCoordinator.externalKey(
-        mediaUrl,
-        effectiveHeaders,
-      );
-      final cachedPath = await PtiloImageCacheCoordinator.instance.existingPath(
-        cacheKey,
-      );
-      final extResult = await client.enqueueAndExecuteExternalDownload(
-        sourceId: art.sourceId,
-        nativeId: art.id,
-        title: displayTitle,
-        mediaUrl: mediaUrl,
-        mediaHeaders: original == null
-            ? const {}
-            : publicMediaHeaders(original),
-        existingCachePath: cachedPath,
-        rootDir: baseDir.isNotEmpty ? baseDir : null,
-      );
-      if (_disposed) return;
-      await refreshDownloadTasks();
-      final resolvedOut =
-          ((extResult['destFilePath'] as String?) ?? '').trim().isNotEmpty
-          ? (extResult['destFilePath'] as String).trim()
-          : plannedPath;
-      if (!silent) {
-        _notifyDownloadStatus(
-          '下载完成',
-          '$displayTitle · 已保存至 .freya 下载目录',
-          tone: VenireTone.success,
-          context: context != null && context.mounted ? context : null,
-          taskId: canonicalKey,
-          outputPath: resolvedOut,
-          systemPhase: PtiloDownloadNotifyPhase.completed,
-        );
-      }
     } catch (e) {
       if (_disposed) return;
       lastBackendError = '$e';
@@ -430,12 +518,12 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
           PtiloDownloadTaskSummary(
             taskId: canonicalKey,
             title: displayTitle,
-            workId: art.numericId,
+            workId: resolvedArt.numericId,
             status: 'failed',
             outputPath: plannedPath,
             progress: 0.0,
-            sourceId: art.sourceId,
-            nativeId: art.id,
+            sourceId: resolvedArt.sourceId,
+            nativeId: resolvedArt.id,
             mediaUrl: mediaUrl,
             errorMessage: '$e',
             createdAt: nowMs,
@@ -443,7 +531,7 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
           ),
         );
       }
-      if (!silent) {
+      if (!effectiveSilent) {
         _notifyDownloadStatus(
           '下载失败',
           '$displayTitle：$e',
@@ -456,6 +544,20 @@ extension PtiloWorkspaceDownloadEnqueue on PtiloWorkspaceController {
       }
     }
   }
+}
+
+bool _isRetryableDownloadError(Object error) {
+  if (error is PtiloBridgeError) {
+    const nonRetryable = {
+      'NO_MEDIA_URL',
+      'INVALID_TELEGRAM_TARGET',
+      'UNAUTHORIZED',
+      'FORBIDDEN',
+      'NOT_FOUND',
+    };
+    if (nonRetryable.contains(error.code)) return false;
+  }
+  return true;
 }
 
 String _inferMediaExtension(String mediaUrl, {String fallback = 'jpg'}) {

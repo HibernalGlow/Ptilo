@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'package:ptilo_flutter/features/downloads/ptilo_download_automation_section.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_download_path_planner_card.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_save_while_reading.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -684,6 +686,7 @@ class _PtiloDownloadPipelineStageState
   PtiloSettingsStore get _store => widget.settingsStore;
 
   void _simulateDownload() {
+    final catalog = PtiloReactionScope.maybeOf(context)?.catalog;
     final steps = <String>[
       resolvePtiloPreviewDownloadPath(_store),
       if (_store.boolValue('download.directDownloadAllImage', true))
@@ -694,6 +697,11 @@ class _PtiloDownloadPipelineStageState
         ptiloL10n(context, '同步导出简介 .txt', 'Export caption .txt'),
       if (_store.boolValue('download.autoPostLikeWhenDownload', false))
         ptiloL10n(context, '自动向作品点赞', 'Auto post like'),
+      ...describePtiloDownloadAutomationSteps(
+        context,
+        _store,
+        catalog: catalog,
+      ),
       if (_store.boolValue('download.silentDownload', false))
         ptiloL10n(context, '静默后台完成', 'Silent background'),
     ];
@@ -787,6 +795,15 @@ class _PtiloDownloadPipelineStageState
               VenireStageStatusChip(
                 label: ptiloL10n(context, '收藏自动快照', 'Bookmark Snapshot'),
                 icon: Icons.photo_camera_back_rounded,
+              ),
+            for (final step in describePtiloDownloadAutomationSteps(
+              context,
+              _store,
+              catalog: PtiloReactionScope.maybeOf(context)?.catalog,
+            ))
+              VenireStageStatusChip(
+                label: step,
+                icon: Icons.auto_awesome_rounded,
               ),
           ],
         ),
@@ -944,6 +961,8 @@ class _PtiloDownloadPipelineStageState
           onChanged: (v) =>
               _store.setValue('download.autoSnapshotOnBookmark', v),
         ),
+        const SizedBox(height: 12),
+        PtiloDownloadAutomationSettingsSection(settingsStore: _store),
         const SizedBox(height: 12),
         PtiloSaveWhileReadingSettingsSection(
           settingsStore: _store,

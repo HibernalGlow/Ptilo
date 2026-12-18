@@ -921,6 +921,8 @@ class PtiloReactionScopeHost extends StatefulWidget {
 
 class _PtiloReactionScopeHostState extends State<PtiloReactionScopeHost> {
   late final PtiloReactionStore _store;
+  late final Future<void> Function(PtiloArtworkItem, List<String>)
+      _batchAddHook;
 
   @override
   void initState() {
@@ -930,11 +932,20 @@ class _PtiloReactionScopeHostState extends State<PtiloReactionScopeHost> {
       controller: widget.controller,
       settingsStore: widget.settingsStore,
     );
+    _batchAddHook = (art, emojiIds) async {
+      await _store.batchApplyReactions(
+        subject: PtiloReactionSubject.artwork,
+        artworks: [art],
+        addEmojiIds: emojiIds,
+      );
+    };
+    widget.controller.attachReactionBatchAddHook(_batchAddHook);
     unawaited(_store.hydrate());
   }
 
   @override
   void dispose() {
+    widget.controller.detachReactionBatchAddHook(_batchAddHook);
     _store.dispose();
     super.dispose();
   }

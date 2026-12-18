@@ -12,7 +12,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'package:ptilo_flutter/features/downloads/ptilo_download_automation.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_save_while_reading.dart';
+import 'package:ptilo_flutter/workspace/ptilo_background_download_scheduler.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_site_credential_vault.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -467,6 +469,19 @@ final class PtiloWorkspaceController extends ChangeNotifier
   PtiloSettingsStore? saveWhileReadingSettingsStore;
   final Set<String> _saveWhileReadingInFlight = <String>{};
   bool _startupDownloadResumeTriggered = false;
+  PtiloDownloadAutomationConfig downloadAutomation =
+      const PtiloDownloadAutomationConfig();
+  late final PtiloBackgroundDownloadScheduler backgroundDownloads =
+      _owner?.backgroundDownloads ??
+      PtiloBackgroundDownloadScheduler(
+        maxConcurrent: downloadAutomation.effectiveMaxConcurrent,
+        maxRetries: downloadAutomation.effectiveMaxRetries,
+        onStateChanged: _scheduleCoalescedNotify,
+      );
+  int get activeBackgroundDownloadCount => backgroundDownloads.activeCount;
+  int get queuedBackgroundDownloadCount => backgroundDownloads.queuedCount;
+  Future<void> Function(PtiloArtworkItem art, List<String> emojiIds)?
+      _reactionBatchAddHook;
 
   bool isSaveWhileReadingEnabled(String sourceId) {
     final normalizedSourceId = sourceId.trim().toLowerCase();
@@ -925,10 +940,12 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   Future<void> _downloadHostedWorks(List<Object> works) async {
     if (_disposed) return;
-    for (final work in works) {
-      if (work is! MediaWork) continue;
-      await enqueueDownload(externalWorkToArtworkItem(work));
-    }
+    final futures = <Future<void>>[
+      for (final work in works)
+        if (work is MediaWork)
+          enqueueDownload(externalWorkToArtworkItem(work)),
+    ];
+    await Future.wait(futures);
   }
 
   @override
@@ -947,6 +964,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
     _syncPhaseResetTimer?.cancel();
     detachExternalSourceListener();
     if (_owner == null) {
+      backgroundDownloads.dispose();
       SharedDownloadSiteRegistry.instance.unregisterProvider(
         PtiloSharedDownloadSiteBridge.kSiteId,
       );

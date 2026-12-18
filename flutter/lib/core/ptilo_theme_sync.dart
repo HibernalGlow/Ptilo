@@ -7,6 +7,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/downloads/ptilo_download_automation.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_save_while_reading.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_creator_index.dart';
@@ -547,6 +548,9 @@ void applyHydratedSettingsToController({
         ),
       ),
     );
+  controller.updateDownloadAutomation(
+    PtiloDownloadAutomationConfig.fromSettingsStore(settingsStore),
+  );
   controller.setRestoreBubblesOnStartup(
     settingsStore.boolValue('navigation.restoreBubblesOnStartup', true),
   );
