@@ -228,8 +228,12 @@ impl VendorPixivService {
         let refresh = params["refresh"].as_bool().unwrap_or(false);
         let advance = method == "quick_review.advance";
         if advance {
-            let stepped =
-                self.qr_local("quick_review.next_saved_batch", json!({ "accountId": aid }))?;
+            let stepped = self.qr_local(
+                "quick_review.next_saved_batch",
+                json!({
+                    "accountId": aid, "undoFromBatchId": params["undoFromBatchId"]
+                }),
+            )?;
             if stepped["advanced"] == json!(true) {
                 return Ok(json!({ "ok": true, "data": stepped }));
             }
@@ -277,6 +281,7 @@ impl VendorPixivService {
             json!({
                 "accountId": aid, "candidates": works, "source": source, "trackSource": true,
                 "continueSource": advance, "expectedPreferences": prefs,
+                "undoFromBatchId": params["undoFromBatchId"],
                 "expectedBatchSeq": raw["batchSeq"], "expectedBatchIndex": raw["batchHistoryIndex"],
             }),
         )?;

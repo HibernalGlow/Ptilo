@@ -7,6 +7,7 @@
 
 mod quick_review_history;
 mod quick_review_import;
+mod undo;
 
 pub use quick_review_import::import_read_marks;
 
@@ -401,12 +402,12 @@ fn start_batch(m: &mut Map<String, Value>, candidates: &[Value], params: &Value)
     true
 }
 
-fn push_undo(m: &mut Map<String, Value>, wid: &str, prev: &str) {
+fn push_undo(m: &mut Map<String, Value>, entry: Value) {
     let undo = m
         .get_mut("undoStack")
         .and_then(Value::as_array_mut)
         .expect("shape");
-    undo.push(json!({ "workId": wid, "prev": prev }));
+    undo.push(entry);
     if undo.len() > MAX_UNDO {
         let trim = undo.len() - MAX_UNDO;
         undo.drain(0..trim);
@@ -526,47 +527,24 @@ pub fn try_dispatch_quick_review_store(
             }
             let prev = status_of(&m, &wid).to_string();
             if prev != st {
-                push_undo(&mut m, &wid, &prev);
+                push_undo(&mut m, json!({ "workId": wid, "prev": prev }));
                 set_status(&mut m, &wid, st);
                 changed = true;
             }
         }
         "quick_review.mark_batch_read" => {
-            let ids = current_batch(&m).map(batch_ids).unwrap_or_default();
-            let mut n = 0;
-            for id in ids {
-                let st = status_of(&m, &id);
-                if st != "skipped" && st != "read" {
-                    set_status(&mut m, &id, "read");
-                    n += 1;
-                }
-            }
-            changed = n > 0;
-            extra.insert("marked".into(), json!(n));
+            let marked = undo::complete(&mut m);
+            changed = marked > 0;
+            extra.insert("marked".into(), json!(marked));
         }
         "quick_review.undo" => {
-            let last = m
+            let undo = m
                 .get_mut("undoStack")
                 .and_then(Value::as_array_mut)
-                .and_then(Vec::pop);
-            let undone = match last {
-                Some(u) => match (
-                    u.get("workId").and_then(candidate_id),
-                    u.get("prev").and_then(Value::as_str),
-                ) {
-                    (Some(wid), Some(prev)) if STATES.contains(&prev) => {
-                        set_status(&mut m, &wid, prev);
-                        true
-                    }
-                    _ => false,
-                },
-                None => false,
-            };
-            changed = undone || changed;
-            if !undone && m.get("undoStack").and_then(Value::as_array).is_some() {
-                // popped a malformed entry: persist its removal
-                changed = true;
-            }
+                .expect("shape");
+            let last = undo.pop();
+            changed = last.is_some();
+            let undone = last.is_some_and(|entry| undo::restore(&mut m, &entry));
             extra.insert("undone".into(), json!(undone));
         }
         "quick_review.save_viewport" => {
@@ -625,6 +603,7 @@ pub fn try_dispatch_quick_review_store(
                 m.insert("preferences".into(), Value::Object(merged));
                 if changes_candidates {
                     m.remove("sourceOfferedIds");
+                    m.insert("undoStack".into(), json!([]));
                     m.insert("batchHistory".into(), json!([]));
                     m.insert("batchHistoryIndex".into(), json!(-1));
                 }
@@ -635,6 +614,13 @@ pub fn try_dispatch_quick_review_store(
     }
 
     if changed {
+        if matches!(
+            method,
+            "quick_review.start_batch" | "quick_review.next_saved_batch"
+        ) {
+            undo::record_advance(&mut m, params);
+            undo::prune(&mut m);
+        }
         m.insert("updatedAt".into(), json!(now_ms));
         save_state(conn, aid, &m, now_ms)?;
     }
@@ -657,6 +643,8 @@ pub fn try_dispatch_quick_review_store(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    include!("quick_review_store/undo_tests.rs");
 
     fn mem_conn() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
