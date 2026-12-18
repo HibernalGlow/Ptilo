@@ -85,6 +85,7 @@ fn domains(cfg: &Value) -> [(&'static str, bool); 26] {
 }
 
 fn normalize(snapshot: &mut Value) {
+    super::strip_cloud_credentials(snapshot);
     if let Some(settings) = snapshot.get_mut("settings").and_then(Value::as_object_mut) {
         settings.retain(|k, _| {
             !k.starts_with("__")

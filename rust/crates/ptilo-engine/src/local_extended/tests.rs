@@ -437,3 +437,28 @@ fn browse_history_migration_adds_dimension_columns() {
     assert_eq!(list["data"][0]["width"], json!(0));
     assert_eq!(list["data"][0]["height"], json!(0));
 }
+
+#[test]
+fn sync_password_is_bound_to_account_and_not_echoed() {
+    let conn = mem_conn();
+    let save = |params| try_dispatch_extended(&conn, "sync.config.save", &params, 1);
+    let first=save(json!({"provider":"WEBDAV","webDavUsername":"u","webDavUrl":"https://dav.test","webDavPassword":" keep spaces "})).unwrap().unwrap();
+    assert_eq!(first["data"]["hasWebDavPassword"], true);
+    assert!(!first.to_string().contains("keep spaces"));
+    assert!(save(json!({"webDavUrl":"https://other.test"})).is_err());
+    assert!(save(json!({"webDavUsername":"other"})).is_err());
+    save(json!({"webDavRemotePath":"different","webDavPassword":"","hasWebDavPassword":false}))
+        .unwrap();
+    assert_eq!(
+        load_sync_secrets(&conn).unwrap().webdav_password,
+        " keep spaces "
+    );
+    let cfg = load_sync_config(&conn).unwrap();
+    assert_eq!(cfg["webDavUrl"], "https://dav.test");
+    assert_eq!(cfg["hasWebDavPassword"], true);
+    save(json!({"webDavUsername":"new","webDavPassword":"new pass"})).unwrap();
+    assert_eq!(
+        load_sync_secrets(&conn).unwrap().webdav_password,
+        "new pass"
+    );
+}

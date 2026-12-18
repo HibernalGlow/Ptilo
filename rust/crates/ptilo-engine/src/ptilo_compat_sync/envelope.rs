@@ -256,6 +256,7 @@ pub fn build_cmp_sync_envelope_value(
         }
     }
 
+    crate::cloud_and_oauth::strip_cloud_credentials(&mut env);
     if let Ok(raw_no_fp) = serde_json::to_string(&env) {
         let mut hasher = Sha256::new();
         hasher.update(raw_no_fp.as_bytes());

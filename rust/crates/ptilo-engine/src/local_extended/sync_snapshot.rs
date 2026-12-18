@@ -109,6 +109,7 @@ pub fn build_cloud_sync_snapshot_json_with_dict(
     if flags.emoji_reactions {
         payload["emojiReactions"] = crate::sync_backup_domains::load_emoji_reactions_value(conn)?;
     }
+    crate::cloud_and_oauth::strip_cloud_credentials(&mut payload);
     serde_json::to_string(&payload).map_err(|e| PtiloError::Internal {
         message: e.to_string(),
     })

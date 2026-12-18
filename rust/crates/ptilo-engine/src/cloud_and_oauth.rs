@@ -1,8 +1,11 @@
+mod github;
+mod privacy;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use chrono::Utc;
 use md5::{Digest, Md5};
 use pixiv_client::Config;
+pub(crate) use privacy::strip_cloud_credentials;
 use ptilo_contracts::PtiloError;
 use reqwest::Client;
 use serde::Deserialize;
@@ -186,7 +189,6 @@ pub async fn test_cloud_sync(
         .get("provider")
         .and_then(Value::as_str)
         .unwrap_or("NONE");
-    let client = Client::new();
     match provider {
         "WEBDAV" => {
             let Some((dav, _)) = shared_webdav(cfg, secrets)? else {
@@ -198,27 +200,9 @@ pub async fn test_cloud_sync(
             }
         }
         "GITHUB" => {
-            let repo = cfg
-                .get("githubRepo")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim();
-            if repo.is_empty() || secrets.github_token.is_empty() {
-                return Ok((false, "请先配置 GitHub 仓库与 Token".into()));
-            }
-            let resp = client
-                .get(format!("https://api.github.com/repos/{repo}"))
-                .bearer_auth(&secrets.github_token)
-                .header("User-Agent", "Venire-Ptilo-Rust")
-                .send()
-                .await;
-            match resp {
-                Ok(r) if r.status().is_success() => {
-                    Ok((true, format!("GitHub 仓库连接通过（{repo}）")))
-                }
-                Ok(r) => Ok((false, format!("GitHub 返回 HTTP {}", r.status().as_u16()))),
-                Err(e) => Ok((false, format!("GitHub 连接失败: {e}"))),
-            }
+            let target = github::Target::open(cfg, secrets).await?;
+            target.read().await?;
+            Ok((true, "GitHub private repository connected".into()))
         }
         _ => Ok((false, "尚未启用云同步服务".into())),
     }
@@ -280,7 +264,6 @@ pub async fn push_cloud_sync_bytes(
         .get("provider")
         .and_then(Value::as_str)
         .unwrap_or("NONE");
-    let client = Client::new();
     match provider {
         "WEBDAV" => {
             let Some((dav, remote)) = shared_webdav(cfg, secrets)? else {
@@ -293,6 +276,11 @@ pub async fn push_cloud_sync_bytes(
             };
             match dav.upload(&remote, payload_bytes.to_vec(), ctype).await {
                 Ok(()) => Ok((true, "PUSH".into(), format!("已同步至 WebDAV（{remote}）"))),
+                Err(venire_sync_core::SyncError::UploadQuotaExhausted) => Ok((
+                    false,
+                    "ERROR".into(),
+                    "WebDAV HTTP 403 TrafficRateExhausted".into(),
+                )),
                 Err(venire_sync_core::SyncError::Status(code)) => Ok((
                     false,
                     "ERROR".into(),
@@ -302,71 +290,9 @@ pub async fn push_cloud_sync_bytes(
             }
         }
         "GITHUB" => {
-            let repo = cfg
-                .get("githubRepo")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim();
-            let branch = cfg
-                .get("githubBranch")
-                .and_then(Value::as_str)
-                .unwrap_or("main");
-            let file_path = cfg
-                .get("githubFilePath")
-                .and_then(Value::as_str)
-                .unwrap_or("ptilo-sync.json")
-                .trim_start_matches('/');
-            if repo.is_empty() || secrets.github_token.is_empty() {
-                return Ok((false, "NO_OP".into(), "未配置 GitHub 仓库或 Token".into()));
-            }
-            let api_url = format!("https://api.github.com/repos/{repo}/contents/{file_path}");
-            let existing_sha = match client
-                .get(format!("{api_url}?ref={branch}"))
-                .bearer_auth(&secrets.github_token)
-                .header("User-Agent", "Venire-Ptilo-Rust")
-                .send()
-                .await
-            {
-                Ok(r) if r.status().is_success() => r
-                    .json::<Value>()
-                    .await
-                    .ok()
-                    .and_then(|v| v.get("sha").and_then(Value::as_str).map(ToOwned::to_owned)),
-                _ => None,
-            };
-
-            let mut body = json!({
-                "message": "chore(ptilo): sync settings via Venire Single-Rust",
-                "content": BASE64_STD.encode(payload_bytes),
-                "branch": branch,
-            });
-            if let Some(sha) = existing_sha {
-                body["sha"] = json!(sha);
-            }
-
-            let put_resp = client
-                .put(&api_url)
-                .bearer_auth(&secrets.github_token)
-                .header("User-Agent", "Venire-Ptilo-Rust")
-                .json(&body)
-                .send()
-                .await
-                .map_err(|e| PtiloError::Internal {
-                    message: format!("GitHub 同步失败: {e}"),
-                })?;
-            if put_resp.status().is_success() {
-                Ok((
-                    true,
-                    "PUSH".into(),
-                    format!("已推送至 GitHub（{repo}/{file_path}）"),
-                ))
-            } else {
-                Ok((
-                    false,
-                    "ERROR".into(),
-                    format!("GitHub 写入失败: HTTP {}", put_resp.status().as_u16()),
-                ))
-            }
+            let target = github::Target::open(cfg, secrets).await?;
+            let (_, sha) = target.read().await?;
+            target.write(payload_bytes, sha).await
         }
         _ => Ok((false, "NO_OP".into(), "尚未启用云同步服务".into())),
     }
@@ -835,7 +761,6 @@ pub async fn fetch_remote_sync_snapshot(
         .get("provider")
         .and_then(Value::as_str)
         .unwrap_or("NONE");
-    let client = Client::new();
     let now_ms = Utc::now().timestamp_millis();
     match provider {
         "WEBDAV" => {
@@ -863,67 +788,7 @@ pub async fn fetch_remote_sync_snapshot(
                 &raw_val, now_ms,
             )))
         }
-        "GITHUB" => {
-            let repo = cfg
-                .get("githubRepo")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim();
-            let branch = cfg
-                .get("githubBranch")
-                .and_then(Value::as_str)
-                .unwrap_or("main");
-            let file_path = cfg
-                .get("githubFilePath")
-                .and_then(Value::as_str)
-                .unwrap_or("ptilo-sync.json")
-                .trim_start_matches('/');
-            if repo.is_empty() || secrets.github_token.is_empty() {
-                return Ok(None);
-            }
-            let api_url =
-                format!("https://api.github.com/repos/{repo}/contents/{file_path}?ref={branch}");
-            let resp = client
-                .get(&api_url)
-                .bearer_auth(&secrets.github_token)
-                .header("User-Agent", "Venire-Ptilo-Rust")
-                .send()
-                .await
-                .map_err(|e| PtiloError::Internal {
-                    message: format!("GitHub 拉取失败: {e}"),
-                })?;
-            if resp.status().as_u16() == 404 {
-                return Ok(None);
-            }
-            if !resp.status().is_success() {
-                return Err(PtiloError::Internal {
-                    message: format!("GitHub 拉取返回 HTTP {}", resp.status().as_u16()),
-                });
-            }
-            let body: Value = resp.json().await.map_err(|e| PtiloError::Internal {
-                message: format!("GitHub 响应解析失败: {e}"),
-            })?;
-            let encoded = body
-                .get("content")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .replace(['\n', '\r'], "");
-            if encoded.is_empty() {
-                return Ok(None);
-            }
-            let decoded = BASE64_STD
-                .decode(encoded)
-                .map_err(|e| PtiloError::Internal {
-                    message: format!("GitHub 快照 Base64 解码失败: {e}"),
-                })?;
-            if decoded.is_empty() {
-                return Ok(None);
-            }
-            let raw_val = crate::ptilo_compat_sync::decode_maybe_gzip_json(&decoded)?;
-            Ok(Some(crate::ptilo_compat_sync::normalize_remote_snapshot(
-                &raw_val, now_ms,
-            )))
-        }
+        "GITHUB" => Ok(github::Target::open(cfg, secrets).await?.read().await?.0),
         _ => Ok(None),
     }
 }
@@ -963,7 +828,15 @@ pub async fn sync_cloud_three_way(
     if delta::is_enabled(cfg) {
         return delta::sync(cfg, secrets, local_val, base_val.as_ref(), now_ms).await;
     }
-    let remote_val = fetch_remote_sync_snapshot(cfg, secrets).await?;
+    let target = if provider == "GITHUB" {
+        Some(github::Target::open(cfg, secrets).await?)
+    } else {
+        None
+    };
+    let (remote_val, sha) = match &target {
+        Some(target) => target.read().await?,
+        None => (fetch_remote_sync_snapshot(cfg, secrets).await?, None),
+    };
     let policy = SyncConflictPolicy::from_config(cfg);
     let flags =
         crate::sync_backup_domains::SyncIncludeFlags::from_config_and_params(cfg, &json!({}));
@@ -983,7 +856,10 @@ pub async fn sync_cloud_three_way(
         let cmp_env =
             crate::ptilo_compat_sync::build_cmp_sync_envelope_value(&wire_snapshot, None, now_ms);
         let gz_bytes = crate::ptilo_compat_sync::encode_gzip_json(&cmp_env)?;
-        let (ok, _dir, err_msg) = push_cloud_sync_bytes(cfg, secrets, &gz_bytes, true).await?;
+        let (ok, _dir, err_msg) = match target {
+            Some(target) => target.write(&gz_bytes, sha).await?,
+            None => push_cloud_sync_bytes(cfg, secrets, &gz_bytes, true).await?,
+        };
         if !ok {
             return Ok((
                 false,
