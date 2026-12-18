@@ -12,6 +12,7 @@ final class _FakeBrowserLauncher implements PtiloWebMediaBrowserLauncher {
   Widget buildBrowser({
     required Uri initialUrl,
     required ValueChanged<PtiloWebMediaScanResult> onMediaSelected,
+    Widget? toolbarTrailing,
   }) {
     this.initialUrl = initialUrl;
     this.onMediaSelected = onMediaSelected;

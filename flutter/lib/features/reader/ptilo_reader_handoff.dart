@@ -331,6 +331,9 @@ OpenMediaRequest? buildPtiloMediaRequest({
     pageUrls: pageUrls,
     videoUrls: videos,
     headers: effectiveHeaders,
+    webMediaSession: isWebpageWork
+        ? PtiloWebMediaWorkRegistry.instance.lookup(art)?.session
+        : null,
     mediaHeadersResolver: isWebpageWork
         ? (mediaUrl) => PtiloWebMediaWorkRegistry.instance
               .resolveReaderHeadersFor(art, mediaUrl)

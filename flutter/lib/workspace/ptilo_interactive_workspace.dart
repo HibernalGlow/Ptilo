@@ -72,6 +72,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_view.dart';
+import 'package:ptilo_flutter/features/web_media/ptilo_browser_tab_view.dart';
 import 'package:ptilo_flutter/core/ptilo_theme_sync.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/core/ptilo_ui_strings_scope.dart';
@@ -175,6 +176,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   int _siteSurfaceAccessTick = 0;
   bool _visitedRecommendR18 = false;
   bool _visitedPawchiveCreators = false;
+  bool _telegramBrowserActive = false;
+  bool _xBrowserActive = false;
 
   final _tabName = RestorableString(PtiloTab.discover.name);
   PtiloTab get _activeTab =>
@@ -233,7 +236,10 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     PtiloTab.watchLater ||
     PtiloTab.quickReview ||
     PtiloTab.downloads => true,
-    PtiloTab.stats || PtiloTab.me || PtiloTab.settings => false,
+    PtiloTab.stats ||
+    PtiloTab.me ||
+    PtiloTab.settings ||
+    PtiloTab.browser => false,
   };
 
   void _updateWorkspace(VoidCallback update) => setState(update);

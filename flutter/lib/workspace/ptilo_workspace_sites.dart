@@ -654,38 +654,74 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
                 effectiveSidebarExpanded: effectiveSidebarExpanded,
                 onBackToDefaultSection: () {},
               ),
-              shellBuilder: (section, select, body) =>
-                  _buildStandaloneSiteShell(
-                    viewportContext: viewportContext,
-                    activeId: switch (section) {
-                      PtiloTelegramSection.chats => 'chats',
-                      PtiloTelegramSection.messages => 'messages',
-                      PtiloTelegramSection.account => 'account',
-                      PtiloTelegramSection.settings => 'settings',
-                      null => null,
-                    },
-                    effectiveSidebarExpanded: effectiveSidebarExpanded,
-                    workspaceEntryPlacement: workspaceEntryPlacement,
-                    reduceDockMotion: reduceDockMotion,
-                    mobileBubbleDecision: mobileBubbleDecision,
-                    onSelectId: (id) {
-                      _controller.bubbles.unfocusToMain();
-                      select(switch (id) {
-                        'messages' => PtiloTelegramSection.messages,
-                        'account' => PtiloTelegramSection.account,
-                        'settings' => PtiloTelegramSection.settings,
-                        _ => PtiloTelegramSection.chats,
-                      });
-                    },
-                    body: section == PtiloTelegramSection.settings
-                        ? _buildStandaloneSettingsView(
-                            isPhoneViewport: isPhoneViewport,
-                            effectiveSidebarExpanded: effectiveSidebarExpanded,
-                            onBackToDefaultSection: () =>
-                                select(PtiloTelegramSection.chats),
-                          )
-                        : body,
+              shellBuilder: (section, select, body) {
+                final showBrowser = _telegramBrowserActive && !focused;
+                final siteContent =
+                    section == PtiloTelegramSection.settings && !focused
+                    ? _buildStandaloneSettingsView(
+                        isPhoneViewport: isPhoneViewport,
+                        effectiveSidebarExpanded: effectiveSidebarExpanded,
+                        onBackToDefaultSection: () =>
+                            select(PtiloTelegramSection.chats),
+                      )
+                    : body;
+                return _buildStandaloneSiteShell(
+                  viewportContext: viewportContext,
+                  activeId: _telegramBrowserActive
+                      ? PtiloTab.browser.name
+                      : switch (section) {
+                          PtiloTelegramSection.chats => 'chats',
+                          PtiloTelegramSection.messages => 'messages',
+                          PtiloTelegramSection.account => 'account',
+                          PtiloTelegramSection.settings => 'settings',
+                          null => null,
+                        },
+                  effectiveSidebarExpanded: effectiveSidebarExpanded,
+                  workspaceEntryPlacement: workspaceEntryPlacement,
+                  reduceDockMotion: reduceDockMotion,
+                  mobileBubbleDecision: mobileBubbleDecision,
+                  onSelectId: (id) {
+                    _controller.bubbles.unfocusToMain();
+                    if (id == PtiloTab.browser.name) {
+                      if (!_telegramBrowserActive) {
+                        _updateWorkspace(() => _telegramBrowserActive = true);
+                      }
+                      return;
+                    }
+                    if (_telegramBrowserActive) {
+                      _updateWorkspace(() => _telegramBrowserActive = false);
+                    }
+                    select(switch (id) {
+                      'messages' => PtiloTelegramSection.messages,
+                      'account' => PtiloTelegramSection.account,
+                      'settings' => PtiloTelegramSection.settings,
+                      _ => PtiloTelegramSection.chats,
+                    });
+                  },
+                  body: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PtiloRetainedSurface(
+                        key: const ValueKey('telegram_site_main_surface'),
+                        visible: !showBrowser,
+                        child: siteContent,
+                      ),
+                      PtiloRetainedSurface(
+                        key: const ValueKey('telegram_site_browser_surface'),
+                        visible: showBrowser,
+                        child: PtiloBrowserTabView(
+                          active: showBrowser && !_quickHubOpen,
+                          onOpenArtwork: (art) =>
+                              _controller.pinArtworkToBubble(art),
+                          onExitBrowser: () => _updateWorkspace(
+                            () => _telegramBrowserActive = false,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                );
+              },
             );
           },
     ),
@@ -739,45 +775,80 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
                 effectiveSidebarExpanded: effectiveSidebarExpanded,
                 onBackToDefaultSection: () {},
               ),
-              shellBuilder: (active, selectSection, body) =>
-                  _buildStandaloneSiteShell(
-                    viewportContext: viewportContext,
-                    activeId: switch (active) {
-                      PtiloXSection.home => 'home',
-                      PtiloXSection.following => 'following',
-                      PtiloXSection.search => 'search',
-                      PtiloXSection.notifications => 'notifications',
-                      PtiloXSection.lists => 'lists',
-                      PtiloXSection.dm => 'dm',
-                      PtiloXSection.account => 'overview',
-                      PtiloXSection.settings => 'settings',
-                    },
-                    effectiveSidebarExpanded: effectiveSidebarExpanded,
-                    workspaceEntryPlacement: workspaceEntryPlacement,
-                    reduceDockMotion: reduceDockMotion,
-                    mobileBubbleDecision: mobileBubbleDecision,
-                    onSelectId: (id) {
-                      _controller.bubbles.unfocusToMain();
-                      selectSection(switch (id) {
-                        'following' => PtiloXSection.following,
-                        'search' => PtiloXSection.search,
-                        'notifications' => PtiloXSection.notifications,
-                        'lists' => PtiloXSection.lists,
-                        'dm' => PtiloXSection.dm,
-                        'overview' => PtiloXSection.account,
-                        'settings' => PtiloXSection.settings,
-                        _ => PtiloXSection.home,
-                      });
-                    },
-                    body: active == PtiloXSection.settings
-                        ? _buildStandaloneSettingsView(
-                            isPhoneViewport: isPhoneViewport,
-                            effectiveSidebarExpanded: effectiveSidebarExpanded,
-                            onBackToDefaultSection: () =>
-                                selectSection(PtiloXSection.home),
-                          )
-                        : body,
+              shellBuilder: (active, selectSection, body) {
+                final showBrowser = _xBrowserActive && !focused;
+                final siteContent =
+                    active == PtiloXSection.settings && !focused
+                    ? _buildStandaloneSettingsView(
+                        isPhoneViewport: isPhoneViewport,
+                        effectiveSidebarExpanded: effectiveSidebarExpanded,
+                        onBackToDefaultSection: () =>
+                            selectSection(PtiloXSection.home),
+                      )
+                    : body;
+                return _buildStandaloneSiteShell(
+                  viewportContext: viewportContext,
+                  activeId: _xBrowserActive
+                      ? PtiloTab.browser.name
+                      : switch (active) {
+                          PtiloXSection.home => 'home',
+                          PtiloXSection.following => 'following',
+                          PtiloXSection.search => 'search',
+                          PtiloXSection.notifications => 'notifications',
+                          PtiloXSection.lists => 'lists',
+                          PtiloXSection.dm => 'dm',
+                          PtiloXSection.account => 'overview',
+                          PtiloXSection.settings => 'settings',
+                        },
+                  effectiveSidebarExpanded: effectiveSidebarExpanded,
+                  workspaceEntryPlacement: workspaceEntryPlacement,
+                  reduceDockMotion: reduceDockMotion,
+                  mobileBubbleDecision: mobileBubbleDecision,
+                  onSelectId: (id) {
+                    _controller.bubbles.unfocusToMain();
+                    if (id == PtiloTab.browser.name) {
+                      if (!_xBrowserActive) {
+                        _updateWorkspace(() => _xBrowserActive = true);
+                      }
+                      return;
+                    }
+                    if (_xBrowserActive) {
+                      _updateWorkspace(() => _xBrowserActive = false);
+                    }
+                    selectSection(switch (id) {
+                      'following' => PtiloXSection.following,
+                      'search' => PtiloXSection.search,
+                      'notifications' => PtiloXSection.notifications,
+                      'lists' => PtiloXSection.lists,
+                      'dm' => PtiloXSection.dm,
+                      'overview' => PtiloXSection.account,
+                      'settings' => PtiloXSection.settings,
+                      _ => PtiloXSection.home,
+                    });
+                  },
+                  body: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PtiloRetainedSurface(
+                        key: const ValueKey('x_site_main_surface'),
+                        visible: !showBrowser,
+                        child: siteContent,
+                      ),
+                      PtiloRetainedSurface(
+                        key: const ValueKey('x_site_browser_surface'),
+                        visible: showBrowser,
+                        child: PtiloBrowserTabView(
+                          active: showBrowser && !_quickHubOpen,
+                          onOpenArtwork: (art) =>
+                              _controller.pinArtworkToBubble(art),
+                          onExitBrowser: () =>
+                              _updateWorkspace(() => _xBrowserActive = false),
+                        ),
+                      ),
+                    ],
                   ),
+                );
+              },
             );
           },
     ),

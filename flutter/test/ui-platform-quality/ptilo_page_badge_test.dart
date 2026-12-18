@@ -31,6 +31,10 @@ void main() {
     final energy = preset == VenirePalettePreset.energy;
     final name = energy ? 'energy' : 'expressive';
     testWidgets('All page titles use distinct $name badges in light and dark', (tester) async {
+      tester.view.physicalSize = const Size(800, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       const capture = ValueKey('titles');
       Widget panel(Brightness brightness) {
         final theme = VenireTheme.build(brightness: brightness, preset: preset);

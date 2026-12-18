@@ -102,6 +102,15 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
       ],
     );
     final pageActionSpecs = <PtiloHeaderActionSpec>[
+      if (onOpenSearch != null)
+        PtiloHeaderActionSpec(
+          id: 'search',
+          key: const ValueKey('ptilo_creators_search_btn'),
+          label: '搜索',
+          tooltip: '搜索',
+          icon: const GlyphIcon(AppGlyphs.search, size: 17),
+          onPressed: onOpenSearch,
+        ),
       if (onRefresh != null)
         PtiloHeaderActionSpec(
           id: 'syncFollows',

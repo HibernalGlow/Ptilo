@@ -96,12 +96,14 @@ final class PtiloWebMediaScanResult {
     required this.items,
     this.pageUrl,
     this.pageTitle = '',
+    this.downloadOnSend = false,
     this.releaseTransientHeaders,
   });
 
   final List<PtiloWebMediaItem> items;
   final String? pageUrl;
   final String pageTitle;
+  final bool downloadOnSend;
 
   /// Releases the browser collection's in-memory headers after they have been
   /// copied into Ptilo's temporary Reader session, or when mapping is rejected.

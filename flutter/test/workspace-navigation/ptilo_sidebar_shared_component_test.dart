@@ -6,7 +6,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
+import 'package:ptilo_flutter/features/web_media/ptilo_browser_tab_view.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:venire_browser/venire_browser.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -369,10 +371,12 @@ void main() {
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
 
-      expect(jsonDecode(kv['navigation.dockTabOrder']!), [
-        for (final t in PtiloTab.values) t.name,
+      final expectedDefaultIds = defaultPtiloPageIdsForWorkspace(null);
+      expect(expectedDefaultIds, isNot(contains(PtiloTab.browser.name)));
+      expect(jsonDecode(kv['navigation.dockTabOrder']!), expectedDefaultIds);
+      expect(jsonDecode(kv['navigation.dockHiddenTabs']!), [
+        PtiloTab.browser.name,
       ]);
-      expect(jsonDecode(kv['navigation.dockHiddenTabs']!), isEmpty);
       expect(
         jsonDecode(kv['navigation.desktopActionIds']!),
         kDefaultPtiloDesktopActionIds,
@@ -386,7 +390,8 @@ void main() {
       expect(jsonDecode(kv['navigation.mobileActionIds']!), isEmpty);
 
       final cfg = PtiloDockConfig.fromSettings(store);
-      expect(cfg.mainEntryIds, [for (final t in PtiloTab.values) t.name]);
+      expect(cfg.mainEntryIds, expectedDefaultIds);
+      expect(cfg.visibleTabs, isNot(contains(PtiloTab.browser)));
       expect(cfg.desktopActionIds, kDefaultPtiloDesktopActionIds);
       expect(cfg.mobileVisibleTabs, const [
         PtiloTab.recommend,
@@ -533,6 +538,138 @@ void main() {
       final pixivCfg = PtiloDockConfig.fromSettings(store, workspace: pixiv);
       expect(pixivCfg.visibleTabs, contains(PtiloTab.following));
       expect(pixivCfg.visibleTabs, contains(PtiloTab.discover));
+    });
+
+    testWidgets('浏览器 Tab 默认位于待添加区，并支持在 Pixiv、Pawchive、X 与 Telegram 中添加并持久化', (
+      tester,
+    ) async {
+      final kv = <String, String>{};
+      final store = PtiloSettingsStore(
+        client: PtiloCoreClient(transport: _RecordingTransport(kv)),
+      );
+      addTearDown(store.dispose);
+      await store.hydrate();
+
+      final presets = PtiloWorkspaceDef.defaultPresets();
+      final pixiv = presets.firstWhere((w) => w.id == 'ptilo');
+      final pawchive = presets.firstWhere((w) => w.id == 'pawchive');
+      final xSite = presets.firstWhere((w) => w.id == 'x');
+      final telegram = presets.firstWhere((w) => w.id == 'telegram');
+
+      // 默认隐藏（待添加），不出现在初始侧栏主导航区
+      expect(
+        resolvePtiloDesktopMainEntryIds(store, workspace: pixiv),
+        isNot(contains(PtiloTab.browser.name)),
+      );
+      expect(
+        resolvePtiloDesktopMainEntryIds(store, workspace: pawchive),
+        isNot(contains(PtiloTab.browser.name)),
+      );
+      expect(
+        resolvePtiloDesktopMainEntryIds(store, workspace: xSite),
+        isNot(contains(PtiloTab.browser.name)),
+      );
+      expect(
+        resolvePtiloDesktopMainEntryIds(store, workspace: telegram),
+        isNot(contains(PtiloTab.browser.name)),
+      );
+
+      // 在 Pixiv 与 Telegram 中通过定制弹窗添加「浏览器」
+      for (final workspace in [pixiv, telegram]) {
+        await tester.pumpWidget(
+          _wrapShellApp(
+            child: Builder(
+              builder: (context) => Center(
+                child: FilledButton(
+                  onPressed: () => showPtiloDockCustomizationDialog(
+                    context,
+                    settingsStore: store,
+                    workspace: workspace,
+                  ),
+                  child: Text('定制 ${workspace.id}'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('定制 ${workspace.id}'));
+        await tester.pumpAndSettle();
+
+        final browserChip = find.byKey(
+          const ValueKey('desktop/available/browser'),
+        );
+        await tester.scrollUntilVisible(
+          browserChip,
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byType(VenireNavigationCustomizationDialog),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(browserChip, findsOneWidget);
+        await tester.tap(browserChip);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('保存'));
+        await tester.pumpAndSettle();
+      }
+
+      expect(
+        resolvePtiloDesktopMainEntryIds(store, workspace: pixiv),
+        contains(PtiloTab.browser.name),
+      );
+      expect(
+        PtiloDockConfig.fromSettings(store, workspace: pixiv).visibleTabs,
+        contains(PtiloTab.browser),
+      );
+      expect(
+        resolvePtiloDesktopMainEntryIds(store, workspace: telegram),
+        contains(PtiloTab.browser.name),
+      );
+      // X 未添加时依然保持默认隐藏
+      expect(
+        resolvePtiloDesktopMainEntryIds(store, workspace: xSite),
+        isNot(contains(PtiloTab.browser.name)),
+      );
+    });
+
+    testWidgets('PtiloBrowserTabView 首次激活前不挂载 VenireBrowser，激活后保留实例', (
+      tester,
+    ) async {
+      var active = false;
+      var exited = false;
+      late StateSetter setHostState;
+
+      await tester.pumpWidget(
+        _wrapShellApp(
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              setHostState = setState;
+              return PtiloBrowserTabView(
+                active: active,
+                onOpenArtwork: (_) {},
+                onExitBrowser: () => exited = true,
+                webViewBuilder: (context, controller, tab) =>
+                    const ColoredBox(color: Colors.black),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(VenireBrowser), findsNothing);
+
+      setHostState(() => active = true);
+      await tester.pumpAndSettle();
+      expect(find.byType(VenireBrowser), findsOneWidget);
+
+      // 切走后仍保留实例，不销毁重来
+      setHostState(() => active = false);
+      await tester.pumpAndSettle();
+      expect(find.byType(VenireBrowser), findsOneWidget);
+      expect(exited, isFalse);
     });
   });
 }

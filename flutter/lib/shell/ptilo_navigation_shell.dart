@@ -63,7 +63,8 @@ enum PtiloTab {
     '设置',
     PtiloVectorIconData.settings,
     PtiloVectorIconData.settingsFilled,
-  );
+  ),
+  browser('浏览器', PtiloVectorIconData.browser);
 
   const PtiloTab(this.label, this.icon, [PtiloVectorIconData? selectedIcon])
     : selectedIcon = selectedIcon ?? icon;
@@ -90,6 +91,7 @@ enum PtiloTab {
     PtiloTab.me => t.ptilo.tab_me,
     PtiloTab.downloads => t.ptilo.tab_downloads,
     PtiloTab.settings => t.ptilo.tab_settings,
+    PtiloTab.browser => t.ptilo.tab_browser,
   };
 
   bool get isPrimaryIsland =>
@@ -115,7 +117,8 @@ enum PtiloTab {
       this == stats ||
       this == me;
 
-  bool get isUtilityGroup => this == downloads || this == settings;
+  bool get isUtilityGroup =>
+      this == downloads || this == settings || this == browser;
 
   /// EnergyUI 主题下各功能区默认认领的多色能量家族（同应用内按功能语义多色共存）。
   VenireEnergyAccentFamily get energyFamily => switch (this) {
@@ -132,6 +135,7 @@ enum PtiloTab {
     PtiloTab.me => VenireEnergyAccentFamily.violet,
     PtiloTab.downloads => VenireEnergyAccentFamily.green,
     PtiloTab.settings => VenireEnergyAccentFamily.blue,
+    PtiloTab.browser => VenireEnergyAccentFamily.cyan,
   };
 
   /// Stable silhouettes, shared by the live navigation and its editor.

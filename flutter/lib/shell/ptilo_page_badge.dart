@@ -44,6 +44,7 @@ class PtiloPageBadge extends StatelessWidget {
       PtiloTab.me => (Icons.person_rounded, M3EShapeKind.arch),
       PtiloTab.downloads => (Icons.download_rounded, M3EShapeKind.puffy),
       PtiloTab.settings => (Icons.settings_rounded, M3EShapeKind.cookie6Sided),
+      PtiloTab.browser => (Icons.public_rounded, M3EShapeKind.oval),
     };
     return VenirePageBadge(
       icon: icon,

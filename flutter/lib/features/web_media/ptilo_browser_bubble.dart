@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:venire_browser/venire_browser.dart';
+import 'package:venire_contracts/venire_contracts.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import '../../workspace/ptilo_special_panel_bubble_actions.dart';
 import '../../workspace/ptilo_workspace_controller.dart';
+import '../reader/ptilo_reader_handoff.dart' show buildPtiloMediaRequest;
 import 'ptilo_web_media_browser.dart';
 import 'ptilo_web_media_models.dart';
 import 'ptilo_web_media_selection.dart';
@@ -64,25 +67,27 @@ PtiloWebMediaScanResult ptiloBrowserSelection(OtobanMediaCollection selection) {
     return PtiloWebMediaScanResult(
       pageUrl: selection.pageUri.toString(),
       pageTitle: selection.pageTitle,
+      downloadOnSend: selection.downloadOnSend,
       items: [
         for (final item in selection.items)
-          PtiloWebMediaItem(
-            url: item.uri.toString(),
-            pageUrl: item.pageUri.toString(),
-            pageTitle: item.pageTitle,
-            posterUrl: item.poster?.toString(),
-            mimeType: item.mimeType,
-            referer: (item.referer ?? selection.referer)?.toString(),
-            headers: item.headers,
-            kind: switch (item.type) {
-              OtobanMediaType.video => PtiloWebMediaKind.video,
-              OtobanMediaType.image =>
-                item.mimeType?.toLowerCase() == 'image/gif' ||
-                        item.uri.path.toLowerCase().endsWith('.gif')
-                    ? PtiloWebMediaKind.animatedImage
-                    : PtiloWebMediaKind.image,
-            },
-          ),
+          if (!selection.isReleased && !item.isReleased)
+            PtiloWebMediaItem(
+              url: item.uri.toString(),
+              pageUrl: item.pageUri.toString(),
+              pageTitle: item.pageTitle,
+              posterUrl: item.poster?.toString(),
+              mimeType: item.mimeType,
+              referer: (item.referer ?? selection.referer)?.toString(),
+              headers: item.headers,
+              kind: switch (item.type) {
+                OtobanMediaType.video => PtiloWebMediaKind.video,
+                OtobanMediaType.image =>
+                  item.mimeType?.toLowerCase() == 'image/gif' ||
+                          item.uri.path.toLowerCase().endsWith('.gif')
+                      ? PtiloWebMediaKind.animatedImage
+                      : PtiloWebMediaKind.image,
+              },
+            ),
       ],
     );
   } finally {
@@ -118,6 +123,31 @@ class _PtiloBrowserBubbleState extends State<PtiloBrowserBubble> {
     if (_active) widget.controller.bubbles.dismissWorkspace(widget.workspaceId);
   }
 
+  Future<void> _download(PtiloWebMediaWork work) async {
+    final dispatcher = widget.controller.dispatcher;
+    var success = false;
+    try {
+      final media = buildPtiloMediaRequest(art: work.artwork);
+      if (dispatcher != null && media != null) {
+        final result = await dispatcher.dispatch(DownloadMediaRequest(media));
+        success = result.success;
+      }
+    } on Object {
+      // Errors may include signed URLs. Keep feedback local and generic.
+    }
+    if (!mounted ||
+        !_active ||
+        widget.controller.bubbles.activeWorkspace?.activeLocalDetailId !=
+            work.artwork.id) {
+      return;
+    }
+    VenireToast.show(
+      context,
+      browserDownloadResult(context, success: success),
+      tone: success ? VenireTone.success : VenireTone.warning,
+    );
+  }
+
   Future<void> _select(PtiloWebMediaScanResult selection) async {
     if (!_active || _sending) {
       selection.releaseSourceHeaders();
@@ -130,6 +160,17 @@ class _PtiloBrowserBubbleState extends State<PtiloBrowserBubble> {
       try {
         if (_active) {
           widget.controller.openBubbleDetail(widget.workspaceId, work.artwork);
+          if (selection.downloadOnSend &&
+              _active &&
+              widget.controller.bubbles.activeWorkspace?.activeLocalDetailId ==
+                  work.artwork.id &&
+              widget.controller.bubbleDetail(
+                    widget.workspaceId,
+                    work.artwork.id,
+                  ) !=
+                  null) {
+            unawaited(_download(work));
+          }
         }
       } finally {
         if (!mounted ||

@@ -723,6 +723,17 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                                       );
                                     },
                                   ),
+                                  PtiloBrowserTabView(
+                                    active:
+                                        _activeTab == PtiloTab.browser &&
+                                        _selectedDetail == null &&
+                                        !_controller
+                                            .bubbles
+                                            .isWorkspaceFocused &&
+                                        !_quickHubOpen,
+                                    onOpenArtwork: _openDetail,
+                                    onExitBrowser: _backToPreviousTab,
+                                  ),
                                 ],
                               );
 

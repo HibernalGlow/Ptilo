@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
@@ -318,6 +319,15 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
         ? PtiloHeaderItemPlacement.overflow
         : PtiloHeaderItemPlacement.visible;
     final pageActionSpecs = <PtiloHeaderActionSpec>[
+      if (widget.onOpenSearch != null)
+        PtiloHeaderActionSpec(
+          id: 'search',
+          key: const ValueKey('site_home_search'),
+          label: t.ptilo.search,
+          tooltip: t.ptilo.search,
+          icon: const GlyphIcon(AppGlyphs.search, size: 18),
+          onPressed: widget.onOpenSearch,
+        ),
       if (state != null && _selected != PtiloHomeFeed.latest)
         PtiloHeaderActionSpec(
           id: 'date',

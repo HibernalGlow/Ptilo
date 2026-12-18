@@ -73,6 +73,7 @@ enum PtiloSiteArchetype {
     'ME',
     'DOWNLOADS',
     'SETTINGS',
+    'BROWSER',
   };
 
   static bool isGlobalSpineTab(PtiloTab tab) =>

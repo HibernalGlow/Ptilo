@@ -89,15 +89,22 @@ const List<String> kDefaultTelegramPageIds = [
   'settings',
 ];
 
+/// 出厂默认隐藏（位于定制弹窗「待添加」区）的可选导航 Tab。
+const Set<String> kDefaultHiddenPtiloTabIds = {'browser'};
+
 /// 返回当前工作空间全部默认页面入口 ID（支持图库站点与 X / Telegram 独立站点）。
 List<String> defaultPtiloPageIdsForWorkspace(PtiloWorkspaceDef? workspace) {
   if (workspace != null && workspace.isX) return kDefaultXPageIds;
   if (workspace != null && workspace.isTelegram) return kDefaultTelegramPageIds;
-  return [for (final tab in allowedPtiloTabsForWorkspace(workspace)) tab.name];
+  return [
+    for (final tab in allowedPtiloTabsForWorkspace(workspace))
+      if (!kDefaultHiddenPtiloTabIds.contains(tab.name)) tab.name,
+  ];
 }
 
 List<String> _defaultMobileTabIdsForWorkspace(PtiloWorkspaceDef? workspace) {
   final archetype = workspace?.archetype ?? PtiloSiteArchetype.pixiv;
+  final hasPluginHome = workspace?.hasPluginHome ?? false;
   final preferred = switch (archetype) {
     PtiloSiteArchetype.messaging => kDefaultTelegramPageIds,
     PtiloSiteArchetype.social => const [
@@ -108,29 +115,36 @@ List<String> _defaultMobileTabIdsForWorkspace(PtiloWorkspaceDef? workspace) {
       'overview',
     ],
     PtiloSiteArchetype.pixiv => _kDefaultMobileTabIds,
-    PtiloSiteArchetype.creatorArchive => const [
-      'recommend',
-      'search',
-      'following',
-      'library',
-      'me',
-    ],
-    PtiloSiteArchetype.booru => const [
-      'recommend',
-      'search',
-      'library',
-      'downloads',
-      'me',
-    ],
+    PtiloSiteArchetype.creatorArchive =>
+      hasPluginHome
+          ? const ['recommend', 'following', 'search', 'library', 'me']
+          : const ['following', 'search', 'library', 'downloads', 'me'],
+    PtiloSiteArchetype.booru =>
+      hasPluginHome
+          ? const ['recommend', 'search', 'library', 'downloads', 'me']
+          : (workspace?.allowsTabName('DISCOVER') ?? false)
+          ? const ['discover', 'search', 'library', 'downloads', 'me']
+          : const ['search', 'library', 'downloads', 'me'],
   };
-  if (workspace == null || workspace.isStandaloneSite) return preferred;
+  if (workspace == null || workspace.isStandaloneSite) {
+    return preferred.take(5).toList(growable: false);
+  }
   final filtered = [
     for (final id in preferred)
       if (workspace.allowsTabName(id)) id,
   ];
-  if (filtered.isNotEmpty) return filtered;
+  if (filtered.isNotEmpty) {
+    if (archetype != PtiloSiteArchetype.pixiv &&
+        workspace.allowsTabName('SEARCH') &&
+        !filtered.contains('search') &&
+        filtered.length < 5) {
+      filtered.insert(filtered.length > 1 ? 1 : 0, 'search');
+    }
+    return filtered.take(5).toList(growable: false);
+  }
   return allowedPtiloTabsForWorkspace(workspace)
-      .take(4)
+      .where((tab) => !kDefaultHiddenPtiloTabIds.contains(tab.name))
+      .take(5)
       .map((tab) => tab.name)
       .toList(growable: false);
 }
@@ -249,6 +263,20 @@ List<VenireNavigationEntrySpec> _buildStandaloneSiteEntrySpecs(
         ),
         kind: VenireNavigationEntryKind.page,
       ),
+      VenireNavigationEntrySpec(
+        id: PtiloTab.browser.name,
+        label: PtiloTab.browser.labelT,
+        glyph: PtiloTab.browser.glyph,
+        defaultLayers: PtiloTab.browser.defaultLayers,
+        energyFamily: PtiloTab.browser.energyFamily,
+        icon: PtiloVectorIcon(PtiloTab.browser.icon, size: 22, filled: false),
+        selectedIcon: PtiloVectorIcon(
+          PtiloTab.browser.selectedIcon,
+          size: 22,
+          filled: true,
+        ),
+        kind: VenireNavigationEntryKind.page,
+      ),
     ];
   }
   final labels = context != null
@@ -304,6 +332,20 @@ List<VenireNavigationEntrySpec> _buildStandaloneSiteEntrySpecs(
       icon: PtiloVectorIcon(PtiloTab.settings.icon, size: 22, filled: false),
       selectedIcon: PtiloVectorIcon(
         PtiloTab.settings.selectedIcon,
+        size: 22,
+        filled: true,
+      ),
+      kind: VenireNavigationEntryKind.page,
+    ),
+    VenireNavigationEntrySpec(
+      id: PtiloTab.browser.name,
+      label: PtiloTab.browser.labelT,
+      glyph: PtiloTab.browser.glyph,
+      defaultLayers: PtiloTab.browser.defaultLayers,
+      energyFamily: PtiloTab.browser.energyFamily,
+      icon: PtiloVectorIcon(PtiloTab.browser.icon, size: 22, filled: false),
+      selectedIcon: PtiloVectorIcon(
+        PtiloTab.browser.selectedIcon,
         size: 22,
         filled: true,
       ),
@@ -430,19 +472,35 @@ Map<String, Object?>? _siteDockLayoutFor(
   return _readSiteDockLayouts(settingsStore)[workspace!.id];
 }
 
+List<String> _resolveScopedDockStringList(
+  PtiloSettingsStore? settingsStore,
+  PtiloWorkspaceDef? workspace, {
+  required String siteKey,
+  required String globalKey,
+}) {
+  if (_usesSiteScopedDockLayout(workspace)) {
+    final siteLayout = _siteDockLayoutFor(settingsStore, workspace);
+    return siteLayout != null && siteLayout.containsKey(siteKey)
+        ? _decodeDynamicStringList(siteLayout[siteKey])
+        : const <String>[];
+  }
+  return _decodeStringList(settingsStore?.stringValue(globalKey, '') ?? '');
+}
+
 /// 解析 `navigation.dockTabOrder`（去重、补齐缺项、按当前工作空间过滤，失败回退可用默认列表）。
+/// 非默认 Pixiv 站点只读取其按站点独立保存的布局，避免 Pixiv 定制反向污染其他站点。
 List<PtiloTab> resolvePtiloDockTabOrder(
   PtiloSettingsStore? settingsStore, {
   PtiloWorkspaceDef? workspace,
 }) {
   final allowedTabs = allowedPtiloTabsForWorkspace(workspace);
   final byName = {for (final tab in allowedTabs) tab.name: tab};
-  final siteLayout = _siteDockLayoutFor(settingsStore, workspace);
-  final rawList = siteLayout != null && siteLayout.containsKey('dockTabOrder')
-      ? _decodeDynamicStringList(siteLayout['dockTabOrder'])
-      : _decodeStringList(
-          settingsStore?.stringValue('navigation.dockTabOrder', '') ?? '',
-        );
+  final rawList = _resolveScopedDockStringList(
+    settingsStore,
+    workspace,
+    siteKey: 'dockTabOrder',
+    globalKey: 'navigation.dockTabOrder',
+  );
   final parsed = <PtiloTab>[];
   for (final entry in rawList) {
     final tab = byName[entry];
@@ -454,23 +512,36 @@ List<PtiloTab> resolvePtiloDockTabOrder(
   return parsed;
 }
 
-/// 解析 `navigation.dockHiddenTabs`（空值或解析失败均视为空集合，按当前工作空间过滤）。
+/// 解析 `navigation.dockHiddenTabs`（空值或解析失败均按默认隐藏集合处理，按当前工作空间过滤）。
 Set<PtiloTab> resolvePtiloDockHiddenTabs(
   PtiloSettingsStore? settingsStore, {
   PtiloWorkspaceDef? workspace,
 }) {
   final allowedTabs = allowedPtiloTabsForWorkspace(workspace);
   final byName = {for (final tab in allowedTabs) tab.name: tab};
-  final siteLayout = _siteDockLayoutFor(settingsStore, workspace);
-  final rawList = siteLayout != null && siteLayout.containsKey('dockHiddenTabs')
-      ? _decodeDynamicStringList(siteLayout['dockHiddenTabs'])
-      : _decodeStringList(
-          settingsStore?.stringValue('navigation.dockHiddenTabs', '') ?? '',
-        );
-  return {
-    for (final entry in rawList)
+  final rawHidden = _resolveScopedDockStringList(
+    settingsStore,
+    workspace,
+    siteKey: 'dockHiddenTabs',
+    globalKey: 'navigation.dockHiddenTabs',
+  );
+  final rawOrder = _resolveScopedDockStringList(
+    settingsStore,
+    workspace,
+    siteKey: 'dockTabOrder',
+    globalKey: 'navigation.dockTabOrder',
+  );
+  final hidden = {
+    for (final entry in rawHidden)
       if (byName[entry] != null) byName[entry]!,
   };
+  for (final tab in allowedTabs) {
+    if (kDefaultHiddenPtiloTabIds.contains(tab.name) &&
+        !rawOrder.contains(tab.name)) {
+      hidden.add(tab);
+    }
+  }
+  return hidden;
 }
 
 /// 返回最终应在桌面导航栏显示的有序页面标签（至少保留 1 项）。
@@ -504,12 +575,13 @@ List<String> resolvePtiloDesktopMainEntryIds(
   final defaultPageIds = defaultPtiloPageIdsForWorkspace(workspace);
   if (settingsStore == null) return defaultPageIds;
 
+  final siteScoped = _usesSiteScopedDockLayout(workspace);
   final siteLayout = _siteDockLayoutFor(settingsStore, workspace);
   final isStandalone = workspace?.isStandaloneSite ?? false;
-  final rawOrder = siteLayout != null && siteLayout.containsKey('dockTabOrder')
-      ? _decodeDynamicStringList(siteLayout['dockTabOrder'])
-      : isStandalone
-      ? const <String>[]
+  final rawOrder = siteScoped
+      ? (siteLayout != null && siteLayout.containsKey('dockTabOrder')
+            ? _decodeDynamicStringList(siteLayout['dockTabOrder'])
+            : const <String>[])
       : _decodeStringList(
           settingsStore.stringValue('navigation.dockTabOrder', ''),
         );
@@ -572,6 +644,7 @@ List<String> resolvePtiloMobileMainEntryIds(
 }) {
   final allowed = buildPtiloNavigationEntrySpecs(workspace: workspace);
   final defaultMobileIds = _defaultMobileTabIdsForWorkspace(workspace);
+  final siteScoped = _usesSiteScopedDockLayout(workspace);
   final siteLayout = _siteDockLayoutFor(settingsStore, workspace);
   final isStandalone = workspace?.isStandaloneSite ?? false;
   if (siteLayout != null &&
@@ -587,9 +660,9 @@ List<String> resolvePtiloMobileMainEntryIds(
       ],
       allowed: allowed,
       fallback: defaultMobileIds,
-    );
+    ).take(5).toList(growable: false);
   }
-  if (!isStandalone &&
+  if (!siteScoped &&
       settingsStore != null &&
       (settingsStore.hasKey('navigation.mobileDockTabOrder') ||
           settingsStore.hasKey('navigation.mobileDockHiddenTabs'))) {
@@ -606,7 +679,7 @@ List<String> resolvePtiloMobileMainEntryIds(
       ],
       allowed: allowed,
       fallback: defaultMobileIds,
-    );
+    ).take(5).toList(growable: false);
   }
   if (isStandalone) {
     final desktopVisible = resolvePtiloDesktopMainEntryIds(
@@ -623,12 +696,20 @@ List<String> resolvePtiloMobileMainEntryIds(
     settingsStore,
     workspace: workspace,
   );
-  final mobile = desktopVisible
-      .where((tab) => defaultMobileIds.contains(tab.name))
-      .map((tab) => tab.name)
-      .toList();
-  if (mobile.isNotEmpty) return mobile;
-  return desktopVisible.take(4).map((tab) => tab.name).toList(growable: false);
+  final hasCustomDesktopOrder = siteScoped
+      ? (siteLayout != null && siteLayout.containsKey('dockTabOrder'))
+      : (settingsStore?.hasKey('navigation.dockTabOrder') ?? false);
+  final mobile = hasCustomDesktopOrder
+      ? desktopVisible
+            .where((tab) => defaultMobileIds.contains(tab.name))
+            .map((tab) => tab.name)
+            .toList(growable: false)
+      : [
+          for (final id in defaultMobileIds)
+            if (desktopVisible.any((tab) => tab.name == id)) id,
+        ];
+  if (mobile.isNotEmpty) return mobile.take(5).toList(growable: false);
+  return desktopVisible.take(5).map((tab) => tab.name).toList(growable: false);
 }
 
 /// 解析移动端 Dock 可见标签列表（若未单独配置移动端，则跟随桌面顺序筛选核心移动入口）。
@@ -882,9 +963,13 @@ Future<void> showPtiloDockCustomizationDialog(
           final orderKey = mobile ? 'mobileDockTabOrder' : 'dockTabOrder';
           final hiddenKey = mobile ? 'mobileDockHiddenTabs' : 'dockHiddenTabs';
           final actionsKey = mobile ? 'mobileActionIds' : 'desktopActionIds';
+          final allPageIds = [
+            for (final spec in allowed)
+              if (!spec.isAction) spec.id,
+          ];
           sitePatch[orderKey] = clean.main;
           sitePatch[hiddenKey] = [
-            for (final id in defaultPageIds)
+            for (final id in allPageIds)
               if (!clean.main.contains(id)) id,
           ];
           sitePatch[actionsKey] = clean.actions;

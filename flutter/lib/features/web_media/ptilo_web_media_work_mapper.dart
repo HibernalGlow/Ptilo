@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:venire_contracts/venire_contracts.dart' show WebMediaSession;
 import 'package:venire_media_player/venire_media_player.dart'
     show sanitizeMediaRequestHeaders;
 
@@ -8,13 +9,14 @@ import 'ptilo_web_media_models.dart';
 
 /// Ephemeral webpage work plus source metadata for the active detail session.
 final class PtiloWebMediaWork {
-  const PtiloWebMediaWork({
+  PtiloWebMediaWork({
     required this.artwork,
     required this.pageUrl,
     required this.items,
   });
 
   final PtiloArtworkItem artwork;
+  final session = WebMediaSession();
   final String pageUrl;
   final List<PtiloWebMediaItem> items;
 }
@@ -95,6 +97,7 @@ final class PtiloWebMediaWorkRegistry {
   }
 
   void _clearWorkHeaders(PtiloWebMediaWork work) {
+    work.session.close();
     for (final item in work.items) {
       item.releaseTransientHeaders();
     }
