@@ -33,7 +33,7 @@ extension _TranslationReuse on _PtiloDetailTranslationState {
       choice: _override,
       paused: _paused,
       automatic: _preferences.automatic,
-      plan: _preferences.planKey(_preferences.primary),
+      plan: _preferences.displayKey,
     );
   }
 
@@ -41,7 +41,7 @@ extension _TranslationReuse on _PtiloDetailTranslationState {
     if (_preferences.originalOnly) return;
     final saved = _session.display[_work];
     if (saved == null ||
-        saved.plan != _preferences.planKey(_preferences.primary) ||
+        saved.plan != _preferences.displayKey ||
         saved.automatic != _preferences.automatic) {
       return;
     }
@@ -64,13 +64,14 @@ extension _TranslationReuse on _PtiloDetailTranslationState {
       for (final entry in restored.entries) entry.key: entry.value.engine,
     };
     _attempted.addAll(_translations.keys);
-    _visible =
-        !_paused &&
-        _hasResult;
+    _visible = !_paused && _hasResult;
     _resume = !_paused;
   }
 
-  Future<List<_TranslationEntry?>> _loadTexts(List<_EngineJob> jobs, int revision) async {
+  Future<List<_TranslationEntry?>> _loadTexts(
+    List<_EngineJob> jobs,
+    int revision,
+  ) async {
     final results = List<_TranslationEntry?>.filled(jobs.length, null);
     final groups = <_Engine?, List<int>>{};
     for (var i = 0; i < jobs.length; i++) {
@@ -105,19 +106,21 @@ extension _TranslationReuse on _PtiloDetailTranslationState {
 }
 
 extension on _TranslationPreferences {
+  // A per-work pause or manual override is valid only for the settings
+  // under which it was chosen. Text results still use just the engine plan.
+  String get displayKey => jsonEncode(toJson());
+
   String planKey(_EngineChoice primary) {
     final engines = {primary.engine, ...fallbacks, ...parallel};
     return jsonEncode([
       for (final engine in engines) engine.wireId,
       if (engines.contains(_Engine.indexTranslate)) primary.model.id,
-      if (engines.contains(_Engine.local))
-        [local?.url, local?.model],
+      if (engines.contains(_Engine.local)) [local?.url, local?.model],
       parallel.map((e) => e.wireId).toList(),
       segmentChars,
       concurrency,
     ]);
   }
-
 }
 
 extension on _TranslationSession {

@@ -70,6 +70,7 @@ class PtiloDetailDictionaryCache extends ChangeNotifier {
     _generation++;
     super.dispose();
   }
+
   Map<String, String> _translations = const {};
   Map<String, List<String>> _categories = const {};
   Map<String, String> _origins = const {};
@@ -87,12 +88,13 @@ class PtiloDetailDictionaryCache extends ChangeNotifier {
     required PtiloCoreClient client,
     required PtiloArtworkItem artwork,
     bool force = false,
+    bool includeTags = true,
     Iterable<String> extraTerms = const [],
   }) {
-    final cleanTags = {...artwork.tags, ...extraTerms}
-        .map((t) => t.trim())
-        .where((t) => t.isNotEmpty)
-        .toList(growable: false);
+    final cleanTags = {
+      if (includeTags) ...artwork.tags,
+      ...extraTerms,
+    }.map((t) => t.trim()).where((t) => t.isNotEmpty).toList(growable: false);
     final nextSig =
         '${artwork.sourceId}::${artwork.id}::${cleanTags.join('|')}';
     if (!force && nextSig == _signature) return;

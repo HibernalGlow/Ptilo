@@ -31,7 +31,10 @@ typedef PtiloLocalTranslationConfig = ({String url, String model});
 typedef _EngineChoice = ({_Engine engine, IndexTranslationModel model});
 
 enum PtiloTranslationDisplay {
-  translatedOnly, translatedAbove, translatedBelow, originalOnly;
+  translatedOnly,
+  translatedAbove,
+  translatedBelow,
+  originalOnly;
 
   String label(Translations$ptilo$zh_CN strings) => switch (this) {
     translatedOnly => strings.translatedOnly,
@@ -42,9 +45,14 @@ enum PtiloTranslationDisplay {
 
   bool get bilingual => this == translatedAbove || this == translatedBelow;
 
-  String format(String original, String? translation, {String separator = '\n'}) {
+  String format(
+    String original,
+    String? translation, {
+    String separator = '\n',
+  }) {
     final text = translation?.trim();
-    if (text == null || text.isEmpty || text == original.trim()) return original;
+    if (text == null || text.isEmpty || text == original.trim())
+      return original;
     return switch (this) {
       translatedOnly => text,
       translatedAbove => '$text$separator$original',
@@ -87,7 +95,9 @@ class _TranslationPreferences {
       parallel: const [],
     );
   }
-  List<_Source> order(PtiloTranslationContext kind) => routes[kind] ?? kind.defaults;
+
+  List<_Source> order(PtiloTranslationContext kind) =>
+      routes[kind] ?? kind.defaults;
 
   final bool automatic;
   final PtiloTranslationDisplay? display;
@@ -95,13 +105,27 @@ class _TranslationPreferences {
   bool get autoTranslate => automatic && !originalOnly;
 
   PtiloTranslationDisplay mode(bool bilingual) =>
-      display ?? (bilingual ? PtiloTranslationDisplay.translatedBelow : PtiloTranslationDisplay.translatedOnly);
+      display ??
+      (bilingual
+          ? PtiloTranslationDisplay.translatedBelow
+          : PtiloTranslationDisplay.translatedOnly);
 
-  static _TranslationPreferences read(PtiloSettingsStore store) =>
-      decode(store.stringValue(_preferencesKey, ''));
+  // Every visible label reads the same snapshot. Decode it once per store
+  // until a settings write or a reload changes the serialized value.
+  static final _snapshots = Expando<(String, _TranslationPreferences)>();
 
-  Future<bool> save(PtiloSettingsStore store) =>
-      store.setValues({_preferencesKey: jsonEncode(toJson())}, optimistic: false);
+  static _TranslationPreferences read(PtiloSettingsStore store) {
+    final raw = store.stringValue(_preferencesKey, '');
+    final saved = _snapshots[store];
+    if (saved != null && saved.$1 == raw) return saved.$2;
+    final next = decode(raw);
+    _snapshots[store] = (raw, next);
+    return next;
+  }
+
+  Future<bool> save(PtiloSettingsStore store) => store.setValues({
+    _preferencesKey: jsonEncode(toJson()),
+  }, optimistic: false);
   final _Engine engine;
   final IndexTranslationModel model;
   final List<_Engine> fallbacks;
@@ -139,7 +163,9 @@ class _TranslationPreferences {
           for (final kind in PtiloTranslationContext.values)
             kind: ?engineFor(preferred[kind.name]),
       },
-      display: PtiloTranslationDisplay.values.where((v) => v.name == display).firstOrNull,
+      display: PtiloTranslationDisplay.values
+          .where((v) => v.name == display)
+          .firstOrNull,
       engine: engineFor(value['engine']) ?? _Engine.google,
       model:
           IndexTranslationModel.values
@@ -168,7 +194,8 @@ class _TranslationPreferences {
   Map<String, Object> toJson() => {
     'automatic': automatic,
     'preferredEngines': {
-      for (final entry in preferredEngines.entries) entry.key.name: entry.value.wireId,
+      for (final entry in preferredEngines.entries)
+        entry.key.name: entry.value.wireId,
     },
     'routes': {
       for (final kind in PtiloTranslationContext.values)

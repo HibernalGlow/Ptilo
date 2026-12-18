@@ -232,7 +232,14 @@ class _FlareSocialPostCard extends StatelessWidget {
                     inlineAvatar: !useSideAvatar && info.showAuthorAvatar
                         ? avatar
                         : null,
-                    isFollowed: onToggleFollow != null ? isFollowed : isFollowed || PtiloFeedArtistScope.statusOf(context, artwork).state == ArtistRelationshipState.followed,
+                    isFollowed: onToggleFollow != null
+                        ? isFollowed
+                        : isFollowed ||
+                              PtiloFeedArtistScope.statusOf(
+                                    context,
+                                    artwork,
+                                  ).state ==
+                                  ArtistRelationshipState.followed,
                     onToggleFollow: onToggleFollow,
                     followEnabled: followEnabled,
                     followButtonKey: followButtonKey,
@@ -244,11 +251,17 @@ class _FlareSocialPostCard extends StatelessWidget {
                     const SizedBox(height: 6),
                     PtiloTranslatedText(
                       bodyText,
-                      kind: PtiloTranslationContext.body, siteId: artwork.sourceId,
+                      kind: artwork.caption.trim().isEmpty
+                          ? PtiloTranslationContext.title
+                          : PtiloTranslationContext.body,
+                      siteId: artwork.sourceId,
+                      knownTranslation: artwork.caption.trim().isEmpty
+                          ? artwork.translatedTitle
+                          : null,
                       builder: (label) => _FlareCollapsibleBody(
-                      text: label,
-                      expandLabel: expandTextLabel ?? '展开全文',
-                      collapseLabel: collapseTextLabel ?? '收起',
+                        text: label,
+                        expandLabel: expandTextLabel ?? '展开全文',
+                        collapseLabel: collapseTextLabel ?? '收起',
                       ),
                     ),
                   ],
@@ -345,9 +358,10 @@ class _FlareStatusHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final cleanHandle = artwork.authorHandle
-        .trim()
-        .replaceFirst(RegExp(r'^@+'), '');
+    final cleanHandle = artwork.authorHandle.trim().replaceFirst(
+      RegExp(r'^@+'),
+      '',
+    );
     final displayName = artwork.artistName.trim().isNotEmpty
         ? artwork.artistName.trim()
         : (cleanHandle.isNotEmpty ? cleanHandle : 'X');
@@ -356,10 +370,7 @@ class _FlareStatusHeader extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        if (inlineAvatar != null) ...[
-          inlineAvatar!,
-          const SizedBox(width: 8),
-        ],
+        if (inlineAvatar != null) ...[inlineAvatar!, const SizedBox(width: 8)],
         Expanded(
           child: GestureDetector(
             onTap: onTapAuthor,
@@ -374,18 +385,24 @@ class _FlareStatusHeader extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     PtiloFollowDecoration(
-                      check: isFollowed && PtiloCardSettingsScope.of(context).followCheck,
-                      tint: isFollowed && PtiloCardSettingsScope.of(context).followTint,
+                      check:
+                          isFollowed &&
+                          PtiloCardSettingsScope.of(context).followCheck,
+                      tint:
+                          isFollowed &&
+                          PtiloCardSettingsScope.of(context).followTint,
                       child: PtiloTranslatedText(
-                      displayName,
-                      kind: PtiloTranslationContext.author, siteId: artwork.sourceId, knownTranslation: artwork.translatedArtistName,
-                      enabled: artwork.artistName.trim().isNotEmpty,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        displayName,
+                        kind: PtiloTranslationContext.author,
+                        siteId: artwork.sourceId,
+                        knownTranslation: artwork.translatedArtistName,
+                        enabled: artwork.artistName.trim().isNotEmpty,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
                     ),
                     if (cleanHandle.isNotEmpty || timestamp.isNotEmpty)
                       Row(
@@ -519,8 +536,9 @@ class _FlareCollapsibleBodyState extends State<_FlareCollapsibleBody> {
               widget.text,
               style: bodyStyle,
               maxLines: _expanded ? null : _kMaxCollapsedLines,
-              overflow:
-                  _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+              overflow: _expanded
+                  ? TextOverflow.visible
+                  : TextOverflow.ellipsis,
             ),
             if (exceedsLimit)
               Padding(

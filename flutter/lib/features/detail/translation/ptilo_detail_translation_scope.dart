@@ -190,8 +190,12 @@ class PtiloDetailTranslationScope extends StatefulWidget {
   final VenireSecureStore? secureStore;
   final Widget child;
 
-  static String displayTag(BuildContext context, String tag) =>
-      display(context, tag, kind: PtiloTranslationContext.tag, separator: ' / ');
+  static String displayTag(BuildContext context, String tag) => display(
+    context,
+    tag,
+    kind: PtiloTranslationContext.tag,
+    separator: ' / ',
+  );
 
   /// 词典已收录该标签时的分类 token；未收录返回空列表（不显示徽标）。
   static List<String> categoryTokens(BuildContext context, String tag) {
@@ -202,11 +206,16 @@ class PtiloDetailTranslationScope extends StatefulWidget {
   /// Icon-level provenance for [displayTag]; null when the tag is untranslated.
   static PtiloTagTranslationOrigin? originOf(BuildContext context, String tag) {
     final view = context.dependOnInheritedWidgetOfExactType<_TranslationView>();
-    if (view == null || view.mode == PtiloTranslationDisplay.originalOnly) return null;
-    final source = view.controller._displayResult(PtiloTranslationContext.tag, tag).source;
+    if (view == null || view.mode == PtiloTranslationDisplay.originalOnly)
+      return null;
+    final source = view.controller
+        ._displayResult(PtiloTranslationContext.tag, tag)
+        .source;
     final job = view.controller._job(PtiloTranslationContext.tag, tag);
     return switch (source) {
-      _Source.dictionary => PtiloTagTranslationOrigin.dictionary(view.tagOrigins[tag]?.dictionarySource),
+      _Source.dictionary => PtiloTagTranslationOrigin.dictionary(
+        view.tagOrigins[tag]?.dictionarySource,
+      ),
       _Source.official => const PtiloTagTranslationOrigin.official(),
       _Source.engine when view.engines[job] != null =>
         PtiloTagTranslationOrigin.engine(view.engines[job]!.wireId),
@@ -222,10 +231,17 @@ class PtiloDetailTranslationScope extends StatefulWidget {
     String separator = '\n',
   }) {
     final data = context.dependOnInheritedWidgetOfExactType<_TranslationView>();
-    if (data == null || data.mode == PtiloTranslationDisplay.originalOnly) return original;
-    final result = data.controller._displayResult(kind, original, knownTranslation);
-    final mode = !data.showTranslated && !data.explicitDisplay && !data.automatic
-        ? PtiloTranslationDisplay.translatedBelow : data.mode;
+    if (data == null || data.mode == PtiloTranslationDisplay.originalOnly)
+      return original;
+    final result = data.controller._displayResult(
+      kind,
+      original,
+      knownTranslation,
+    );
+    final mode =
+        !data.showTranslated && !data.explicitDisplay && !data.automatic
+        ? PtiloTranslationDisplay.translatedBelow
+        : data.mode;
     return mode.format(original, result.text, separator: separator);
   }
 
@@ -321,7 +337,8 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
 
   void _applyPreferences(_TranslationPreferences next) {
     final previous = _preferences;
-    final planChanged = previous.planKey(previous.primary) != next.planKey(next.primary);
+    final planChanged =
+        previous.planKey(previous.primary) != next.planKey(next.primary);
     setState(() {
       _preferences = next;
       if (next.originalOnly) {
@@ -329,11 +346,18 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
         _paused = true;
         return;
       }
-      if (previous.originalOnly) _paused = false;
-      if (planChanged || PtiloTranslationContext.values.any(
-          (kind) => previous.preferredEngines[kind] != next.preferredEngines[kind] ||
-              previous.order(kind).join() != next.order(kind).join())) {
-        if (previous.primary != next.primary) _override = null;
+      if (previous.originalOnly ||
+          (next.autoTranslate && previous.display != next.display)) {
+        _paused = false;
+      }
+      if (planChanged ||
+          PtiloTranslationContext.values.any(
+            (kind) =>
+                previous.preferredEngines[kind] !=
+                    next.preferredEngines[kind] ||
+                previous.order(kind).join() != next.order(kind).join(),
+          )) {
+        _override = null;
         _reset(keepVisible: true);
       }
       if (next.autoTranslate != previous.autoTranslate) {
@@ -405,17 +429,23 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   }
 
   void _toggleAutomatic() => unawaited(
-    _save(_preferences.copyWith(
-      automatic: !_preferences.autoTranslate,
-      display: _preferences.originalOnly ? PtiloTranslationDisplay.translatedOnly : null,
-    )),
+    _save(
+      _preferences.copyWith(
+        automatic: !_preferences.autoTranslate,
+        display: _preferences.originalOnly
+            ? PtiloTranslationDisplay.translatedOnly
+            : null,
+      ),
+    ),
   );
 
   Future<void> _openSettings() async {
     final next = await showVenireOverlay<_TranslationPreferences>(
       context: context,
       builder: (_) => _TranslationSettingsDialog(
-        initial: _preferences.copyWith(display: _preferences.mode(widget.bilingual)),
+        initial: _preferences.copyWith(
+          display: _preferences.mode(widget.bilingual),
+        ),
         strings: _strings(context),
         client: widget.client,
         settingsStore: widget.settingsStore,
@@ -431,9 +461,10 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       _showOriginal();
       return;
     }
-    if (_texts.any((job) => job.$1 == null) && ((_choice.engine == _Engine.local && _preferences.local == null) ||
-        (_choice.engine.requiresCredentials &&
-            await _credentialFor(_choice.engine) == null))) {
+    if (_texts.any((job) => job.$1 == null) &&
+        ((_choice.engine == _Engine.local && _preferences.local == null) ||
+            (_choice.engine.requiresCredentials &&
+                await _credentialFor(_choice.engine) == null))) {
       if (mounted && !_busy) await _choose(_choice.engine);
       return;
     }
@@ -533,7 +564,9 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       }
     }
     final next = (engine: engine, model: model ?? _preferences.model);
-    if (_choice != next || _override == null && _preferences.preferredEngines.isNotEmpty) _reset();
+    if (_choice != next ||
+        _override == null && _preferences.preferredEngines.isNotEmpty)
+      _reset();
     _override = next;
     _paused = false;
     _attempted.removeWhere((text) => !_translations.containsKey(text));
@@ -547,9 +580,8 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
     final allTexts = _texts;
     final texts = allTexts.where((text) => !_attempted.contains(text)).toList();
     if (texts.isEmpty) {
-      if (!_visible &&
-          !_failed &&
-          _hasResult) {
+      if (widget.dictionaryPending && !_paused) _resume = true;
+      if (!_visible && !_failed && _hasResult) {
         setState(() => _visible = true);
       }
       return;
@@ -601,7 +633,8 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
         _failed = _hasFailure;
         _visible = _hasResult;
       });
-      if (_active && _failed) VenireToast.show(context, message, tone: VenireTone.error);
+      if (_active && _failed)
+        VenireToast.show(context, message, tone: VenireTone.error);
     }
     _schedule();
   }

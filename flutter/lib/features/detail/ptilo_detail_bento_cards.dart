@@ -326,7 +326,7 @@ class _PtiloDetailIdentityActionCardState
     final scheme = theme.colorScheme;
     final artwork = widget.artwork;
     final controller = widget.controller;
-    final title = PtiloDetailTranslationScope.display(context, artwork.title, kind: PtiloTranslationContext.title);
+    final title = PtiloDetailTranslationScope.display(context, artwork.title.trim(), kind: PtiloTranslationContext.title);
     final author = PtiloDetailTranslationScope.display(
       context,
       artwork.artistName.trim(), kind: PtiloTranslationContext.author,

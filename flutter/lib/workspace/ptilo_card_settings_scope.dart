@@ -198,6 +198,10 @@ class PtiloCardSettingsScope extends InheritedNotifier<PtiloSettingsStore> {
 
   final bool translateContent;
 
+  @override
+  bool updateShouldNotify(PtiloCardSettingsScope oldWidget) =>
+      translateContent != oldWidget.translateContent || super.updateShouldNotify(oldWidget);
+
   static PtiloSettingsStore? translationStoreOf(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<PtiloCardSettingsScope>();
     return scope != null && scope.translateContent ? scope.notifier : null;

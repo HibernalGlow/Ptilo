@@ -341,7 +341,10 @@ class _PtiloAiTranslateLiveStageState extends State<PtiloAiTranslateLiveStage> {
           )
         : ptiloL10n(context, '标签词典', 'Tag Dict');
 
-    final sampleText = translation.effectiveDisplay.format('星降る夜の美術館', strings.sampleTitle);
+    final sampleText = translation.preview(
+      PtiloTranslationContext.title, '星降る夜の美術館',
+      engine: strings.sampleTitle, official: strings.sampleTitle,
+    );
 
     final translatedPreviewArtwork = PtiloArtworkItem(
       id: 'preview_ai_translate',

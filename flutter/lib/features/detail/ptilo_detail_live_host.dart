@@ -485,7 +485,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       extras?.cleanedCaption ?? detail?.caption ?? art.caption,
     );
     final fields = {
-      PtiloTranslationContext.title: [art.title],
+      PtiloTranslationContext.title: [art.title.trim()],
       PtiloTranslationContext.author: [
         art.artistName.trim(),
         for (final comment in comments) comment.userName,
@@ -498,6 +498,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     _dictCache.syncForArtwork(
       client: c.client,
       artwork: art,
+      includeTags: translation == null ||
+          (translation.display != PtiloTranslationDisplay.originalOnly &&
+              translation.order(PtiloTranslationContext.tag).contains(PtiloTagTranslationOriginKind.dictionary)),
       extraTerms: [
         if (translation != null && translation.display != PtiloTranslationDisplay.originalOnly)
           for (final entry in fields.entries)
@@ -810,7 +813,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         fields: fields,
         tagTranslations: nativeTagTranslations,
         officialTranslations: {
-          (PtiloTranslationContext.title, art.title): art.translatedTitle,
+          (PtiloTranslationContext.title, art.title.trim()): art.translatedTitle,
           (PtiloTranslationContext.author, art.artistName.trim()): art.translatedArtistName,
         },
         dictionaryTranslations: _dictCache.translations,

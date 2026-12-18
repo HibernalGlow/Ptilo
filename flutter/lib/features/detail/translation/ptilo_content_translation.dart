@@ -3,7 +3,7 @@ part of 'ptilo_detail_translation_scope.dart';
 /// Edits the same preference record used by details.
 class PtiloContentTranslationSettings {
   PtiloContentTranslationSettings(this.store)
-      : _preferences = _TranslationPreferences.read(store);
+    : _preferences = _TranslationPreferences.read(store);
 
   final PtiloSettingsStore store;
   final _TranslationPreferences _preferences;
@@ -13,17 +13,41 @@ class PtiloContentTranslationSettings {
 
   bool get automatic => _preferences.autoTranslate;
   PtiloTranslationDisplay get display => _preferences.mode(
-    store.stringValue('novelReader.translateDisplayStyle', 'REPLACE') == 'BILINGUAL',
+    store.stringValue('novelReader.translateDisplayStyle', 'REPLACE') ==
+        'BILINGUAL',
   );
-  String get target => store.stringValue('novelReader.translateTargetLang', 'zh-CN');
-  String engineLabel(BuildContext context) => _preferences.engine.label(_strings(context));
+  String get target =>
+      store.stringValue('novelReader.translateTargetLang', 'zh-CN');
+  String preview(
+    PtiloTranslationContext kind,
+    String original, {
+    String? dictionary,
+    String? official,
+    String? engine,
+  }) {
+    final result = _lookup(
+      _preferences.order(kind),
+      original,
+      dictionary: dictionary,
+      official: official,
+      engine: engine,
+    );
+    return effectiveDisplay.format(original, result.text);
+  }
+
+  String engineLabel(BuildContext context) =>
+      _preferences.engine.label(_strings(context));
   PtiloTranslationDisplay get effectiveDisplay =>
       automatic ? display : PtiloTranslationDisplay.originalOnly;
-  String label(BuildContext context) => effectiveDisplay.label(_strings(context));
+  String label(BuildContext context) =>
+      effectiveDisplay.label(_strings(context));
   String title(BuildContext context) => _strings(context).settings;
   String displayTitle(BuildContext context) => _strings(context).displayMode;
 
-  Future<void> open(BuildContext context, {PtiloTranslationContext kind = PtiloTranslationContext.tag}) async {
+  Future<void> open(
+    BuildContext context, {
+    PtiloTranslationContext kind = PtiloTranslationContext.tag,
+  }) async {
     final next = await showVenireOverlay<_TranslationPreferences>(
       context: context,
       builder: (_) => _TranslationSettingsDialog(
@@ -37,13 +61,22 @@ class PtiloContentTranslationSettings {
     if (next != null && context.mounted) await _save(context, next);
   }
 
-  Future<void> select(BuildContext context, PtiloTranslationDisplay mode) => _save(
-    context, _preferences.copyWith(display: mode, automatic: mode != PtiloTranslationDisplay.originalOnly),
-  );
+  Future<void> select(BuildContext context, PtiloTranslationDisplay mode) =>
+      _save(
+        context,
+        _preferences.copyWith(
+          display: mode,
+          automatic: mode != PtiloTranslationDisplay.originalOnly,
+        ),
+      );
 
   Future<void> _save(BuildContext context, _TranslationPreferences next) async {
     if (!await next.save(store) && context.mounted) {
-      VenireToast.show(context, _strings(context).saveFailed, tone: VenireTone.error);
+      VenireToast.show(
+        context,
+        _strings(context).saveFailed,
+        tone: VenireTone.error,
+      );
     }
   }
 }
@@ -51,7 +84,8 @@ class PtiloContentTranslationSettings {
 /// Opt any content into the global translation plan. Keep interaction keys,
 /// text selection sources and drag payloads independent of the displayed label.
 class PtiloTranslatedText extends StatelessWidget {
-  const PtiloTranslatedText(this.original, {
+  const PtiloTranslatedText(
+    this.original, {
     super.key,
     this.enabled = true,
     this.knownTranslation,
@@ -76,18 +110,28 @@ class PtiloTranslatedText extends StatelessWidget {
   final int? maxLines;
   final TextOverflow? overflow;
 
-  Widget _render([PtiloTranslationDisplay mode = PtiloTranslationDisplay.originalOnly, String? translated]) {
+  Widget _render([
+    PtiloTranslationDisplay mode = PtiloTranslationDisplay.originalOnly,
+    String? translated,
+  ]) {
     final value = mode.format(original, translated, separator: separator);
     if (builder != null) return builder!('$prefix$value');
-    Widget line(String label) => Text(label, style: style, maxLines: maxLines, overflow: overflow);
+    Widget line(String label) =>
+        Text(label, style: style, maxLines: maxLines, overflow: overflow);
     // Give each language its own line budget without splitting multiline originals.
-    if (maxLines != null && separator == '\n' && mode.bilingual && value != original) {
+    if (maxLines != null &&
+        separator == '\n' &&
+        mode.bilingual &&
+        value != original) {
       final text = translated!.trim();
       final above = mode == PtiloTranslationDisplay.translatedAbove;
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [line('$prefix${above ? text : original}'), line(above ? original : text)],
+        children: [
+          line('$prefix${above ? text : original}'),
+          line(above ? original : text),
+        ],
       );
     }
     return line('$prefix$value');
@@ -104,13 +148,23 @@ class PtiloTranslatedText extends StatelessWidget {
     final plan = preferences.planKey(preferences.primary);
     final work = (#ptiloContent, source, settings.target);
     final known = knownTranslation?.trim();
-    final official = known == null || known.isEmpty || known == original.trim() ? null : known;
-    Widget render(String? translated) =>
-        _render(settings.display, translated);
+    final official = known == null || known.isEmpty || known == original.trim()
+        ? null
+        : known;
+    Widget render(String? translated) => _render(settings.display, translated);
     final order = preferences.order(kind);
     if (order.isEmpty) return _render();
     return _ContentField(
-      key: ValueKey((store, work, plan, original, siteId, kind, order.join(), official)),
+      key: ValueKey((
+        store,
+        work,
+        plan,
+        original,
+        siteId,
+        kind,
+        order.join(),
+        official,
+      )),
       settings: settings,
       work: work,
       plan: plan,
@@ -153,9 +207,13 @@ class _ContentFieldState extends State<_ContentField> {
   bool dictionaryPending = true, enginePending = true;
 
   _Lookup get result => _lookup(
-    widget.settings._preferences.order(widget.kind), widget.original,
-    official: widget.official, dictionary: dictionary, engine: engine,
-    enginePending: enginePending, dictionaryPending: dictionaryPending,
+    widget.settings._preferences.order(widget.kind),
+    widget.original,
+    official: widget.official,
+    dictionary: dictionary,
+    engine: engine,
+    enginePending: enginePending,
+    dictionaryPending: dictionaryPending,
   );
   late final _TranslationSession session;
 
@@ -164,7 +222,11 @@ class _ContentFieldState extends State<_ContentField> {
     super.initState();
     final client = widget.settings.store.client;
     session = _sessions[client] ??= _TranslationSession();
-    engine = session.texts.peek((widget.work, widget.plan, widget.original))?.text;
+    engine = session.texts.peek((
+      widget.work,
+      widget.plan,
+      widget.original,
+    ))?.text;
     enginePending = engine == null;
     if (result.pending != null) session.batch.add(this);
   }
@@ -210,9 +272,15 @@ class _ContentBatch {
     try {
       while (pending.isNotEmpty) {
         final first = pending.first.widget;
-        final group = pending.where((state) =>
-            state.widget.work == first.work && state.widget.plan == first.plan)
-            .take(64).toList();
+        final group = pending
+            .where(
+              (state) =>
+                  state.widget.settings.store == first.settings.store &&
+                  state.widget.work == first.work &&
+                  state.widget.plan == first.plan,
+            )
+            .take(64)
+            .toList();
         pending.removeAll(group);
         try {
           await _resolve(group, first);
@@ -226,13 +294,20 @@ class _ContentBatch {
     }
   }
 
-  Future<void> _resolve(List<_ContentFieldState> fields, _ContentField first) async {
+  Future<void> _resolve(
+    List<_ContentFieldState> fields,
+    _ContentField first,
+  ) async {
     final store = first.settings.store;
     final client = store.client;
     final preferences = first.settings._preferences.forKind(first.kind);
     // One offline and one engine pass suffice for each field. A second
     // dictionary pass handles orders that only consult it on engine failure.
-    for (final source in const [_Source.dictionary, _Source.engine, _Source.dictionary]) {
+    for (final source in const [
+      _Source.dictionary,
+      _Source.engine,
+      _Source.dictionary,
+    ]) {
       final current = PtiloContentTranslationSettings(store);
       if (!current.automatic || current.target != first.work.$3) return;
       final needed = fields.where((state) {
@@ -240,7 +315,8 @@ class _ContentBatch {
         final kind = state.widget.kind;
         final active = current._preferences.forKind(kind);
         return active.planKey(active.primary) == first.plan &&
-          active.order(kind).join() == state.widget.settings._preferences.order(kind).join();
+            active.order(kind).join() ==
+                state.widget.settings._preferences.order(kind).join();
       }).toList();
       if (needed.isEmpty) continue;
       if (source == _Source.dictionary) {
@@ -250,15 +326,28 @@ class _ContentBatch {
         }
         for (final entry in groups.entries) {
           final scope = ptiloResolveSearchDictionaryScope(entry.key);
-          final terms = entry.value.where((s) => s.mounted).map((s) => s.widget.original).toSet();
+          final terms = entry.value
+              .where((s) => s.mounted)
+              .map((s) => s.widget.original)
+              .toSet();
           await PtiloSearchDictionaryCache.syncTerms(
-            client: client, siteNamespace: scope.siteNamespace, service: scope.service, terms: terms,
+            client: client,
+            siteNamespace: scope.siteNamespace,
+            service: scope.service,
+            terms: terms,
           );
           final snapshot = PtiloSearchDictionaryCache.resolveSnapshot(
-            client: client, siteNamespace: scope.siteNamespace, service: scope.service, terms: terms,
+            client: client,
+            siteNamespace: scope.siteNamespace,
+            service: scope.service,
+            terms: terms,
           );
           for (final state in entry.value) {
-            if (state.mounted) state.accept(source, snapshot.tagTranslations[state.widget.original]);
+            if (state.mounted)
+              state.accept(
+                source,
+                snapshot.tagTranslations[state.widget.original],
+              );
           }
         }
       } else {
