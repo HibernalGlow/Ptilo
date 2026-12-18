@@ -4,14 +4,14 @@
 //! - Automatic background thumbnail/avatar prefetcher triggered on feed & artist responses
 //! - Pansy-style disk cache stats, clear, and LRU size-cap pruning
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use crate::response_cache::singleflight::Flights;
 use ptilo_contracts::PtiloError;
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, Notify, Semaphore};
+use tokio::sync::Semaphore;
 
 use crate::direct_config::EffectiveNetworkConfig;
 use crate::direct_tls::PixivDirectTransport;
@@ -23,7 +23,7 @@ const DEFAULT_PREFETCH_BATCH_LIMIT: usize = 12;
 pub struct MediaPipeline {
     fg_semaphore: Arc<Semaphore>,
     bg_semaphore: Arc<Semaphore>,
-    in_flight: Arc<Mutex<HashMap<String, Arc<Notify>>>>,
+    in_flight: Flights<PathBuf, Result<u64, PtiloError>>,
 }
 
 impl Default for MediaPipeline {
@@ -37,7 +37,7 @@ impl MediaPipeline {
         Self {
             fg_semaphore: Arc::new(Semaphore::new(MAX_FOREGROUND_CONCURRENCY)),
             bg_semaphore: Arc::new(Semaphore::new(MAX_PREFETCH_CONCURRENCY)),
-            in_flight: Arc::new(Mutex::new(HashMap::new())),
+            in_flight: Flights::new(),
         }
     }
 
@@ -78,55 +78,51 @@ impl MediaPipeline {
             return Ok((target_path, meta.len(), true));
         }
 
-        // Singleflight deduplication: wait if another task is already fetching this URL.
-        let leader_notify = {
-            let mut map = self.in_flight.lock().await;
-            if let Some(existing) = map.get(trimmed).cloned() {
-                drop(map);
-                existing.notified().await;
+        self.fetch_miss(target_path, is_prefetch, |path| async move {
+            transport
+                .download_image_to_path(trimmed, &path, cfg)
+                .await
+                .map(|(bytes, _)| bytes)
+        })
+        .await
+    }
+
+    async fn fetch_miss<F: Future<Output = Result<u64, PtiloError>>>(
+        &self,
+        target_path: PathBuf,
+        is_prefetch: bool,
+        download: impl FnOnce(PathBuf) -> F,
+    ) -> Result<(PathBuf, u64, bool), PtiloError> {
+        // A queued prefetch must never own a foreground caller's cache key.
+        let closed = |_| PtiloError::Internal {
+            message: "media pipeline semaphore closed".into(),
+        };
+        let _background = if is_prefetch {
+            Some(self.bg_semaphore.acquire().await.map_err(closed)?)
+        } else {
+            None
+        };
+        let flight = self.in_flight.join(target_path.clone());
+        let mut downloaded = false;
+        let size = flight
+            .value
+            .get_or_init(|| async {
+                let _foreground = if is_prefetch {
+                    None
+                } else {
+                    Some(self.fg_semaphore.acquire().await.map_err(closed)?)
+                };
                 if let Ok(meta) = tokio::fs::metadata(&target_path).await
                     && meta.len() > 0
                 {
-                    return Ok((target_path, meta.len(), true));
+                    return Ok(meta.len());
                 }
-                let mut map2 = self.in_flight.lock().await;
-                let n = Arc::new(Notify::new());
-                map2.insert(trimmed.to_string(), Arc::clone(&n));
-                n
-            } else {
-                let n = Arc::new(Notify::new());
-                map.insert(trimmed.to_string(), Arc::clone(&n));
-                n
-            }
-        };
-
-        let sem = if is_prefetch {
-            &self.bg_semaphore
-        } else {
-            &self.fg_semaphore
-        };
-        let _permit = sem.acquire().await.map_err(|_| PtiloError::Internal {
-            message: "media pipeline semaphore closed".into(),
-        })?;
-
-        // Double-check cache after acquiring semaphore.
-        let result = if let Ok(meta) = tokio::fs::metadata(&target_path).await
-            && meta.len() > 0
-        {
-            Ok((target_path.clone(), meta.len(), true))
-        } else {
-            transport
-                .download_image_to_path(trimmed, &target_path, cfg)
-                .await
-                .map(|(bytes, _)| (target_path.clone(), bytes, false))
-        };
-
-        {
-            let mut map = self.in_flight.lock().await;
-            map.remove(trimmed);
-        }
-        leader_notify.notify_waiters();
-        result
+                downloaded = true;
+                download(target_path.clone()).await
+            })
+            .await
+            .clone()?;
+        Ok((target_path, size, !downloaded))
     }
 
     /// Spawns non-blocking background prefetch tasks for up to `max_count` unique URLs.
@@ -301,6 +297,34 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn foreground_passes_saturated_prefetch_and_background_rechecks_disk() {
+        let pipeline = MediaPipeline::new();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("image");
+        let permits = pipeline
+            .bg_semaphore
+            .acquire_many(MAX_PREFETCH_CONCURRENCY as u32)
+            .await
+            .unwrap();
+        let mut prefetch = Box::pin(
+            pipeline.fetch_miss(path.clone(), true, |_| async { panic!("already cached") }),
+        );
+        assert!(futures_util::poll!(&mut prefetch).is_pending());
+        let foreground = pipeline.fetch_miss(path.clone(), false, |target| async move {
+            tokio::fs::write(target, b"data").await.unwrap();
+            Ok(4)
+        });
+        let result = tokio::time::timeout(std::time::Duration::from_secs(2), foreground)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(result, (path.clone(), 4, false));
+        drop(permits);
+        assert_eq!(prefetch.await.unwrap(), (path, 4, true));
+        assert!(pipeline.in_flight.is_empty());
+    }
+
+    #[tokio::test]
     async fn native_drag_lazy_cache_and_cancel_before_request() {
         let pipeline = MediaPipeline::new();
         let transport = Arc::new(PixivDirectTransport::new());
@@ -310,7 +334,7 @@ mod tests {
         let path = dir.join(MediaPipeline::stable_cache_filename(url));
         let request = || pipeline.fetch_to_cache(&transport, url, &dir, &cfg, false);
         drop(request());
-        assert!(pipeline.in_flight.lock().await.is_empty());
+        assert!(pipeline.in_flight.is_empty());
         assert!(!path.exists());
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&path, b"original").unwrap();

@@ -4,13 +4,17 @@
 
 use std::collections::HashMap;
 use std::future::Future;
+#[cfg(test)]
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use ptilo_contracts::PtiloError;
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, Notify, RwLock};
+use tokio::sync::RwLock;
+
+pub(crate) mod singleflight;
+use singleflight::Flights;
 
 const MAX_CACHE_ENTRIES: usize = 256;
 
@@ -23,7 +27,7 @@ struct CacheEntry {
 
 pub struct ResponseCache {
     entries: RwLock<HashMap<String, CacheEntry>>,
-    in_flight: Mutex<HashMap<String, Arc<Notify>>>,
+    in_flight: Flights<String, Result<Value, PtiloError>>,
     hits: AtomicU64,
     misses: AtomicU64,
     coalesced: AtomicU64,
@@ -39,7 +43,7 @@ impl ResponseCache {
     pub fn new() -> Self {
         Self {
             entries: RwLock::new(HashMap::new()),
-            in_flight: Mutex::new(HashMap::new()),
+            in_flight: Flights::new(),
             hits: AtomicU64::new(0),
             misses: AtomicU64::new(0),
             coalesced: AtomicU64::new(0),
@@ -112,41 +116,26 @@ impl ResponseCache {
             return Ok((cached, true));
         }
 
-        // Singleflight: if another task is already fetching this key, wait for it
-        // and then read the freshly populated cache entry.
-        let leader_notify = {
-            let mut map = self.in_flight.lock().await;
-            if let Some(existing) = map.get(key).cloned() {
-                drop(map);
-                self.coalesced.fetch_add(1, Ordering::Relaxed);
-                existing.notified().await;
+        let flight = self.in_flight.join(key.to_owned());
+        let mut fetched = false;
+        let result = flight
+            .value
+            .get_or_init(|| async {
+                // Another call may have completed between the cache miss and join.
                 if !force_refresh && let Some(cached) = self.get(key).await {
-                    return Ok((cached, true));
+                    return Ok(cached);
                 }
-                // Fall through if the leader failed.
-                let mut map2 = self.in_flight.lock().await;
-                let notify = Arc::new(Notify::new());
-                map2.insert(key.to_string(), Arc::clone(&notify));
-                notify
-            } else {
-                let notify = Arc::new(Notify::new());
-                map.insert(key.to_string(), Arc::clone(&notify));
-                notify
-            }
-        };
-
-        self.misses.fetch_add(1, Ordering::Relaxed);
-        let result = fetch().await;
-        if let Ok(ref value) = result {
-            self.put(key.to_string(), value.clone(), ttl).await;
+                fetched = true;
+                self.misses.fetch_add(1, Ordering::Relaxed);
+                let value = fetch().await?;
+                self.put(key.to_owned(), value.clone(), ttl).await;
+                Ok(value)
+            })
+            .await;
+        if !fetched {
+            self.coalesced.fetch_add(1, Ordering::Relaxed);
         }
-        {
-            let mut map = self.in_flight.lock().await;
-            map.remove(key);
-        }
-        leader_notify.notify_waiters();
-
-        result.map(|v| (v, false))
+        result.clone().map(|value| (value, !fetched))
     }
 
     pub async fn invalidate_prefix(&self, prefix: &str) {
