@@ -7,10 +7,13 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_undo/venire_undo.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+
+part 'ptilo_reaction_undo.dart';
 
 /// Shared state store for Ptilo's Emoji Reaction system, radial wheel config,
 /// dual-scope recent lists, and unified local Keep synchronization.
@@ -242,7 +245,7 @@ class PtiloReactionStore extends ChangeNotifier {
     return List<PtiloReactionEmoji>.unmodifiable(out);
   }
 
-  /// Per-scope recently used list (max 12), rendered only in the Full Picker.
+  /// Per-scope recently used list (max 12), shared by the picker and shortcut arc.
   List<PtiloReactionEmoji> recentEmojisFor(PtiloReactionSubject subject) {
     final ids = subject == PtiloReactionSubject.artist
         ? _recentArtistIds
@@ -496,13 +499,14 @@ class PtiloReactionStore extends ChangeNotifier {
     bool showUndoOnRemove = false,
   }) async {
     final key = subjectKey.trim();
+    final account = _accountId;
     final result = await client.toggleReaction(
       subject: subject,
       subjectKey: key,
       emojiId: emojiId,
-      accountId: controller?.activeAccountId ?? 0,
+      accountId: account,
     );
-    if (_disposed) return result;
+    if (_disposed || account != _accountId) return result;
     final resolvedKey = result.subjectKey.isNotEmpty ? result.subjectKey : key;
     final nextState = PtiloReactionState(
       subject: subject,
@@ -568,13 +572,17 @@ class PtiloReactionStore extends ChangeNotifier {
     return result;
   }
 
+  int get _accountId => controller?.activeAccountId ?? 0;
+
   Future<bool> undo(
     String undoToken, {
     PtiloArtworkItem? artwork,
     Map<String, PtiloArtworkItem> artworksByKey = const {},
   }) async {
+    if (_disposed) return false;
+    final account = _accountId;
     final res = await client.undoReactions(undoToken);
-    if (_disposed || !res.restored) return res.restored;
+    if (_disposed || account != _accountId || !res.restored) return false;
     for (final item in res.items) {
       _mapFor(item.subject)[item.subjectKey] = item;
       if (item.subject == PtiloReactionSubject.artwork) {
@@ -615,14 +623,15 @@ class PtiloReactionStore extends ChangeNotifier {
     final byKey = {
       for (final art in artworks) artworkSubjectKey(art): art,
     };
+    final account = _accountId;
     final res = await client.batchApplyReactions(
       subject: subject,
       subjectKeys: keys,
       addEmojiIds: addEmojiIds,
       removeEmojiIds: removeEmojiIds,
-      accountId: controller?.activeAccountId ?? 0,
+      accountId: account,
     );
-    if (_disposed) return res;
+    if (_disposed || account != _accountId) return res;
     _applyBatchArtworkResult(res, byKey);
     for (final id in addEmojiIds) {
       _recordRecent(subject, id);
@@ -630,12 +639,13 @@ class PtiloReactionStore extends ChangeNotifier {
     controller?.invalidateCollectionFilterCache();
     _notify();
     if (snackbarContext != null && snackbarContext.mounted) {
-      _showBatchUndoSnackBar(
+      _offerUndo(
         snackbarContext,
         undoToken: res.undoToken,
         byKey: byKey,
-        messageBuilder: (labels) =>
-            labels.reaction_batch_apply_done(count: res.updatedCount),
+        message: snackbarContext.t.ptilo.reaction_batch_apply_done(
+          count: res.updatedCount,
+        ),
       );
     }
     return res;
@@ -660,36 +670,6 @@ class PtiloReactionStore extends ChangeNotifier {
         }
       }
     }
-  }
-
-  void _showBatchUndoSnackBar(
-    BuildContext? snackbarContext, {
-    required String? undoToken,
-    required Map<String, PtiloArtworkItem> byKey,
-    required String Function(dynamic labels) messageBuilder,
-  }) {
-    if (undoToken == null ||
-        snackbarContext == null ||
-        !snackbarContext.mounted) {
-      return;
-    }
-    final messenger = ScaffoldMessenger.maybeOf(snackbarContext);
-    if (messenger == null) return;
-    final labels = snackbarContext.t.ptilo;
-    const undoDuration = Duration(seconds: 5);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: undoDuration,
-        content: Text(messageBuilder(labels)),
-        action: SnackBarAction(
-          label: labels.reaction_undo,
-          onPressed: () {
-            unawaited(undo(undoToken, artworksByKey: byKey));
-          },
-        ),
-      ),
-    );
   }
 
   Future<PtiloSavedReactionView> upsertSavedView({
@@ -834,59 +814,28 @@ class PtiloReactionStore extends ChangeNotifier {
     final byKey = {
       for (final art in artworks) artworkSubjectKey(art): art,
     };
+    final account = _accountId;
     final res = await client.applyArtistReactionsToWorks(
       artistKey: artistKey,
       artworkKeys: keys,
       emojiIds: emojiIds,
-      accountId: controller?.activeAccountId ?? 0,
+      accountId: account,
     );
-    if (_disposed) return res;
+    if (_disposed || account != _accountId) return res;
     _applyBatchArtworkResult(res, byKey);
     controller?.invalidateCollectionFilterCache();
     _notify();
     if (snackbarContext != null && snackbarContext.mounted) {
-      _showBatchUndoSnackBar(
+      _offerUndo(
         snackbarContext,
         undoToken: res.undoToken,
         byKey: byKey,
-        messageBuilder: (labels) =>
-            labels.reaction_artist_apply_all_done(count: res.updatedCount),
+        message: snackbarContext.t.ptilo.reaction_artist_apply_all_done(
+          count: res.updatedCount,
+        ),
       );
     }
     return res;
-  }
-
-  void _showUndoSnackBar(
-    BuildContext context, {
-    required String emojiId,
-    required String undoToken,
-    required bool autoExitedKeep,
-    PtiloArtworkItem? artwork,
-  }) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    final emoji = _catalogById[emojiId];
-    final emojiText = emoji == null
-        ? emojiId
-        : (emoji.glyph.isNotEmpty ? emoji.glyph : emoji.label);
-    final labels = context.t.ptilo;
-    final msg = autoExitedKeep
-        ? labels.reaction_removed_with_keep_exit(emoji: emojiText)
-        : labels.reaction_removed(emoji: emojiText);
-    const undoDuration = Duration(seconds: 5);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: undoDuration,
-        content: Text(msg),
-        action: SnackBarAction(
-          label: labels.reaction_undo,
-          onPressed: () {
-            unawaited(undo(undoToken, artwork: artwork));
-          },
-        ),
-      ),
-    );
   }
 
   void _recordRecent(PtiloReactionSubject subject, String emojiId) {

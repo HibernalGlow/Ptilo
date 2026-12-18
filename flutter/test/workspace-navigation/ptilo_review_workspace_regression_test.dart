@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_and_workspace_views.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -11,6 +13,27 @@ import 'package:venire_quick_review/venire_quick_review.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 void main() {
+  test('review histories are shared only within a site and account', () {
+    final workspace = _workspace(_ControlledTransport());
+    const external = PtiloActiveSiteContext(
+      workspaceId: 'local',
+      sourceId: 'other',
+      engine: 'other',
+      displayName: 'Other',
+      archetype: PtiloSiteArchetype.booru,
+    );
+    final pixiv = workspace.quickReviewForSite(PtiloActiveSiteContext.pixivDefault);
+    expect(pixiv, same(workspace.quickReview));
+    final local = workspace.quickReviewForSite(external)
+      ..startBatch(['1'])
+      ..completeBatch([]);
+    expect(workspace.quickReviewForSite(external), same(local));
+    expect(local.canUndo, isTrue);
+    expect(pixiv.canUndo, isFalse);
+    workspace.accounts = [_account(22)];
+    expect(workspace.quickReviewForSite(external).canUndo, isFalse);
+  });
+
   test(
     'failed, malformed and wrong-account loads leave the snapshot intact',
     () async {

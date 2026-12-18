@@ -267,13 +267,12 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         c.bubbles.windowMode == WorkspaceWindowMode.floating;
     if (current.kind == WorkspaceBubbleKind.specialPanel &&
         current.specialPanelKind == SpecialPanelKind.quickReview) {
-      final live = c.client.isLiveKotlinDaemon;
-      final reviewPool = live
-          ? c.quickReviewWorks
-          : (c.knownArtworksPool.isNotEmpty
-                ? c.knownArtworksPool
-                : PtiloWorkspaceController.catalog);
+      final site = PtiloActiveSiteScope.of(context);
+      final live = c.client.isLiveKotlinDaemon && site.isPixiv;
+      final reviewPool = c.quickReviewPoolForSite(site);
+      final review = c.quickReviewForSite(site);
       final body = PtiloQuickReviewPage(
+        key: ObjectKey(review),
         onOpenInBubble: (art) => c.pinArtworkToBubble(art),
         onHandoffWorks: widget.onHandoffWorks,
         artworks: reviewPool,
@@ -289,13 +288,14 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         onRestoreBatch: live ? c.restoreQuickReviewWorks : null,
         onSavePreferences: live ? c.saveQuickReviewPreferences : null,
         onPreviousBatch: live ? c.previousQuickReviewFromRust : null,
+        onUndo: live ? c.undoQuickReviewFromRust : null,
         onCompleteBatch: live ? c.completeQuickReviewFromRust : null,
         onStartBatch: live
             ? ({bool refresh = false}) =>
                   c.startQuickReviewFromRust(refresh: refresh)
             : null,
         onAdvanceBatch: live ? c.advanceQuickReviewFromRust : null,
-        controller: c.quickReview,
+        controller: review,
         currentIndex: 0,
         onAdvanceIndex: (_) {},
         client: c.client,

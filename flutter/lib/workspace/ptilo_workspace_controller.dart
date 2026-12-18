@@ -15,6 +15,7 @@ import 'package:ptilo_flutter/features/downloads/ptilo_save_while_reading.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_site_credential_vault.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -177,6 +178,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   bool restoreBubblesOnStartup = true;
   Timer? _bubbleSaveTimer;
   List<PtiloArtworkItem> quickReviewWorks = const [];
+  final _reviewWorkCache = <String, PtiloArtworkItem>{};
   final _bubbleRequests =
       <(String, PtiloArtistContent?), ({Object token, bool inBubble})>{};
   final _bubbleDetails =
@@ -230,6 +232,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
         ),
         memorySnapshotProvider: _readWorkspaceMemorySnapshot,
       );
+  final _siteReviews = <(int, String, String), QuickReviewController>{};
   final QuickReviewController quickReview = QuickReviewController(
     useStackMode: true,
   );
@@ -979,6 +982,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
       bubbles.dispose();
       unawaited(_stateStoreSub?.cancel());
       unawaited(stateStore.dispose());
+    }
+    for (final review in _siteReviews.values) {
+      review.dispose();
     }
     quickReview.dispose();
     bookmarkCue.dispose();

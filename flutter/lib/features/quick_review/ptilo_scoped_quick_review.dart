@@ -17,7 +17,9 @@ Future<void> openPtiloScopedQuickReview(
     initialPreferences: controller.quickReview.preferences,
     useStackMode: controller.quickReview.useStackMode,
   );
-  review.startBatch(works.map((w) => w.id).toList(growable: false));
+  review.startBatch(
+    works.map(controller.quickReviewKeyFor).toList(growable: false),
+  );
   try {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(

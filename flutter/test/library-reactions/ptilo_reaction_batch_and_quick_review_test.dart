@@ -72,6 +72,61 @@ Widget _wrapTestApp({
 void main() {
   setUpAll(() => LocaleSettings.setLocale(AppLocale.zhCn));
 
+  testWidgets('a reaction undo cannot cross accounts or outlive its bar', (
+    tester,
+  ) async {
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
+    );
+    addTearDown(controller.dispose);
+    final settings = PtiloSettingsStore(client: controller.client);
+    addTearDown(settings.dispose);
+    final store = PtiloReactionStore(
+      client: controller.client,
+      controller: controller,
+    );
+    addTearDown(store.dispose);
+    const target = ValueKey('reaction_target');
+    await tester.pumpWidget(
+      _wrapTestApp(
+        reactionStore: store,
+        settingsStore: settings,
+        child: const SizedBox(key: target),
+      ),
+    );
+    final art = _testWork('222');
+    final key = PtiloReactionStore.artworkSubjectKey(art);
+    const subject = PtiloReactionSubject.artwork;
+    for (var i = 0; i < 2; i++) {
+      await store.toggleReaction(
+        subject: subject,
+        subjectKey: key,
+        emojiId: 'heart',
+        artwork: art,
+        showUndoOnRemove: true,
+        snackbarContext: tester.element(find.byKey(target)),
+      );
+    }
+    await tester.pumpAndSettle();
+    final action = tester.widget<SnackBarAction>(find.byType(SnackBarAction));
+    final original = controller.accounts;
+    controller.accounts = const [
+      PtiloAccountSummary(
+        userId: 22,
+        userName: '22',
+        userAccount: '22',
+        isActive: true,
+      ),
+    ];
+    await tester.tap(find.text(t.ptilo.reaction_undo));
+    await tester.pumpAndSettle();
+    expect(store.activeEmojisFor(subject, key), isEmpty);
+    controller.accounts = original;
+    action.onPressed();
+    await tester.pumpAndSettle();
+    expect(store.activeEmojisFor(subject, key), isEmpty);
+  });
+
   testWidgets(
     'Keep 留存仓多选批量追加 Emoji（不覆盖已有）、批量移除（仅展示选中并集）与 5 秒撤销',
     (tester) async {

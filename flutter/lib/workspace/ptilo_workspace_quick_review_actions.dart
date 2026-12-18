@@ -4,6 +4,20 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
   int get _activeReviewAccountId =>
       accounts.where((a) => a.isActive).firstOrNull?.userId ?? 0;
 
+  // Only the Pixiv workspace owns the account's persisted snapshot.
+  QuickReviewController quickReviewForSite(PtiloActiveSiteContext site) {
+    if (site.isPixiv) return quickReview;
+    final accountId = _activeReviewAccountId;
+    return _siteReviews.putIfAbsent(
+      (accountId, site.workspaceId, site.sourceId),
+      () => QuickReviewController(
+        accountId: accountId,
+        useStackMode: quickReview.useStackMode,
+        initialPreferences: quickReview.preferences,
+      ),
+    );
+  }
+
   bool get quickReviewReady =>
       _quickReviewLoadedAccountId == _activeReviewAccountId;
 
@@ -12,7 +26,10 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
     final generation = ++_quickReviewLoadGeneration;
     unawaited(syncBubblesForActiveAccount());
     _quickReviewLoadedAccountId = null;
-    if (quickReview.accountId != accountId) quickReviewWorks = const [];
+    if (quickReview.accountId != accountId) {
+      quickReviewWorks = const [];
+      _reviewWorkCache.clear();
+    }
     // Never write a fresh in-memory snapshot over storage we couldn't read.
     quickReview.onPersistState = null;
     bool isCurrent() =>
@@ -97,7 +114,11 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
     bool Function() isCurrent,
   ) async {
     if (!isCurrent()) return;
-    final loaded = await client.loadQuickReviewStateRust(accountId: accountId);
+    // An undo returns the committed snapshot with its cursor. Avoid a second
+    // read failing after the backend already consumed the history entry.
+    final loaded = data.containsKey('state')
+        ? data
+        : await client.loadQuickReviewStateRust(accountId: accountId);
     if (!isCurrent()) return;
     final state = _reviewState(loaded, accountId);
     final rawWorks = data['works'];
@@ -109,8 +130,9 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
     final batch = data['currentBatch'];
     final ids = (batch is Map ? batch['workIds'] : null) as List?;
     final byId = {
-      for (final work in knownArtworksPool) work.id: work,
-      for (final work in quickReviewWorks) work.id: work,
+      ..._reviewWorkCache,
+      for (final work in knownArtworksPool) quickReviewKeyFor(work): work,
+      for (final work in quickReviewWorks) quickReviewKeyFor(work): work,
     };
     final fetched = summaries.map((s) => '${s.id}').toSet();
     // The engine returns only IDs for a restored/saved batch. Resolve those
@@ -144,8 +166,21 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
     }
     quickReviewWorks = [
       for (final id in ids ?? const [])
-        if (byId['$id'] case final work?) work,
+        ?byId['$id'],
     ];
+    // Saved batches return only IDs. Keep the retained works available for
+    // instant back/forward navigation even if the network disappears.
+    final history = state?['batchHistory'];
+    _reviewWorkCache.clear();
+    if (history is List) {
+      for (final batch in history.whereType<Map>()) {
+        final ids = batch['workIds'];
+        if (ids is! List) continue;
+        for (final id in ids) {
+          if (byId['$id'] case final work?) _reviewWorkCache['$id'] = work;
+        }
+      }
+    }
     syncSpecialPanelAvatar(SpecialPanelKind.quickReview);
     quickReview.restoreFromJson(state, accountId: accountId);
     quickReview.setExternalError(data['error'] as String?);
@@ -243,6 +278,13 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
         scheduleQuickReviewAutoSync();
       });
 
+  Future<void> undoQuickReviewFromRust() =>
+      _runRustReviewAction((accountId, isCurrent) async {
+        final data = await client.quickReviewUndoRust(accountId: accountId);
+        await _applyReviewResponse(data, accountId, isCurrent);
+        if (isCurrent() && data['changed'] == true) scheduleQuickReviewAutoSync();
+      });
+
   Future<void> completeQuickReviewFromRust({required bool autoAdvance}) =>
       _runRustReviewAction((accountId, isCurrent) async {
         final completed = await client.quickReviewMarkBatchReadRust(
@@ -252,7 +294,12 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
         Map<String, Object?> data = completed;
         if (autoAdvance) {
           try {
-            data = await client.quickReviewAdvanceRust(accountId: accountId);
+            data = await client.quickReviewAdvanceRust(
+              accountId: accountId,
+              undoFromBatchId: completed['marked'] == 0
+                  ? quickReview.currentBatch?.id
+                  : null,
+            );
           } catch (error) {
             // Keep the read marks even when the next source request fails.
             data = {...completed, 'error': '$error'};

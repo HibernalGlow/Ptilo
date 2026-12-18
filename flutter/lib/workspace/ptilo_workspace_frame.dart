@@ -261,6 +261,9 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                               final isPhone = VenireViewportScope.isCompactOf(
                                 context,
                               );
+                              final review = _controller.quickReviewForSite(
+                                activeSite,
+                              );
                               final liveReview =
                                   _controller.client.isLiveKotlinDaemon &&
                                   activeSite.isPixiv;
@@ -509,6 +512,7 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                                     topBarBubble: _buildMobileTopBarBubble(),
                                   ),
                                   PtiloQuickReviewPage(
+                                    key: ObjectKey(review),
                                     onOpenInBubble: (art) =>
                                         _controller.pinArtworkToBubble(art),
                                     onHandoffWorks: _handoffWorks,
@@ -566,6 +570,9 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                                         ? _controller
                                               .previousQuickReviewFromRust
                                         : null,
+                                    onUndo: liveReview
+                                        ? _controller.undoQuickReviewFromRust
+                                        : null,
                                     onCompleteBatch: liveReview
                                         ? _controller
                                               .completeQuickReviewFromRust
@@ -580,7 +587,7 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                                     onAdvanceBatch: liveReview
                                         ? _controller.advanceQuickReviewFromRust
                                         : null,
-                                    controller: _controller.quickReview,
+                                    controller: review,
                                     currentIndex: _reviewIndex,
                                     client: _controller.client,
                                     bookmarkedIds: _controller.bookmarkedIds,

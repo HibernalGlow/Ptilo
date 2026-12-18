@@ -251,7 +251,16 @@ void main() {
           tester.widget<PtiloMobileBrandTopBar>(bar).config.showSearchBox,
           isTrue,
         );
+        if (page is PtiloQuickReviewPage) {
+          expect(
+            find.byKey(const ValueKey('quick_review_undo')).hitTestable(),
+            findsOneWidget,
+          );
+        }
       }
+      // Drain the refresh physics callbacks scheduled during layout.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(Duration.zero);
     },
   );
   testWidgets('Discover restores its saved header on returning and reopening', (

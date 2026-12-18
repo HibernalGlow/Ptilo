@@ -39,6 +39,7 @@ dependencies:
   venire_network_direct: any
   venire_notifications: any
   venire_source_contracts: any
+  venire_undo: any
   venire_widget_board: any
   venire_widget_grid: any
   venire_shared_download: any

@@ -288,7 +288,9 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
 
     final visiblePlacements = _activePlacements
         .where((p) {
-          if (_isReordering) return p.visible;
+          // Keep hidden cards in the editable snapshot so restore and undo
+          // can reproduce the original order. The board filters them for display.
+          if (_isReordering) return true;
           if (p.id == PtiloDiscoverWidgetIds.latest && newWorks.isEmpty) {
             return false;
           }

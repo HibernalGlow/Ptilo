@@ -2,6 +2,182 @@ part of 'ptilo_quick_review_page.dart';
 
 /// 回顾页的批次动作：上一批/下一批/完成/结束、轮盘分发与选项弹窗。
 extension _PtiloQuickReviewPageActions on _PtiloQuickReviewPageState {
+  static const _autoEnterSettingKey = 'quickReview.autoEnterReview';
+
+  bool get _cardDragFollow =>
+      widget.enableDragFollow ??
+      widget.settingsStore?.boolValue('cards.cardDragFollow', true) ??
+      true;
+
+  String get _presentation =>
+      ptiloQuickReviewPresentation(widget.settingsStore, widget.controller);
+
+  Future<bool> _setPresentation(String mode) async {
+    final store = widget.settingsStore;
+    final saved = await savePtiloQuickReviewPresentation(
+      store,
+      widget.controller,
+      mode,
+    );
+    if (!saved && mounted) _showActionError(store?.lastError);
+    return saved;
+  }
+
+  void _cycleFeedLayoutMode() {
+    final next = switch (_presentation) {
+      'masonry' => 'social',
+      _ => 'masonry',
+    };
+    unawaited(_setPresentation(next));
+  }
+
+  Rect? _anchorForLayoutButton() {
+    final box = _layoutButtonKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  void _openLayoutDensityPopover() {
+    final handler = widget.onOpenLayoutPopover;
+    if (handler != null) {
+      handler(_anchorForLayoutButton);
+      return;
+    }
+    final wc = widget.workspaceController;
+    final store = widget.settingsStore;
+    if (wc != null && store != null) {
+      showPtiloFeedDensityPopover(
+        context: context,
+        anchorOf: _anchorForLayoutButton,
+        controller: wc,
+        store: store,
+      );
+      return;
+    }
+    _openOptions();
+  }
+
+  bool get _autoAdvance {
+    final store = widget.settingsStore;
+    if (store != null && store.hasKey(ptiloCompleteBatchAdvancesKey)) {
+      return store.boolValue(
+        ptiloCompleteBatchAdvancesKey,
+        _controlStore.savedAutoAdvance ?? widget.controller.autoAdvance,
+      );
+    }
+    return _controlStore.savedAutoAdvance ?? widget.controller.autoAdvance;
+  }
+
+  Future<bool> _setAutoAdvance(bool enabled) async {
+    final store = widget.settingsStore;
+    if (store == null) {
+      widget.controller.setAutoAdvance(enabled);
+      _controlStore.saveAutoAdvance(enabled);
+      return true;
+    }
+    final saved = await store.setValues({
+      ptiloCompleteBatchAdvancesKey: enabled,
+    }, optimistic: false);
+    if (!saved && mounted) _showActionError(store.lastError);
+    return saved;
+  }
+
+  bool get _autoEnterReview {
+    final store = widget.settingsStore;
+    if (store != null && store.hasKey(_autoEnterSettingKey)) {
+      return store.boolValue(
+        _autoEnterSettingKey,
+        _controlStore.savedAutoEnterReview ?? true,
+      );
+    }
+    return _controlStore.savedAutoEnterReview ?? true;
+  }
+
+  Future<bool> _setAutoEnterReview(bool enabled) async {
+    final store = widget.settingsStore;
+    if (store == null) {
+      _controlStore.saveAutoEnterReview(enabled);
+      return true;
+    }
+    final saved = await store.setValues({
+      _autoEnterSettingKey: enabled,
+    }, optimistic: false);
+    if (!saved && mounted) _showActionError(store.lastError);
+    return saved;
+  }
+
+  List<PtiloHeaderActionSpec> _reviewActions(
+    BuildContext context,
+    bool enabled,
+    String feedLayoutMode,
+    VoidCallback? onHandoff,
+    List<PtiloHeaderActionSpec> navActions,
+  ) {
+    final layoutIcon = switch (feedLayoutMode) {
+      'grid' => Icons.grid_view_rounded,
+      'social' => Icons.view_agenda_outlined,
+      _ => Icons.dashboard_rounded,
+    };
+    final layoutTooltip = switch (feedLayoutMode) {
+      'grid' => '网格视图（单击切换 / 长按密度）',
+      'social' => '信息流视图（单击切换 / 长按密度）',
+      _ => '瀑布流视图（单击切换 / 长按密度）',
+    };
+    return <PtiloHeaderActionSpec>[
+      PtiloHeaderActionSpec(
+        id: 'reviewUndo',
+        key: const ValueKey('quick_review_undo'),
+        label: venireUndoLabels(context).review,
+        icon: const GlyphIcon(AppGlyphs.undo),
+        enabled: _undo.canUndo,
+        onPressed: _undo.canUndo ? _undo.undo : null,
+      ),
+      PtiloHeaderActionSpec(
+        id: 'reviewSettings',
+        key: const ValueKey('quick_review_settings'),
+        label: t.ptilo.review_settings,
+        icon: const Padding(
+          padding: EdgeInsets.all(1),
+          child: GlyphIcon(AppGlyphs.settings, size: 18, fill: 1.0),
+        ),
+        enabled: enabled,
+        onPressed: enabled ? _openOptions : null,
+      ),
+      if (widget.onTogglePresentation != null)
+        PtiloHeaderActionSpec(
+          id: 'presentation',
+          key: const ValueKey('quick_review_presentation_toggle'),
+          label: widget.isBubble
+              ? t.ptilo.open_review_in_place
+              : t.ptilo.open_review_in_bubble,
+          icon: VenireAutoGlyphIcon.fromIconData(
+            widget.isBubble
+                ? Icons.open_in_full_rounded
+                : Icons.picture_in_picture_alt_rounded,
+            size: 20,
+          ),
+          onPressed: widget.onTogglePresentation,
+        ),
+      PtiloHeaderActionSpec(
+        id: 'layout',
+        key: _layoutButtonKey,
+        label: layoutTooltip,
+        icon: VenireAutoGlyphIcon.fromIconData(layoutIcon),
+        onPressed: _cycleFeedLayoutMode,
+        onLongPressAnchored: (_) => _openLayoutDensityPopover(),
+      ),
+      if (onHandoff != null)
+        PtiloHeaderActionSpec(
+          id: 'handoff',
+          key: const ValueKey('quick_review_handoff_rossi'),
+          label: t.ptilo.reader_handoff_review,
+          icon: const GlyphIcon(AppGlyphs.book),
+          onPressed: onHandoff,
+        ),
+      ...navActions,
+    ];
+  }
+
   void _showActionError(String? message) {
     if (message == null) return;
     VenireToast.show(context, message, tone: VenireTone.error);
@@ -21,8 +197,11 @@ extension _PtiloQuickReviewPageActions on _PtiloQuickReviewPageState {
     }
   }
 
+  String _reviewKey(PtiloArtworkItem art) =>
+      widget.workspaceController?.quickReviewKeyFor(art) ?? art.id;
+
   List<String> get _candidateIds =>
-      widget.artworks.map((a) => a.id).toList(growable: false);
+      widget.artworks.map(_reviewKey).toList(growable: false);
 
   Future<void> _confirmEndBatch() async {
     final confirmed = await showVenireOverlay<bool>(
@@ -62,18 +241,53 @@ extension _PtiloQuickReviewPageActions on _PtiloQuickReviewPageState {
     }
   }
 
-  void _completeBatch() {
-    final complete = widget.onCompleteBatch;
-    if (complete != null) {
-      _runAction(() async {
-        await widget.settingsStore?.flushSettingsWrites();
-        if (mounted && widget.active) {
-          await complete(autoAdvance: _autoAdvance);
-        }
-      });
+  Future<void> _undoReview() async {
+    final ctrl = widget.controller;
+    final account = ctrl.accountId;
+    final previous = ctrl.currentBatch?.id;
+    final undo = widget.onUndo;
+    if (undo != null) {
+      await _runAction(undo);
     } else {
-      widget.controller.completeBatch(_candidateIds);
+      ctrl.undoLast();
     }
+    if (!mounted ||
+        !widget.active ||
+        widget.controller != ctrl ||
+        ctrl.accountId != account) {
+      return;
+    }
+    final restored = ctrl.currentBatch;
+    if (restored == null || previous == restored.id) return;
+    _stackFocus = null;
+    if (_presentation == 'stack') {
+      if (widget.onStartBatch == null) {
+        widget.onAdvanceIndex(restored.currentIndex);
+      }
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !widget.active ||
+          widget.controller != ctrl ||
+          ctrl.accountId != account ||
+          ctrl.currentBatch?.id != restored.id) {
+        return;
+      }
+      final scroll = _feedNav.scrollController;
+      if (!scroll.hasClients) return;
+      _restoringUndo = true;
+      try {
+        scroll.jumpTo(
+          restored.scrollOffset.toDouble().clamp(
+            0,
+            scroll.position.maxScrollExtent,
+          ),
+        );
+      } finally {
+        _restoringUndo = false;
+      }
+    });
   }
 
   void _dispatchDialAction(QuickReviewDialAction action) {
@@ -155,7 +369,9 @@ extension _PtiloQuickReviewPageActions on _PtiloQuickReviewPageState {
       saveError: () => review.error ?? saveFailure,
       gridLabel: t.ptilo.grid,
       onSave: (prefs) async {
-        if (!mounted || !widget.ready || review.accountId != accountId) return false;
+        if (!mounted || !widget.ready || review.accountId != accountId) {
+          return false;
+        }
         final save = widget.onSavePreferences;
         if (save != null) {
           final workspace = widget.workspaceController;
@@ -165,7 +381,10 @@ extension _PtiloQuickReviewPageActions on _PtiloQuickReviewPageState {
               if (before[entry.key] != entry.value) entry.key: entry.value,
           };
           final saved = workspace != null
-              ? await workspace.saveQuickReviewPreferencePatch(patch, refill: true)
+              ? await workspace.saveQuickReviewPreferencePatch(
+                  patch,
+                  refill: true,
+                )
               : await save(prefs);
           if (saved && mounted && widget.active) _showActionError(review.error);
           return saved;

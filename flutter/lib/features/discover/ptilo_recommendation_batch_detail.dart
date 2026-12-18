@@ -209,7 +209,9 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
         .toList(growable: false);
     if (works.isEmpty) return;
     final review = QuickReviewController(useStackMode: true);
-    review.startBatch(works.map((work) => work.id).toList(growable: false));
+    review.startBatch(
+      works.map(widget.controller.quickReviewKeyFor).toList(growable: false),
+    );
     try {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
@@ -667,6 +669,7 @@ class _BatchReviewState extends State<_BatchReview> {
     onOpenInBubble: (art) => widget.controller.pinArtworkToBubble(art),
     artworks: widget.works,
     controller: widget.review,
+    workspaceController: widget.controller,
     currentIndex: _index,
     onAdvanceIndex: (index) => setState(() => _index = index),
     client: widget.controller.client,

@@ -22,7 +22,10 @@ Finder _face(Finder control) =>
     find.descendant(of: control, matching: find.byType(Material)).first;
 
 Finder _icon(Finder control) =>
-    find.descendant(of: control, matching: find.byType(Icon)).first;
+    find.descendant(
+      of: control,
+      matching: find.byWidgetPredicate((w) => w is GlyphIcon || w is Icon),
+    ).first;
 
 Future<void> _pumpSurface(
   WidgetTester tester,
@@ -74,6 +77,7 @@ void main() {
       final settings = _key('quick_review_settings');
       final presentation = _key('quick_review_presentation_toggle');
       for (final (button, glyphSize) in [
+        (_key('quick_review_undo'), 20.0),
         (settings, 18.0),
         (presentation, 20.0),
       ]) {

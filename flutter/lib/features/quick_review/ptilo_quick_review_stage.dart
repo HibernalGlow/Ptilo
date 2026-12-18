@@ -6,6 +6,7 @@ import 'package:flutter/physics.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_quick_review/venire_quick_review.dart';
+import 'package:venire_undo/venire_undo.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
@@ -47,9 +48,12 @@ class _PtiloSpringStackReviewStageState
     with SingleTickerProviderStateMixin {
   late final AnimationController _dragController;
   ReviewPhase _phase = ReviewPhase.collapsed;
-  final List<int> _historyIndices = [];
+  late final _cards = VenireEditHistory<int>(
+    (index) => widget.onAdvanceIndex(index),
+    capacity: 200,
+  );
 
-  bool get _canUndo => _historyIndices.isNotEmpty;
+  bool get _canUndo => _cards.canUndo;
 
   @override
   void initState() {
@@ -64,17 +68,13 @@ class _PtiloSpringStackReviewStageState
   }
 
   void _advanceWithHistory(int fromIdx, int toIdx) {
-    if (fromIdx != toIdx) {
-      _historyIndices.add(fromIdx);
-    }
-    widget.onAdvanceIndex(toIdx);
+    _cards.apply(fromIdx, toIdx);
   }
 
   void _undoLast() {
     if (!_canUndo) return;
-    final prevIdx = _historyIndices.removeLast();
+    _cards.undo();
     setState(() => _phase = ReviewPhase.collapsed);
-    widget.onAdvanceIndex(prevIdx);
     _springTo(0.0);
   }
 
@@ -110,11 +110,8 @@ class _PtiloSpringStackReviewStageState
           cardHeightPx: (constraints.maxHeight * 0.62).clamp(260.0, 540.0),
         );
         final visibleCount = (widget.artworks.length - safeIdx).clamp(1, 4);
-        final progressValue =
-            ((_historyIndices.length + 1) / widget.artworks.length).clamp(
-              0.0,
-              1.0,
-            );
+        final progressValue = ((_cards.length + 1) / widget.artworks.length)
+            .clamp(0.0, 1.0);
 
         return Column(
           children: [
@@ -152,7 +149,7 @@ class _PtiloSpringStackReviewStageState
                         ),
                         child: Text(
                           t.ptilo.reviewed_historyindices_length(
-                            ph1: _historyIndices.length,
+                            ph1: _cards.length,
                           ),
                           style: Theme.of(context).textTheme.labelSmall
                               ?.copyWith(color: scheme.onSecondaryContainer),
@@ -338,7 +335,9 @@ class _PtiloSpringStackReviewStageState
                                                                 widget.client,
                                                             fit: BoxFit.cover,
                                                             headers:
-                                                                art.mediaHeaders.isEmpty
+                                                                art
+                                                                    .mediaHeaders
+                                                                    .isEmpty
                                                                 ? null
                                                                 : art.mediaHeaders,
                                                             fallbackTopColor:
@@ -638,8 +637,9 @@ class _PtiloSpringStackReviewStageState
                         url: art.cardThumbnailUrl,
                         client: widget.client,
                         fit: BoxFit.cover,
-                        headers:
-                            art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
+                        headers: art.mediaHeaders.isEmpty
+                            ? null
+                            : art.mediaHeaders,
                         fallbackTopColor: art.topColor,
                         fallbackBottomColor: art.bottomColor,
                       ),
@@ -731,7 +731,9 @@ class _DragThresholdIndicatorPill extends StatelessWidget {
               height: 5,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(999),
-                child: M3EProgressIndicator.linear(value: progress.clamp(0.06, 1.0)),
+                child: M3EProgressIndicator.linear(
+                  value: progress.clamp(0.06, 1.0),
+                ),
               ),
             ),
             const SizedBox(width: 8),

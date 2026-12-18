@@ -6,22 +6,12 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
     required this.activeBatch,
     required this.hasAccount,
     required this.isPhone,
-    required this.enabled,
-    required this.isBubble,
     required this.sourceLabel,
-    required this.feedLayoutMode,
-    required this.layoutButtonKey,
-    required this.onCycleFeedLayout,
-    required this.onLongPressFeedLayout,
-    required this.onOpenSettings,
-    required this.onTogglePresentation,
+    required this.actionSpecs,
     required this.topBarTrailingSlot,
-    required this.onHandoff,
     this.showBackButton = false,
     this.onBack,
     this.headerConfig,
-    this.actionSpecs = const [],
-    this.fallbackOverflowActions = const [],
     this.onOpenCustomize,
   });
 
@@ -29,23 +19,43 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
   final QuickReviewBatchSnapshot? activeBatch;
   final bool hasAccount;
   final bool isPhone;
-  final bool enabled;
-  final bool isBubble;
   final String? sourceLabel;
-  final String feedLayoutMode;
-  final GlobalKey layoutButtonKey;
-  final VoidCallback onCycleFeedLayout;
-  final VoidCallback onLongPressFeedLayout;
-  final VoidCallback onOpenSettings;
-  final VoidCallback? onTogglePresentation;
   final Widget? topBarTrailingSlot;
-  final VoidCallback? onHandoff;
   final bool showBackButton;
   final VoidCallback? onBack;
   final PtiloTopBarZoneConfig? headerConfig;
   final List<PtiloHeaderActionSpec> actionSpecs;
-  final List<PtiloHeaderActionSpec> fallbackOverflowActions;
   final VoidCallback? onOpenCustomize;
+
+  // Custom layouts disable automatic overflow in the shared button group.
+  // Keep the user's order and visibility, including the pre-undo layouts.
+  List<PtiloHeaderItemRule> _fittedRules(int limit) {
+    final config = headerConfig;
+    if (config == null || config.pageActions.isEmpty) return const [];
+    final rules = config.normalizedRules(
+      configured: [
+        if (!config.pageActions.any((rule) => rule.id == 'reviewUndo'))
+          const PtiloHeaderItemRule(
+            id: 'reviewUndo',
+            placement: PtiloHeaderItemPlacement.visible,
+          ),
+        ...config.pageActions,
+      ],
+      available: [
+        for (final spec in actionSpecs)
+          (id: spec.id, defaultPlacement: spec.defaultPlacement),
+      ],
+    );
+    var visible = 0;
+    return [
+      for (final rule in rules)
+        if (rule.placement == PtiloHeaderItemPlacement.visible &&
+            ++visible > limit)
+          rule.copyWith(placement: PtiloHeaderItemPlacement.overflow)
+        else
+          rule,
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -72,173 +82,131 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
                 if (activeBatch!.source != null) activeBatch!.source!.label,
               ].join(' · ')
             : '${controller.preferences.media.label} · ${(hasAccount ? controller.preferences.source : QuickReviewSource.history).label}');
-    final layoutIcon = switch (feedLayoutMode) {
-      'grid' => Icons.grid_view_rounded,
-      'social' => Icons.view_agenda_outlined,
-      _ => Icons.dashboard_rounded,
-    };
-    final layoutTooltip = switch (feedLayoutMode) {
-      'grid' => '网格视图（单击切换 / 长按密度）',
-      'social' => '信息流视图（单击切换 / 长按密度）',
-      _ => '瀑布流视图（单击切换 / 长按密度）',
-    };
-
     final header = Padding(
       key: const ValueKey('quick_review_header'),
       padding: const EdgeInsets.only(top: 6, bottom: 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              if (showBackButton && onBack != null)
-                IconButton.filledTonal(
-                  key: const ValueKey('ptilo_top_bar_back_button'),
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 36,
-                    height: 36,
-                  ),
-                  padding: EdgeInsets.zero,
-                  onPressed: onBack,
-                  icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
-                  tooltip: t.ptilo.back,
-                )
-              else
-                PtiloPageBadge(PtiloTopBarPageIds.quickReview, size: isPhone ? 36 : 38),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // Reserve space for the badge, title, count and overflow button.
+              final reserved =
+                  (activeBatch == null ? 174 : 216) +
+                  (controller.busy ? 26 : 0) +
+                  (topBarTrailingSlot != null ? 54 : 0);
+              final maxActions = ((constraints.maxWidth - reserved) / 50)
+                  .floor()
+                  .clamp(1, actionSpecs.length);
+              return Row(
+                children: [
+                  if (showBackButton && onBack != null)
+                    IconButton.filledTonal(
+                      key: const ValueKey('ptilo_top_bar_back_button'),
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 36,
+                        height: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: onBack,
+                      icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
+                      tooltip: t.ptilo.back,
+                    )
+                  else
+                    PtiloPageBadge(
+                      PtiloTopBarPageIds.quickReview,
+                      size: isPhone ? 36 : 38,
+                    ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Flexible(
-                          child: PtiloWorkspaceTitleAnchor(
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                t.ptilo.quick_review,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style:
-                                    (isPhone
-                                            ? textTheme.titleMedium
-                                            : textTheme.titleLarge)
-                                        ?.copyWith(fontWeight: FontWeight.w900),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: PtiloWorkspaceTitleAnchor(
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    t.ptilo.quick_review,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style:
+                                        (isPhone
+                                                ? textTheme.titleMedium
+                                                : textTheme.titleLarge)
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                  ),
+                                ),
                               ),
                             ),
+                            if (activeBatch != null) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scheme.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '${controller.reviewedCount}/$totalCount',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: scheme.onSecondaryContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        Text(
+                          subtitle.isEmpty
+                              ? (activeBatch?.media.label ?? '')
+                              : subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        if (activeBatch != null) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: scheme.secondaryContainer,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '${controller.reviewedCount}/$totalCount',
-                              style: textTheme.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: scheme.onSecondaryContainer,
-                              ),
-                            ),
-                          ),
-                        ],
                       ],
                     ),
-                    Text(
-                      subtitle.isEmpty
-                          ? (activeBatch?.media.label ?? '')
-                          : subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (controller.busy)
-                const Padding(
-                  padding: EdgeInsets.only(right: 8),
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: FittedBox(child: M3EProgressIndicator.circular()),
                   ),
-                ),
-              if (headerConfig != null && actionSpecs.isNotEmpty)
-                PtiloCustomizableActionGroup(
-                  specs: actionSpecs,
-                  rules: headerConfig!.pageActions,
-                  onOpenCustomize: onOpenCustomize,
-                  size: ConnectedButtonSize.m,
-                  height: 44,
-                  autoOverflow: headerConfig!.pageActions.isEmpty,
-                )
-              else
-                ConnectedButtonGroup(
-                  size: ConnectedButtonSize.m,
-                  height: 44,
-                  items: [
-                    ConnectedButtonItem(
-                      key: layoutButtonKey,
-                      tooltip: layoutTooltip,
-                      onPressed: onCycleFeedLayout,
-                      onLongPress: onLongPressFeedLayout,
-                      icon: VenireAutoGlyphIcon.fromIconData(layoutIcon),
+                  if (controller.busy)
+                    const Padding(
+                      padding: EdgeInsets.only(right: 8),
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: FittedBox(
+                          child: M3EProgressIndicator.circular(),
+                        ),
+                      ),
                     ),
-                    if (onHandoff != null)
-                      ConnectedButtonItem(
-                        key: const ValueKey('quick_review_handoff_rossi'),
-                        tooltip: t.ptilo.reader_handoff_review,
-                        onPressed: onHandoff,
-                        icon: const GlyphIcon(AppGlyphs.book),
-                      ),
-                    ConnectedButtonItem(
-                      key: const ValueKey('quick_review_settings'),
-                      tooltip: t.ptilo.review_settings,
-                      enabled: enabled,
-                      onPressed: enabled ? onOpenSettings : null,
-                      icon: const GlyphIcon(AppGlyphs.settings, fill: 1.0),
-                    ),
-                    if (onTogglePresentation != null)
-                      ConnectedButtonItem(
-                        key: const ValueKey('quick_review_presentation_toggle'),
-                        tooltip: isBubble
-                            ? t.ptilo.open_review_in_place
-                            : t.ptilo.open_review_in_bubble,
-                        onPressed: onTogglePresentation,
-                        icon: VenireAutoGlyphIcon.fromIconData(isBubble
-                              ? Icons.open_in_full_rounded
-                              : Icons.picture_in_picture_alt_rounded),
-                      ),
+                  PtiloCustomizableActionGroup(
+                    specs: actionSpecs,
+                    rules: _fittedRules(maxActions),
+                    onOpenCustomize: onOpenCustomize,
+                    size: ConnectedButtonSize.l,
+                    height: 48,
+                    maxVisibleItems: maxActions,
+                  ),
+                  if (topBarTrailingSlot != null) ...[
+                    const SizedBox(width: 6),
+                    topBarTrailingSlot!,
                   ],
-                  overflowMenuItems: [
-                    for (final extra in fallbackOverflowActions)
-                      VenireMoreMenuItem(
-                        key: extra.key,
-                        leading: extra.icon,
-                        label: extra.label,
-                        checked: extra.selected ? true : null,
-                        onPressed: extra.enabled ? extra.onPressed : null,
-                      ),
-                  ],
-                ),
-              if (topBarTrailingSlot != null) ...[
-                const SizedBox(width: 6),
-                topBarTrailingSlot!,
-              ],
-            ],
+                ],
+              );
+            },
           ),
           if (activeBatch != null) ...[
             const SizedBox(height: 6),
@@ -360,7 +328,11 @@ class _QuickReviewStartCard extends StatelessWidget {
                               ),
                             ),
                             alignment: Alignment.center,
-                            child: GlyphIcon(AppGlyphs.layers, size: 24, color: scheme.onPrimaryContainer),
+                            child: GlyphIcon(
+                              AppGlyphs.layers,
+                              size: 24,
+                              color: scheme.onPrimaryContainer,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -460,7 +432,11 @@ class _QuickReviewStartCard extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              GlyphIcon(AppGlyphs.info, size: 18, color: scheme.onErrorContainer),
+                              GlyphIcon(
+                                AppGlyphs.info,
+                                size: 18,
+                                color: scheme.onErrorContainer,
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
@@ -491,9 +467,12 @@ class _QuickReviewStartCard extends StatelessWidget {
                                 ),
                                 shape: const StadiumBorder(),
                               ),
-                              icon: VenireAutoGlyphIcon.fromIconData(controller.error == null
+                              icon: VenireAutoGlyphIcon.fromIconData(
+                                controller.error == null
                                     ? Icons.play_arrow_rounded
-                                    : Icons.refresh_rounded, size: 20),
+                                    : Icons.refresh_rounded,
+                                size: 20,
+                              ),
                               label: Text(
                                 controller.error == null
                                     ? t.ptilo.start_review
@@ -512,7 +491,10 @@ class _QuickReviewStartCard extends StatelessWidget {
                                 ),
                                 shape: const StadiumBorder(),
                               ),
-                              icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
+                              icon: const GlyphIcon(
+                                AppGlyphs.sliders,
+                                size: 18,
+                              ),
                               label: Text(t.ptilo.review_settings),
                             ),
                             if (controller.canGoPreviousBatch)
@@ -525,7 +507,10 @@ class _QuickReviewStartCard extends StatelessWidget {
                                   ),
                                   shape: const StadiumBorder(),
                                 ),
-                                icon: const GlyphIcon(AppGlyphs.history, size: 18),
+                                icon: const GlyphIcon(
+                                  AppGlyphs.history,
+                                  size: 18,
+                                ),
                                 label: Text(t.ptilo.back_to_previous_batch),
                               ),
                           ],
@@ -572,7 +557,11 @@ class _StartMetricPill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              VenireAutoGlyphIcon.fromIconData(icon, size: 15, color: scheme.primary),
+              VenireAutoGlyphIcon.fromIconData(
+                icon,
+                size: 15,
+                color: scheme.primary,
+              ),
               const SizedBox(width: 6),
               Text(
                 '$label · ',

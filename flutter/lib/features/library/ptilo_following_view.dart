@@ -27,6 +27,8 @@ import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+part 'ptilo_following_layout_button.dart';
+
 /// 1:1 复刻原版 `PtiloFollowingPage.kt`（严格对齐 `07_following.png` 横竖屏双基线）：
 /// - 顶栏：四叶草异形点 + `关注动态` 标题 + Connected 媒体透镜组（全部/插画·漫画/小说）+ 快速回顾 `▶` + 刷新 `↻`；
 ///   窄屏（`< 600dp`）自动将媒体透镜组换至第二行全宽铺排；
@@ -105,6 +107,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
 
   List<PtiloMeWidgetPlacement> get _activePlacements {
     final raw = widget.settingsStore?.followingPlacements ?? _fallbackPlacements;
+    if (_isReordering) return raw;
     final visibleCount = raw.where((p) => p.visible).length;
     if (visibleCount != 1) return raw;
     return [
@@ -147,13 +150,6 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
         seed: nextSeed,
       ),
     );
-  }
-
-  void _setCardVisible(String id, bool visible) {
-    final next = _activePlacements
-        .map((p) => p.id == id ? p.copyWith(visible: visible) : p)
-        .toList(growable: false);
-    _updatePlacements(next);
   }
 
   @override
@@ -607,8 +603,6 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                             ),
                       ],
                       canRemoveCard: (_) => true,
-                      onRemoveCard: (id) => _setCardVisible(id, false),
-                      onRestoreCard: (id) => _setCardVisible(id, true),
                       asyncPacker: (items, cols) async {
                         final res = await c.client.packWidgetSlotsRust(
                           items: [for (final p in items) p.toJson()],
@@ -948,91 +942,6 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
       onToggleMuteTag: (tag) =>
           c.mutedTags.contains(tag) ? c.removeMuteTag(tag) : c.addMuteTag(tag),
       onOpenInBubble: c.pinArtworkToBubble,
-    );
-  }
-}
-
-class _LayoutModeSwitchButton extends StatelessWidget {
-  const _LayoutModeSwitchButton({
-    required this.layoutMode,
-    required this.compact,
-    required this.onToggle,
-    this.onOpenPopover,
-  });
-
-  final PtiloFeedLayoutMode layoutMode;
-  final bool compact;
-  final VoidCallback onToggle;
-  final void Function([Rect? Function()? anchorOf])? onOpenPopover;
-
-  @override
-  Widget build(BuildContext context) {
-    final open = onOpenPopover;
-    if (open == null) return _buildButton(context, null);
-    Rect? anchorOf() {
-      if (!context.mounted) return null;
-      final box = context.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize || !box.attached) return null;
-      return box.localToGlobal(Offset.zero) & box.size;
-    }
-
-    void show() => open(anchorOf);
-    return GestureDetector(
-      behavior: HitTestBehavior.deferToChild,
-      onSecondaryTap: show,
-      child: _buildButton(context, show),
-    );
-  }
-
-  Widget _buildButton(BuildContext context, VoidCallback? onLongPress) {
-    final scheme = Theme.of(context).colorScheme;
-    final isMasonry = layoutMode == PtiloFeedLayoutMode.masonry;
-    final icon = isMasonry
-        ? Icons.view_agenda_rounded
-        : Icons.dashboard_rounded;
-    final label = isMasonry ? t.ptilo.feed : t.ptilo.waterfall;
-    final hint = t.ptilo.switch_to_label(ph1: label);
-
-    return M3EButton.tonal(
-      key: const ValueKey('following_layout_mode_toggle'),
-      shape: M3EButtonShape.square,
-      size: compact
-          ? M3EButtonSize.sm.copyWith(
-              height: kPtiloActionButtonSize,
-              width: kPtiloActionButtonSize,
-              hPadding: 0,
-            )
-          : M3EButtonSize.sm.copyWith(
-              height: kPtiloActionButtonSize,
-              hPadding: 14,
-              iconGap: 6,
-            ),
-      tooltip: hint,
-      semanticLabel: hint,
-      onPressed: onToggle,
-      onLongPress: onLongPress,
-      decoration: M3EButtonDecoration(
-        backgroundColor: WidgetStatePropertyAll(
-          scheme.secondaryContainer.withValues(alpha: 0.72),
-        ),
-        foregroundColor: WidgetStatePropertyAll(scheme.onSecondaryContainer),
-        textStyle: Theme.of(context).textTheme.labelLarge
-            ?.copyWith(fontWeight: FontWeight.w700),
-        padding: compact
-            ? EdgeInsets.zero
-            : const EdgeInsets.symmetric(horizontal: 14),
-        minimumSize: compact
-            ? const Size.square(kPtiloActionButtonSize)
-            : const Size(0, kPtiloActionButtonSize),
-        fixedSize: compact ? const Size.square(kPtiloActionButtonSize) : null,
-        borderRadius: 13,
-        tapTargetSize: venireCompactM3ETapTarget,
-      ),
-      icon: compact ? null : PtiloGlyphIcon.fromIconData(icon, size: 18),
-      label: compact ? null : Text(label, maxLines: 1),
-      child: compact
-          ? PtiloGlyphIcon.fromIconData(icon, size: kPtiloActionIconSize)
-          : null,
     );
   }
 }
