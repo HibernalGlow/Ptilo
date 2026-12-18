@@ -794,7 +794,11 @@ extension _PtiloXWorkHost on _PtiloXPageState {
     }
   }
 
-  Widget _wrapWithWorkDetail(BuildContext context, Widget background) {
+  Widget _wrapWithWorkDetail(
+    BuildContext context,
+    Widget background,
+    double availableWidth,
+  ) {
     final active = _activeWork;
     if (active == null) return background;
     final activeId = _xPostId(active.item);
@@ -836,9 +840,10 @@ extension _PtiloXWorkHost on _PtiloXPageState {
         detailContextId: PtiloDetailContextIds.other,
         isPhone: isPhone,
         initialPage: _activeInitialPage,
+        availableWidth: availableWidth,
         predictiveBackEnabled: canInterceptBack,
         predictiveBackAnimated: predictiveAnimated,
-        interceptBack: canInterceptBack,
+        interceptBack: true,
         background: background,
         detailTabs: tabs,
         activeDetailTabId: activeId,
@@ -903,82 +908,78 @@ extension _PtiloXWorkHost on _PtiloXPageState {
       );
     }
 
-    return LayoutBuilder(
-      builder: (ctx, box) {
-        final isPhone = box.maxWidth < 720;
-        final placement = resolvePtiloDetailPlacement(
-          presentationStyle: _presentationStyle,
-          sidebarSide: _sidebarSide,
-          sidebarPinned: _sidebarPinned,
-          autoAdaptForNarrowWidth: _autoAdaptForNarrowWidth,
-          narrowWidthFallbackStyle: _narrowWidthFallbackStyle,
-          availableWidth: box.maxWidth,
-          sidebarWidth: _sidebarWidth,
-          isPhone: isPhone,
-        );
-        final detailPane = _XWorkDetailPane(
-          key: ValueKey('x_work_detail_$activeId'),
-          item: active.item,
-          initialPage: _activeInitialPage,
-          client: widget.client,
-          liked: liked,
-          followed: followed,
-          canLike: _canInteract && activeId.isNotEmpty && _cap('like'),
-          canFollow: _canInteract && authorId.isNotEmpty && _cap('follow'),
-          onToggleLike: () => _toggleLikeOptimistic(active.item),
-          onToggleFollow: () {
-            if (authorId.isEmpty) return;
-            unawaited(
-              _performAction(
-                followed ? PtiloXAction.unfollow : PtiloXAction.follow,
-                authorId,
-              ),
-            );
-          },
-          onClose: _closeAllWorkTabs,
-          presentationStyle: _presentationStyle,
-          sidebarSide: _sidebarSide,
-          sidebarPinned: _sidebarPinned,
-          onChangeStyle: _handleChangeDetailStyle,
-          onTogglePinned: _handleToggleDetailPinned,
-        );
-
-        final wrappedDetail = tabs.length > 1
-            ? Column(
-                children: [
-                  VenireSideDetailTabStrip(
-                    tabs: tabs,
-                    activeTabId: activeId,
-                    onSelectTab: _selectWorkTab,
-                    onCloseTab: _closeWorkTab,
-                    onReorderTabs: _reorderWorkTabs,
-                    height: 44,
-                  ),
-                  Expanded(child: detailPane),
-                ],
-              )
-            : detailPane;
-
-        return VenirePredictiveBackContainer(
-          enabled: canInterceptBack,
-          predictiveEnabled: predictiveAnimated,
-          interceptPopScope: canInterceptBack,
-          onBack: () {
-            PtiloNestedBackScope.consume(context);
-            _closeWorkTab(activeId);
-          },
-          child: PtiloDetailOverlayHost(
-            placement: placement,
-            isPhone: isPhone,
-            sidebarWidth: _sidebarWidth,
-            availableWidth: box.maxWidth,
-            onResizeSidebarDelta: _resizeWorkSidebar,
-            onClose: _closeAllWorkTabs,
-            background: background,
-            detail: wrappedDetail,
+    final isPhone = availableWidth < 720;
+    final placement = resolvePtiloDetailPlacement(
+      presentationStyle: _presentationStyle,
+      sidebarSide: _sidebarSide,
+      sidebarPinned: _sidebarPinned,
+      autoAdaptForNarrowWidth: _autoAdaptForNarrowWidth,
+      narrowWidthFallbackStyle: _narrowWidthFallbackStyle,
+      availableWidth: availableWidth,
+      sidebarWidth: _sidebarWidth,
+      isPhone: isPhone,
+    );
+    final detailPane = _XWorkDetailPane(
+      key: ValueKey('x_work_detail_$activeId'),
+      item: active.item,
+      initialPage: _activeInitialPage,
+      client: widget.client,
+      liked: liked,
+      followed: followed,
+      canLike: _canInteract && activeId.isNotEmpty && _cap('like'),
+      canFollow: _canInteract && authorId.isNotEmpty && _cap('follow'),
+      onToggleLike: () => _toggleLikeOptimistic(active.item),
+      onToggleFollow: () {
+        if (authorId.isEmpty) return;
+        unawaited(
+          _performAction(
+            followed ? PtiloXAction.unfollow : PtiloXAction.follow,
+            authorId,
           ),
         );
       },
+      onClose: _closeAllWorkTabs,
+      presentationStyle: _presentationStyle,
+      sidebarSide: _sidebarSide,
+      sidebarPinned: _sidebarPinned,
+      onChangeStyle: _handleChangeDetailStyle,
+      onTogglePinned: _handleToggleDetailPinned,
+    );
+
+    final wrappedDetail = tabs.length > 1
+        ? Column(
+            children: [
+              VenireSideDetailTabStrip(
+                tabs: tabs,
+                activeTabId: activeId,
+                onSelectTab: _selectWorkTab,
+                onCloseTab: _closeWorkTab,
+                onReorderTabs: _reorderWorkTabs,
+                height: 44,
+              ),
+              Expanded(child: detailPane),
+            ],
+          )
+        : detailPane;
+
+    return VenirePredictiveBackContainer(
+      enabled: canInterceptBack,
+      predictiveEnabled: predictiveAnimated,
+      interceptPopScope: true,
+      onBack: () {
+        PtiloNestedBackScope.consume(context);
+        _closeWorkTab(activeId);
+      },
+      child: PtiloDetailOverlayHost(
+        placement: placement,
+        isPhone: isPhone,
+        sidebarWidth: _sidebarWidth,
+        availableWidth: availableWidth,
+        onResizeSidebarDelta: _resizeWorkSidebar,
+        onClose: _closeAllWorkTabs,
+        background: background,
+        detail: wrappedDetail,
+      ),
     );
   }
 }

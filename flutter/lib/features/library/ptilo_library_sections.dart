@@ -420,6 +420,7 @@ extension _PtiloLibrarySections on _PtiloLibraryViewState {
       if (_sectionIndex == 7)
         SliverFillRemaining(
           child: PtiloRecommendationHistoryView(
+            allowSystemBack: widget.allowSystemBack,
             settingsStore: widget.settingsStore,
             controller: c,
             onOpenDetail: widget.onOpenDetail,

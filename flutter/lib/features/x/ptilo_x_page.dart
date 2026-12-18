@@ -131,6 +131,8 @@ class PtiloXPage extends StatefulWidget {
 }
 
 class _PtiloXPageState extends State<PtiloXPage> {
+  // 同一条时间线在页面和详情背景之间移动时保留滚动状态。
+  final _contentKey = GlobalKey();
   late final PtiloXClient _x =
       widget.xClient ??
       widget.workspaceController?.xClient ??
@@ -849,6 +851,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
     final isCompactX = VenireViewportScope.isCompactOf(context);
     final collapseTopChrome = isCompactX && _topChromeCollapsed && _section != PtiloXSection.dm;
     final content = Scaffold(
+      key: _contentKey,
       body: SafeArea(
         top: topInset == 0,
         bottom: false,
@@ -940,7 +943,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
     final siteBody =
         _section == PtiloXSection.settings && widget.settingsBuilder != null
         ? widget.settingsBuilder!(context)
-        : _wrapWithWorkDetail(context, content);
+        : LayoutBuilder(
+            builder: (context, box) =>
+                _wrapWithWorkDetail(context, content, box.maxWidth),
+          );
     final paneChild = _wrapWithBubbleStage(siteBody);
     if (widget.shellBuilder != null) {
       return widget.shellBuilder!(

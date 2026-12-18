@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommend_history_controller.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart';
+import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 
@@ -45,6 +46,68 @@ void main() {
     response.complete();
     await pending;
     expect(controller.feed(type).items, isEmpty);
+  });
+
+  testWidgets('covered history keeps the batch and its original list position', (
+    tester,
+  ) async {
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: _HistoryTransport(batchCount: 30)),
+    );
+    addTearDown(controller.dispose);
+    controller.resetRecommendationAccount(42);
+    var claimed = 0;
+    Widget app({bool visible = true, bool allowBack = true}) => TranslationProvider(
+      child: MaterialApp(
+        home: Scaffold(
+          body: PopScope(
+            canPop: false,
+            child: PtiloNestedBackScope(
+              onConsume: () => claimed++,
+              child: TickerMode(
+                enabled: visible,
+                child: PtiloRecommendationHistoryView(
+                  controller: controller,
+                  allowSystemBack: allowBack,
+                  onOpenDetail: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final list = find.byKey(const ValueKey('ptilo_recommendation_history_page'));
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(of: list, matching: find.byType(Scrollable)).first,
+    );
+    final entry = find.byKey(const ValueKey('batch-5'));
+    await tester.scrollUntilVisible(entry, 200);
+    await tester.pumpAndSettle();
+    final offset = scrollable.position.pixels;
+    expect(offset, greaterThan(0));
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    final batch = find.byKey(const ValueKey((42, 'batch-5')));
+    final original = tester.state(batch);
+    for (final hidden in [app(visible: false), app(allowBack: false)]) {
+      await tester.pumpWidget(hidden);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(claimed, 0);
+      expect(tester.state(batch), same(original));
+    }
+    await tester.pumpWidget(app());
+    expect(tester.state(batch), same(original));
+    expect(scrollable.mounted, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(claimed, 1);
+    expect(batch, findsNothing);
+    expect(entry.hitTestable(), findsOneWidget);
+    expect(scrollable.position.pixels, closeTo(offset, .01));
   });
 
   testWidgets('WebDAV sync reloads the visible history after merging', (
@@ -137,7 +200,8 @@ void main() {
 }
 
 final class _HistoryTransport implements PtiloCoreTransport {
-  _HistoryTransport({this.gate});
+  _HistoryTransport({this.gate, this.batchCount = 1});
+  final int batchCount;
   final Completer<void>? gate;
   bool _synced = false;
   final calls = <(String, Map<String, Object?>)>[];
@@ -189,6 +253,11 @@ final class _HistoryTransport implements PtiloCoreTransport {
       'recommendation_history.open' || 'recommendation_history.list' => {
         'entries': [
           {'batch': batch, 'preview': <Object?>[]},
+          for (var i = 1; i < batchCount; i++)
+            {
+              'batch': {...batch, 'id': 'batch-$i'},
+              'preview': <Object?>[],
+            },
           if (_synced)
             {
               'batch': {...batch, 'id': 'def12345'},

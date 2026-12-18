@@ -154,6 +154,109 @@ void _profileAndDetailCases() {
     },
   );
 
+  for (final integrated in [false, true]) {
+    testWidgets(
+      'X keeps the timeline when opening a photo, switching bubbles and returning (workspace $integrated)',
+      (tester) async {
+        final fixture = XFixture(
+          authenticated: true,
+          available: true,
+          transport: 'twikit',
+        );
+        fixture.handlers['homeTimeline'] = (_) => {
+          'items': [
+            for (var i = 0; i < 15; i++)
+              {
+                'id': 'post-$i',
+                'authorId': 'artist',
+                'authorName': 'Artist',
+                'text': 'Photo $i',
+                'media': [
+                  {
+                    'kind': 'photo',
+                    'previewUrl': 'https://img.example/$i.jpg',
+                    'width': 1200,
+                    'height': 900,
+                  },
+                ],
+              },
+          ],
+        };
+        final client = PtiloXClient(
+          fixture.client,
+          store: InMemoryXSecureStore(),
+        );
+        final controller = integrated
+            ? PtiloWorkspaceController(client: fixture.client)
+            : null;
+        if (controller != null) addTearDown(controller.dispose);
+        Widget app({required bool focused}) => TranslationProvider(
+          child: MaterialApp(
+            home: PtiloXPage(
+              client: fixture.client,
+              xClient: client,
+              workspaceController: controller,
+              autoRefreshOnOpen: true,
+              bubbleStage: const SizedBox.expand(),
+              bubbleFocused: focused,
+            ),
+          ),
+        );
+        await tester.pumpWidget(app(focused: false));
+        await _settle(tester);
+        final photo = find.byKey(const ValueKey('x_media_tile_post-1_0'));
+        await tester.scrollUntilVisible(
+          photo,
+          250,
+          scrollable: find
+              .ancestor(
+                of: find.text('Photo 0'),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await _settle(tester);
+        final timeline = Scrollable.of(
+          tester.element(photo),
+          axis: Axis.vertical,
+        );
+        final offset = timeline.position.pixels;
+        final originalY = tester.getTopLeft(photo).dy;
+        expect(offset, greaterThan(0));
+        void expectRetained() {
+          expect(timeline.mounted, isTrue);
+          expect(timeline.position.pixels, closeTo(offset, .01));
+        }
+
+        await tester.tap(photo);
+        await tester.pump();
+        expectRetained();
+        await _settle(tester);
+        final detail = integrated
+            ? find.byType(PtiloLiveDetailHost)
+            : find.byKey(const ValueKey('x_work_detail_pane'));
+        expect(detail, findsOneWidget);
+        expectRetained();
+        final coveredPosition = timeline.position;
+        await tester.pumpWidget(app(focused: true));
+        expectRetained();
+        expect(timeline.position, same(coveredPosition));
+        await tester.pumpWidget(app(focused: false));
+        expect(detail, findsOneWidget);
+        expectRetained();
+        expect(timeline.position, same(coveredPosition));
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expectRetained();
+        expect(tester.getTopLeft(photo).dy, closeTo(originalY, .01));
+        await _settle(tester);
+        expect(detail, findsNothing);
+        expectRetained();
+        expect(tester.getTopLeft(photo).dy, closeTo(originalY, .01));
+      },
+    );
+  }
+
   testWidgets(
     'switches between Flare social feed and waterfall and opens image detail on tap',
     (tester) async {

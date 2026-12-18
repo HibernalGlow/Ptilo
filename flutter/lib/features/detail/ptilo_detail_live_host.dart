@@ -925,7 +925,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost>
                   ? VenirePredictiveBackContainer(
                       enabled: backActive,
                       predictiveEnabled: widget.predictiveBackAnimated,
-                      interceptPopScope: widget.interceptBack && backActive,
+                      interceptPopScope: widget.interceptBack,
                       showDestinationScrim: !hostOwnsPredictiveBack,
                       onBack: () {
                         if (widget.interceptBack) {

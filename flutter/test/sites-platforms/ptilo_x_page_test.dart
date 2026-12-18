@@ -8,6 +8,8 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_media_player/venire_media_player.dart';
 import 'package:ptilo_flutter/core/ptilo_x_client.dart';
 import 'package:ptilo_flutter/features/x/ptilo_x_page.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';

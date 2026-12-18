@@ -65,7 +65,11 @@ void main() {
     });
   }
 
-  for (final (width, tagSearch) in [(400.0, false), (1250.0, true)]) {
+  for (final (width, tagSearch, swipeBack) in [
+    (400.0, false, false),
+    (550.0, false, true),
+    (1250.0, true, false),
+  ]) {
     testWidgets('search bubble keeps its viewport behind an artist at $width', (
       tester,
     ) async {
@@ -116,6 +120,20 @@ void main() {
       );
       final originalY = tester.getTopLeft(anchor).dy;
 
+      if (swipeBack) {
+        final left = tester.getTopLeft(page).dx;
+        await _sendBackGesture(tester, 'startBackGesture', progress: .5);
+        await tester.pump();
+        expect(tester.getTopLeft(page).dx, greaterThan(left));
+        expect(_scrollableInside(tester, page), same(scrollable));
+        expect(scrollable.position.pixels, closeTo(offset, .01));
+        await _sendBackGesture(tester, 'cancelBackGesture');
+        await tester.pumpAndSettle();
+        expect(bubbles.selectedWorkspaceId, searchId);
+        expect(scrollable.position, same(position));
+        expect(tester.getTopLeft(anchor).dy, closeTo(originalY, .01));
+      }
+
       await tester.tap(author);
       await tester.pumpAndSettle();
       expect(bubbles.activeWorkspace?.kind, WorkspaceBubbleKind.artist);
@@ -125,6 +143,18 @@ void main() {
 
       if (tagSearch) {
         bubbles.selectWorkspace(searchId);
+      } else if (swipeBack) {
+        await _sendBackGesture(tester, 'startBackGesture', progress: .5);
+        await tester.pump();
+        expect(scrollable.mounted, isTrue);
+        expect(scrollable.position, same(position));
+        expect(position.pixels, closeTo(offset, .01));
+        await _sendBackGesture(tester, 'cancelBackGesture');
+        await tester.pumpAndSettle();
+        expect(bubbles.activeWorkspace?.kind, WorkspaceBubbleKind.artist);
+        await _sendBackGesture(tester, 'startBackGesture', progress: .5);
+        await tester.pump();
+        await _sendBackGesture(tester, 'commitBackGesture');
       } else {
         await tester.binding.handlePopRoute();
       }
@@ -150,9 +180,22 @@ void main() {
     await tester.pumpAndSettle();
     final searchId = bubbles.selectedWorkspaceId!;
     final search = find.byType(PtiloSearchView);
+    final session = tester.widget<PtiloSearchView>(search).controller;
+    session.recommendItems = List.generate(80, _searchResult);
+    session.setSearchQuery('result');
+    await tester.pumpAndSettle();
     final scrollable = _scrollableInside(tester, search);
+    final offset = scrollable.position.maxScrollExtent * .4;
+    expect(offset, greaterThan(0));
+    scrollable.position.jumpTo(offset);
+    await tester.pumpAndSettle();
+    void expectRetained() {
+      expect(scrollable.mounted, isTrue);
+      expect(scrollable.position.pixels, closeTo(offset, .01));
+    }
+
     final searchState = tester.state(search);
-    final art = PtiloWorkspaceController.catalog.first;
+    final art = session.recommendItems.first;
     controller.openBubbleDetail(searchId, art, page: 0);
     await tester.pumpAndSettle();
     final detail = find.byType(PtiloLiveDetailHost);
@@ -163,6 +206,7 @@ void main() {
     final settings = find.byType(PtiloSettingsView);
     final settingsState = tester.state(settings);
     expect(detail, findsNothing);
+    expectRetained();
     bubbles.selectWorkspace(searchId);
     await tester.pumpAndSettle();
     expect(tester.state(detail), same(detailState));
@@ -171,6 +215,7 @@ void main() {
     expect(detail, findsNothing);
     expect(tester.state(search), same(searchState));
     expect(_scrollableInside(tester, search), same(scrollable));
+    expectRetained();
 
     bubbles.setWindowMode(WorkspaceWindowMode.floating);
     await tester.pumpAndSettle();
@@ -178,12 +223,14 @@ void main() {
     bubbles.setWindowMode(WorkspaceWindowMode.fullscreen);
     await tester.pumpAndSettle();
     expect(tester.state(search), same(searchState));
+    expectRetained();
     bubbles.collapseToFeed();
     await tester.pumpAndSettle();
     expect(search, findsNothing);
     bubbles.selectWorkspace(searchId);
     await tester.pumpAndSettle();
     expect(tester.state(search), same(searchState));
+    expectRetained();
     bubbles.openSpecialPanel(SpecialPanelKind.settings);
     await tester.pumpAndSettle();
     expect(tester.state(settings), same(settingsState));
@@ -408,6 +455,25 @@ void main() {
     );
     expect(bubbles.isWorkspaceFocused, isTrue);
   });
+}
+
+Future<void> _sendBackGesture(
+  WidgetTester tester,
+  String method, {
+  double? progress,
+}) async {
+  final event = progress == null
+      ? null
+      : {
+          'touchOffset': [12.0, 420.0],
+          'progress': progress,
+          'swipeEdge': 0,
+        };
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    SystemChannels.backGesture.name,
+    const StandardMethodCodec().encodeMethodCall(MethodCall(method, event)),
+    (ByteData? _) {},
+  );
 }
 
 PtiloArtworkItem _searchResult(int index) => PtiloArtworkItem(

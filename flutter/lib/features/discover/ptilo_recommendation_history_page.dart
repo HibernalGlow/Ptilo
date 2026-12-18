@@ -7,6 +7,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_quick_review/venire_quick_review.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
@@ -14,6 +15,7 @@ import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 part 'ptilo_recommendation_batch_detail.dart';
@@ -67,6 +69,7 @@ class PtiloRecommendationHistoryView extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onOpenDetail,
+    this.allowSystemBack = true,
     this.onBack,
     this.onOpenArtist,
     this.settingsStore,
@@ -74,6 +77,7 @@ class PtiloRecommendationHistoryView extends StatefulWidget {
   });
 
   final PtiloWorkspaceController controller;
+  final bool allowSystemBack;
   final ValueChanged<PtiloArtworkItem> onOpenDetail;
   final VoidCallback? onBack;
   final void Function(String, String)? onOpenArtist;
@@ -333,30 +337,46 @@ class _HistoryState extends State<PtiloRecommendationHistoryView> {
 
   @override
   Widget build(BuildContext context) {
-    final texts = context.t.ptilo;
     final selected = _selected;
-    if (selected != null) {
-      return PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) setState(() => _selected = null);
-        },
-        child: _PtiloRecommendationBatchDetail(
-          key: ValueKey((_account, selected.id)),
-          controller: _controller,
-          account: _account,
-          batch: selected,
-          settingsStore: widget.settingsStore,
-          onOpenDetail: widget.onOpenDetail,
-          onOpenArtist:
-              widget.onOpenArtist ??
-              (id, name) => _controller.openArtistBubble(id, name),
-          onLocate: _find,
-          onDelete: () => _remove(selected.id),
-          onBack: () => setState(() => _selected = null),
-        ),
-      );
-    }
+    final canCloseBatch =
+        selected != null &&
+        widget.allowSystemBack &&
+        !PtiloCoveredSurfaceBackScope.coveredOf(context) &&
+        TickerMode.valuesOf(context).enabled;
+    return PopScope(
+      canPop: !canCloseBatch,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !canCloseBatch) return;
+        PtiloNestedBackScope.consume(context);
+        setState(() => _selected = null);
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          PtiloRetainedSurface(
+            visible: selected == null,
+            child: _buildHistory(context),
+          ),
+          if (selected != null)
+            _PtiloRecommendationBatchDetail(
+              key: ValueKey((_account, selected.id)),
+              controller: _controller,
+              account: _account,
+              batch: selected,
+              settingsStore: widget.settingsStore,
+              onOpenDetail: widget.onOpenDetail,
+              onOpenArtist: widget.onOpenArtist ?? _controller.openArtistBubble,
+              onLocate: _find,
+              onDelete: () => _remove(selected.id),
+              onBack: () => setState(() => _selected = null),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHistory(BuildContext context) {
+    final texts = context.t.ptilo;
     final available = _account > 0 && _controller.routesRecommendationHistory;
     return LayoutBuilder(
       builder: (context, constraints) {
