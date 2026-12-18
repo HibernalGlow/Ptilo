@@ -8,6 +8,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
 import 'package:ptilo_flutter/features/web_media/ptilo_browser_tab_view.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:venire_browser/venire_browser.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -504,7 +505,7 @@ void main() {
       );
       expect(find.text('首页'), findsOneWidget);
       expect(find.text('关注创作者'), findsOneWidget);
-      expect(find.text('投稿与搜索'), findsOneWidget);
+      expect(find.text('搜索'), findsOneWidget);
       expect(find.text('发现'), findsNothing);
       expect(find.text('榜单'), findsNothing);
       expect(find.text('本地留存'), findsNothing);
@@ -553,8 +554,12 @@ void main() {
       final presets = PtiloWorkspaceDef.defaultPresets();
       final pixiv = presets.firstWhere((w) => w.id == 'ptilo');
       final pawchive = presets.firstWhere((w) => w.id == 'pawchive');
-      final xSite = presets.firstWhere((w) => w.id == 'x');
-      final telegram = presets.firstWhere((w) => w.id == 'telegram');
+      final xSite = PtiloWorkspaceDef.fromSiteTemplate(
+        kPtiloQuickSiteTemplates.firstWhere((tpl) => tpl.id == 'x'),
+      );
+      final telegram = PtiloWorkspaceDef.fromSiteTemplate(
+        kPtiloQuickSiteTemplates.firstWhere((tpl) => tpl.id == 'telegram'),
+      );
 
       // 默认隐藏（待添加），不出现在初始侧栏主导航区
       expect(

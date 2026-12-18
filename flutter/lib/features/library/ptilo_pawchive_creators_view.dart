@@ -6,15 +6,16 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_top_tabs.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
-import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 
 /// 通用外站关注创作者列表（自动订阅 [PtiloActiveSiteScope]，支持 Pawchive / Kemono / Coomer 等）。
-/// 点击条目复用现有画师气泡（`openArtistBubble`），统一使用 [VenireRecommendedCreatorCard] 展示代表作预览图。
-class PtiloPawchiveCreatorsView extends StatelessWidget {
+/// 点击条目复用现有画师气泡（`openArtistBubble`），统一使用 [VenireRecommendedCreatorCard] 展示代表作预览图，
+/// 并在存在多个来源平台（如 Fanbox / Patreon / Fantia）时自动接入 [PtiloTopBarPageHost] 顶部平台筛选 Tab。
+class PtiloPawchiveCreatorsView extends StatefulWidget {
   const PtiloPawchiveCreatorsView({
     super.key,
     required this.followedArtistIds,
@@ -69,49 +70,59 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
   }
 
   @override
+  State<PtiloPawchiveCreatorsView> createState() =>
+      _PtiloPawchiveCreatorsViewState();
+}
+
+class _PtiloPawchiveCreatorsViewState extends State<PtiloPawchiveCreatorsView> {
+  String _selectedService = 'all';
+
+  @override
   Widget build(BuildContext context) {
     final site = PtiloActiveSiteScope.of(context);
     final isCompact = VenireViewportScope.isCompactOf(context);
-    final text = Theme.of(context).textTheme;
-    final creators = [
-      for (final h in followedArtistIds)
+    final allCreators = [
+      for (final h in widget.followedArtistIds)
         if (site.matchesArtistId(h))
-          if (parse(h) case final c?) (handle: h, service: c.service, id: c.id),
+          if (PtiloPawchiveCreatorsView.parse(h) case final c?)
+            (handle: h, service: c.service, id: c.id),
     ];
-    final heading = site.isExternal ? '${site.displayName} · $title' : title;
+    final serviceTabs = resolvePtiloCreatorServiceTabs(
+      allCreators.map((c) => c.service),
+    );
+    final activeService = serviceTabs.contains(_selectedService)
+        ? _selectedService
+        : 'all';
+    final creators = activeService == 'all'
+        ? allCreators
+        : [
+            for (final c in allCreators)
+              if (c.service.trim().toLowerCase() == activeService) c,
+          ];
+    final serviceTabOptions = buildPtiloCreatorServiceTabOptions(
+      context,
+      serviceTabs,
+    );
+    final heading = site.isExternal
+        ? '${site.displayName} · ${widget.title}'
+        : widget.title;
     final baseUrl = site.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-    final titleRow = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const PtiloPageBadge(PtiloTopBarPageIds.archiveFollowing),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            heading,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ),
-        const SizedBox(width: 8),
-        VenireBadge(
-          label: '${creators.length}',
-          tone: VenireTone.secondary,
-          compact: true,
-        ),
-      ],
+    final titleRow = PtiloSiteTopBarTitle(
+      pageId: PtiloTopBarPageIds.archiveFollowing,
+      title: heading,
+      badgeLabel: '${creators.length}',
     );
     final pageActionSpecs = <PtiloHeaderActionSpec>[
-      if (onOpenSearch != null)
+      if (widget.onOpenSearch != null)
         PtiloHeaderActionSpec(
           id: 'search',
           key: const ValueKey('ptilo_creators_search_btn'),
           label: '搜索',
           tooltip: '搜索',
           icon: const GlyphIcon(AppGlyphs.search, size: 17),
-          onPressed: onOpenSearch,
+          onPressed: widget.onOpenSearch,
         ),
-      if (onRefresh != null)
+      if (widget.onRefresh != null)
         PtiloHeaderActionSpec(
           id: 'syncFollows',
           key: const ValueKey('ptilo_creators_sync_btn'),
@@ -119,7 +130,7 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
           tooltip: '同步关注',
           icon: const GlyphIcon(AppGlyphs.refresh, size: 17),
           buttonLabel: isCompact ? null : const Text('同步关注'),
-          onPressed: onRefresh,
+          onPressed: widget.onRefresh,
         ),
     ];
 
@@ -134,13 +145,13 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
             10,
           ),
           sliver: SliverToBoxAdapter(
-            child: PtiloTopBarPageHost<void>(
+            child: PtiloTopBarPageHost<String>(
               pageId: PtiloTopBarPageIds.archiveFollowing,
-              settingsStore: settingsStore,
+              settingsStore: widget.settingsStore,
               brandTitle: heading,
               showBrandBar: isCompact,
-              showBackButton: showBackButton,
-              onBack: onBack,
+              showBackButton: widget.showBackButton,
+              onBack: widget.onBack,
               brandLeading: titleRow,
               desktopLeading: isCompact
                   ? null
@@ -148,14 +159,19 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
                       padding: const EdgeInsets.only(right: 12),
                       child: PtiloWorkspaceTitleAnchor(child: titleRow),
                     ),
-              desktopTrailing: isCompact ? null : desktopMoreMenu,
-              topBarBubble: topBarBubble,
-              onSync: onSync,
-              onOpenSettings: onOpenSettings,
-              onOpenSearch: onOpenSearch,
-              onSubmitSearch: onSubmitSearch,
-              onOpenQuickReview: onOpenQuickReview,
-              onRefresh: onRefresh,
+              desktopTrailing: isCompact ? null : widget.desktopMoreMenu,
+              topBarBubble: widget.topBarBubble,
+              onSync: widget.onSync,
+              onOpenSettings: widget.onOpenSettings,
+              onOpenSearch: widget.onOpenSearch,
+              onSubmitSearch: widget.onSubmitSearch,
+              onOpenQuickReview: widget.onOpenQuickReview,
+              onRefresh: widget.onRefresh,
+              tabs: serviceTabOptions,
+              selectedTab: serviceTabOptions == null ? null : activeService,
+              onTabChanged: serviceTabOptions == null
+                  ? null
+                  : (service) => setState(() => _selectedService = service),
               pageActionSpecs: pageActionSpecs,
             ),
           ),
@@ -165,7 +181,7 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
             hasScrollBody: false,
             child: VenireEmptyState(
               icon: Icons.people_outline_rounded,
-              title: emptyLabel,
+              title: widget.emptyLabel,
               subtitle: site.isExternal
                   ? '在 ${site.displayName} 画师页点击关注，或配置凭据后点击右上角同步'
                   : null,
@@ -227,10 +243,11 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
     final avatarUrl = (creator.service.isNotEmpty && baseUrl.isNotEmpty)
         ? '$baseUrl/icons/${creator.service}/${creator.id}'
         : '';
-    final previewUrls = (previewUrlsForArtist?.call(creator.handle) ?? const [])
-        .where((u) => u.trim().isNotEmpty)
-        .take(6)
-        .toList(growable: false);
+    final previewUrls =
+        (widget.previewUrlsForArtist?.call(creator.handle) ?? const [])
+            .where((u) => u.trim().isNotEmpty)
+            .take(6)
+            .toList(growable: false);
 
     return VenireRecommendedCreatorCard(
       key: ValueKey('ptilo_pawchive_creator_${creator.handle}'),
@@ -262,15 +279,15 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
           ),
         ],
       ),
-      onTapArtist: () => onOpenArtist(creator.handle, name),
-      onTapPreview: (_) => onOpenArtist(creator.handle, name),
+      onTapArtist: () => widget.onOpenArtist(creator.handle, name),
+      onTapPreview: (_) => widget.onOpenArtist(creator.handle, name),
       emptyPreviewLabel: '点击进入创作者主页浏览作品',
       previewChildren: [
         for (final url in previewUrls)
-          if (client != null)
+          if (widget.client != null)
             PtiloAsyncImage(
               url: url,
-              client: client!,
+              client: widget.client!,
               fit: BoxFit.cover,
               isThumbnail: true,
               decodeLogicalWidth: 220,
@@ -281,9 +298,8 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
             Image.network(
               url,
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => ColoredBox(
-                color: scheme.surfaceContainerHighest,
-              ),
+              errorBuilder: (_, _, _) =>
+                  ColoredBox(color: scheme.surfaceContainerHighest),
             ),
       ],
     );

@@ -179,6 +179,9 @@ extension _SearchMenus on PtiloExternalCapabilityControlBar {
                 headline: entry.value,
                 onTap: () => Navigator.pop(ctx, entry.value),
                 trailing: M3EIconButton(
+                  key: ValueKey(
+                    'site_followed_uploader_unfollow_${entry.key.$2}',
+                  ),
                   tooltip: s.unfollowUploader,
                   variant: M3EIconButtonVariant.tonal,
                   size: M3EIconButtonSize.xs,

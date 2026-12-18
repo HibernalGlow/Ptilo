@@ -49,7 +49,6 @@ abstract final class PtiloTopBarContextRegistry {
     ),
     PtiloTopBarPageIds.archiveFollowing: PtiloTopBarPageDescriptor(
       pageId: PtiloTopBarPageIds.archiveFollowing,
-      supportsMergeRows: false,
     ),
     PtiloTopBarPageIds.booruHome: PtiloTopBarPageDescriptor(
       pageId: PtiloTopBarPageIds.booruHome,

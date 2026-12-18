@@ -379,9 +379,9 @@ class PtiloExternalSearchSyntaxStrip extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final badge = Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: ShapeDecoration(
                   color: scheme.primaryContainer,
@@ -394,31 +394,28 @@ class PtiloExternalSearchSyntaxStrip extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  spec.directionNote,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+              );
+              final note = Text(
+                spec.directionNote,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
-              ),
-              const SizedBox(width: 4),
-              if (onOpenVisualBuilder != null)
-                FilledButton.tonalIcon(
-                  key: const ValueKey('ptilo_ext_visual_builder_btn'),
-                  style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                  ),
-                  onPressed: onOpenVisualBuilder,
-                  icon: const Icon(Icons.tune_rounded, size: 15),
-                  label: const Text('可视化构建'),
-                ),
-              TextButton.icon(
+              );
+              final visualBtn = onOpenVisualBuilder != null
+                  ? FilledButton.tonalIcon(
+                      key: const ValueKey('ptilo_ext_visual_builder_btn'),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      onPressed: onOpenVisualBuilder,
+                      icon: const Icon(Icons.tune_rounded, size: 15),
+                      label: const Text('可视化构建'),
+                    )
+                  : null;
+              final guideBtn = TextButton.icon(
                 key: const ValueKey('ptilo_ext_syntax_guide_btn'),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
@@ -432,8 +429,33 @@ class PtiloExternalSearchSyntaxStrip extends StatelessWidget {
                 ),
                 icon: const Icon(Icons.menu_book_outlined, size: 15),
                 label: const Text('语法说明'),
-              ),
-            ],
+              );
+              if (constraints.maxWidth < 560) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [badge, ?visualBtn, guideBtn],
+                    ),
+                    const SizedBox(height: 4),
+                    note,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  badge,
+                  const SizedBox(width: 8),
+                  Expanded(child: note),
+                  const SizedBox(width: 4),
+                  ?visualBtn,
+                  guideBtn,
+                ],
+              );
+            },
           ),
           const SizedBox(height: 6),
           SingleChildScrollView(

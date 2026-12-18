@@ -5,8 +5,8 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_top_tabs.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
-import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
@@ -83,17 +83,30 @@ class _SiteHomeSnapshot {
     required this.positions,
   });
 
-  final Map<PtiloHomeFeed, _FeedState> feeds;
-  PtiloHomeFeed selected;
+  final Map<String, _FeedState> feeds;
+  String selected;
   final PageStorageBucket positions;
 }
 
 class PtiloSiteHomeState extends State<PtiloSiteHome> {
   final _sessionSnapshots = <Record, _SiteHomeSnapshot>{};
-  Map<PtiloHomeFeed, _FeedState> _feeds = <PtiloHomeFeed, _FeedState>{};
-  late PtiloHomeFeed _selected;
+  Map<String, _FeedState> _feeds = <String, _FeedState>{};
+  late List<PtiloSiteHomeTabSpec> _tabs;
+  late String _selected;
   late Record _session;
   PageStorageBucket _positions = PageStorageBucket();
+
+  List<PtiloSiteHomeTabSpec> _resolveTabs() => resolvePtiloSiteHomeTabs(
+    sourceId: widget.sourceId,
+    feedsOverride: widget.feeds,
+  );
+
+  PtiloSiteHomeTabSpec _tabFor(String id) => _tabs.firstWhere(
+    (tab) => tab.id == id,
+    orElse: () => _tabs.first,
+  );
+
+  bool _hasTab(String id) => _tabs.any((tab) => tab.id == id);
 
   // Compare the actual settings, never put credentials in a widget key or log.
   Record get _currentSession {
@@ -121,7 +134,8 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
   void initState() {
     super.initState();
     _session = _currentSession;
-    _selected = widget.feeds.first;
+    _tabs = _resolveTabs();
+    _selected = _tabs.first.id;
     _sessionSnapshots[_session] = _SiteHomeSnapshot(
       feeds: _feeds,
       selected: _selected,
@@ -133,6 +147,7 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
   @override
   void didUpdateWidget(PtiloSiteHome oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _tabs = _resolveTabs();
     final session = _currentSession;
     if (_session != session) {
       // Preserve the outgoing site's loaded feeds, active tab, and scroll positions.
@@ -146,22 +161,22 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
       if (restored != null) {
         _feeds = restored.feeds;
         _positions = restored.positions;
-        _selected = widget.feeds.contains(restored.selected)
+        _selected = _hasTab(restored.selected)
             ? restored.selected
-            : widget.feeds.first;
+            : _tabs.first.id;
         restored.selected = _selected;
       } else {
-        _feeds = <PtiloHomeFeed, _FeedState>{};
+        _feeds = <String, _FeedState>{};
         _positions = PageStorageBucket();
-        _selected = widget.feeds.first;
+        _selected = _tabs.first.id;
         _sessionSnapshots[session] = _SiteHomeSnapshot(
           feeds: _feeds,
           selected: _selected,
           positions: _positions,
         );
       }
-    } else if (!widget.feeds.contains(_selected)) {
-      _selected = widget.feeds.first;
+    } else if (!_hasTab(_selected)) {
+      _selected = _tabs.first.id;
       _sessionSnapshots[_session]?.selected = _selected;
     }
     _ensureLoaded();
@@ -176,7 +191,7 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
   Future<void> refresh() => _load(1);
 
   Future<void> _chooseDate(_FeedState state) async {
-    final feed = _selected;
+    final tabId = _selected;
     final today = DateUtils.dateOnly(DateTime.now());
     final picked = await showDatePicker(
       context: context,
@@ -186,19 +201,20 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
     );
     if (!mounted ||
         picked == null ||
-        _selected != feed ||
-        _feeds[feed] != state) {
+        _selected != tabId ||
+        _feeds[tabId] != state) {
       return;
     }
     final date = picked.toIso8601String().split('T').first;
     if (state.date == date) return;
-    _feeds[feed] = _FeedState()..date = date;
+    _feeds[tabId] = _FeedState()..date = date;
     await _load(1);
   }
 
   Future<void> _load(int page) async {
-    final feed = _selected;
-    final state = _feeds[feed];
+    final tab = _tabFor(_selected);
+    final tabId = tab.id;
+    final state = _feeds[tabId];
     if (!widget.active || state == null || (page > 1 && state.busy)) return;
     final revision = ++state.revision;
     final c = widget.controller;
@@ -207,7 +223,7 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
         c.searchHideR18 || !c.sourceRegistry.credentialsFor(sourceId).allowNsfw;
     bool current() =>
         mounted &&
-        _feeds[feed] == state &&
+        _feeds[tabId] == state &&
         revision == state.revision &&
         _currentSession == _session;
     setState(() {
@@ -219,11 +235,12 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
       final result = await c.readExternalPage(
         sourceId: sourceId,
         page: page,
+        sort: tab.sort,
         isCurrent: current,
         ratings: hideR18 ? const ['safe'] : const [],
-        popularRange: feed == PtiloHomeFeed.latest ? null : feed.name,
-        popularDate: state.date,
-        taskGroupKey: 'ptilo_home:$sourceId:${feed.name}',
+        popularRange: tab.popularRange,
+        popularDate: tab.supportsDate ? state.date : null,
+        taskGroupKey: 'ptilo_home:$sourceId:$tabId',
       );
       if (!current() || result == null) return;
       final batch = {
@@ -260,17 +277,11 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
     );
   }
 
-  IconData _feedIcon(PtiloHomeFeed feed) => switch (feed) {
-    PtiloHomeFeed.latest => Icons.schedule_rounded,
-    PtiloHomeFeed.day => Icons.today_rounded,
-    PtiloHomeFeed.week => Icons.date_range_rounded,
-    PtiloHomeFeed.month => Icons.calendar_month_rounded,
-  };
-
   Widget _buildHome(BuildContext context) {
     final s = siteStrings(context);
     final c = widget.controller;
-    final state = _feeds[_selected];
+    final activeTab = _tabFor(_selected);
+    final state = _feeds[activeTab.id];
     final isCompact =
         VenireViewportScope.isCompactOf(context) ||
         MediaQuery.sizeOf(context).width < 600;
@@ -279,39 +290,8 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
     final name =
         c.sourceRegistry.byId(widget.sourceId)?.descriptor.displayName ??
         widget.sourceId;
-    final titleRow = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        PtiloPageBadge(pageId),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ),
-      ],
-    );
-    final feedTabs = widget.feeds.length > 1
-        ? [
-            for (final feed in widget.feeds)
-              PtiloHeaderTabOption<PtiloHomeFeed>(
-                key: ValueKey('site_home_${feed.name}'),
-                value: feed,
-                label: switch (feed) {
-                  PtiloHomeFeed.latest => s.latest,
-                  PtiloHomeFeed.day => s.day,
-                  PtiloHomeFeed.week => s.week,
-                  PtiloHomeFeed.month => s.month,
-                },
-                iconBuilder: (_) =>
-                    VenireAutoGlyphIcon.fromIconData(_feedIcon(feed), size: 17),
-              ),
-          ]
-        : null;
+    final titleRow = PtiloSiteTopBarTitle(pageId: pageId, title: name);
+    final feedTabs = buildPtiloSiteHomeTabOptions(context, _tabs);
     final works = state?.items.values.toList(growable: false) ?? const [];
     final canCollect =
         state != null && !c.collectingSiteWorks && works.isNotEmpty;
@@ -328,7 +308,7 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
           icon: const GlyphIcon(AppGlyphs.search, size: 18),
           onPressed: widget.onOpenSearch,
         ),
-      if (state != null && _selected != PtiloHomeFeed.latest)
+      if (state != null && activeTab.supportsDate)
         PtiloHeaderActionSpec(
           id: 'date',
           key: const ValueKey('site_home_date'),
@@ -378,8 +358,8 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
                   widget.sourceId,
                   '',
                   works,
-                  feed: _selected.name,
-                  date: state.date,
+                  feed: activeTab.id,
+                  date: activeTab.supportsDate ? state.date : null,
                 )
               : null,
         ),
@@ -405,7 +385,7 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
               isCompact ? 12 : 16,
               6,
             ),
-            child: PtiloTopBarPageHost<PtiloHomeFeed>(
+            child: PtiloTopBarPageHost<String>(
               pageId: pageId,
               settingsStore: widget.settingsStore,
               brandTitle: name,
@@ -428,23 +408,26 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
               onOpenQuickReview: widget.onOpenQuickReview,
               onRefresh: state == null || state.busy ? null : refresh,
               tabs: feedTabs,
-              selectedTab: feedTabs == null ? null : _selected,
+              selectedTab: feedTabs == null ? null : activeTab.id,
               onTabChanged: feedTabs == null
                   ? null
-                  : (feed) {
-                      setState(() => _selected = feed);
+                  : (tabId) {
+                      setState(() {
+                        _selected = tabId;
+                        _sessionSnapshots[_session]?.selected = tabId;
+                      });
                       _ensureLoaded();
                     },
               pageActionSpecs: pageActionSpecs,
             ),
           ),
-          if (state?.date case final String date)
+          if (activeTab.supportsDate && state?.date != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: InputChip(
-                label: Text(date),
+                label: Text(state!.date!),
                 onDeleted: () {
-                  _feeds[_selected] = _FeedState();
+                  _feeds[activeTab.id] = _FeedState();
                   unawaited(_load(1));
                 },
               ),
@@ -456,26 +439,15 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
                 child: RefreshIndicator(
                   onRefresh: refresh,
                   child: CustomScrollView(
-                    key: PageStorageKey((_positions, _selected, state.date)),
+                    key: PageStorageKey((_positions, activeTab.id, state.date)),
                     primary: false,
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
                       if (state.items.isNotEmpty)
                         SliverPadding(
                           padding: const EdgeInsets.all(12),
-                          sliver: _selected == PtiloHomeFeed.latest
-                              ? buildPtiloRecommendationFeed(
-                                  c: c,
-                                  works: state.items.values.toList(
-                                    growable: false,
-                                  ),
-                                  sourcePrefix: 'home_${widget.sourceId}',
-                                  pixiv: false,
-                                  onOpenDetail: widget.onOpenDetail,
-                                  onOpenArtist: c.openArtistBubble,
-                                  onOpenTagSearch: widget.onOpenTagSearch,
-                                )
-                              : buildPtiloRankingFeed(
+                          sliver: activeTab.usesRankingLayout
+                              ? buildPtiloRankingFeed(
                                   controller: c,
                                   items: state.items.values.toList(
                                     growable: false,
@@ -483,7 +455,19 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
                                   onOpenDetail: widget.onOpenDetail,
                                   onOpenArtist: c.openArtistBubble,
                                   sourcePrefix:
-                                      'home_${widget.sourceId}_${_selected.name}',
+                                      'home_${widget.sourceId}_${activeTab.id}',
+                                )
+                              : buildPtiloRecommendationFeed(
+                                  c: c,
+                                  works: state.items.values.toList(
+                                    growable: false,
+                                  ),
+                                  sourcePrefix:
+                                      'home_${widget.sourceId}_${activeTab.id}',
+                                  pixiv: false,
+                                  onOpenDetail: widget.onOpenDetail,
+                                  onOpenArtist: c.openArtistBubble,
+                                  onOpenTagSearch: widget.onOpenTagSearch,
                                 ),
                         ),
                       SliverToBoxAdapter(

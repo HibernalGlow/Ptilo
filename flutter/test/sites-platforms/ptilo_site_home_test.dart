@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_site_detail.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_sections.dart';
@@ -264,7 +265,9 @@ void main() {
       expect(request.$2, 'search');
       expect(request.$3['baseUrl'], mirror);
       expect(request.$3['page'], 1);
-      expect(find.byKey(const ValueKey('site_home_latest')), findsNothing);
+      expect(find.byKey(const ValueKey('site_home_latest')), findsOneWidget);
+      expect(find.byKey(const ValueKey('site_home_score')), findsOneWidget);
+      expect(find.byKey(const ValueKey('site_home_random')), findsOneWidget);
       expect(
         find.text(
           siteStrings(tester.element(find.byType(PtiloSiteHome))).empty,
@@ -534,20 +537,22 @@ void main() {
       expect(work.artistId, 'booru:gelbooru:artist_one');
       final art = controller.externalWorkToArtworkItem(work);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: Builder(
-                builder: (context) => Column(
-                  children: [
-                    withSiteMetadata(
-                      context,
-                      art,
-                      const SizedBox.shrink(),
-                      controller,
-                    ),
-                    buildSiteTags(context, art, controller, (_) {}, (_) {}),
-                  ],
+        TranslationProvider(
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: Builder(
+                  builder: (context) => Column(
+                    children: [
+                      withSiteMetadata(
+                        context,
+                        art,
+                        const SizedBox.shrink(),
+                        controller,
+                      ),
+                      buildSiteTags(context, art, controller, (_) {}, (_) {}),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -627,7 +632,7 @@ void main() {
       expect(art.artistId, isEmpty);
       expect(art.artistName, isEmpty);
       expect((art.width, art.height), (1978, 2048));
-      expect(controller.detailCache['77']!.summary.id, 77);
+      expect(controller.detailCache[art.detailCacheKey]!.summary.id, 77);
       controller.activeSearchSourceId = 'gelbooru';
       host.reply = (_) => _page([]);
       await tester.pumpWidget(
@@ -666,7 +671,9 @@ void main() {
       await tester.tap(find.text(s.followedUploaders).last);
       await tester.pumpAndSettle();
       expect(find.text('danbooru'), findsOneWidget);
-      await tester.tap(find.byTooltip(s.unfollowUploader).last);
+      await tester.tap(
+        find.byKey(const ValueKey('site_followed_uploader_unfollow_danbooru')),
+      );
       await tester.pumpAndSettle();
       expect(find.text(s.noUploaders), findsOneWidget);
       expect(rust.follows, isEmpty);
