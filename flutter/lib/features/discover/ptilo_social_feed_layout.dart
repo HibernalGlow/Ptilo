@@ -334,6 +334,8 @@ Widget buildPtiloStandardSocialFeedSliver(
   required bool Function(PtiloArtworkItem art) isBookmarked,
   required Set<String> favoriteTags,
   required Set<String> blockedTags,
+  Set<String> Function(PtiloArtworkItem art)? favoriteTagsOf,
+  Set<String> Function(PtiloArtworkItem art)? blockedTagsOf,
   required ValueChanged<PtiloArtworkItem> onOpenDetail,
   required ValueChanged<PtiloArtworkItem> onToggleBookmark,
   required void Function(String artistId, String artistName) onOpenArtist,
@@ -350,6 +352,8 @@ Widget buildPtiloStandardSocialFeedSliver(
   bool showQuickDownload = false,
   ValueChanged<String>? onToggleFavoriteTag,
   ValueChanged<String>? onToggleMuteTag,
+  void Function(PtiloArtworkItem art, String tag)? onToggleFavoriteTagFor,
+  void Function(PtiloArtworkItem art, String tag)? onToggleMuteTagFor,
   ValueChanged<String>? onSearchTagFromMenu,
   ValueChanged<PtiloArtworkItem>? onOpenInBubble,
   bool flareStyle = false,
@@ -383,8 +387,8 @@ Widget buildPtiloStandardSocialFeedSliver(
       bookmarkCue: bookmarkCue,
       bookmarked: isBookmarked(art),
       isKept: isKept?.call(art) ?? false,
-      favoriteTags: favoriteTags,
-      blockedTags: blockedTags,
+      favoriteTags: favoriteTagsOf?.call(art) ?? favoriteTags,
+      blockedTags: blockedTagsOf?.call(art) ?? blockedTags,
       rankBadge: rankBadgeOf?.call(art),
       metaBadge: metaBadgeOf?.call(art),
       statusBadge: statusBadgeOf?.call(art),
@@ -398,8 +402,12 @@ Widget buildPtiloStandardSocialFeedSliver(
       onQuickDownload: onQuickDownload == null
           ? null
           : () => onQuickDownload(art),
-      onToggleFavoriteTag: onToggleFavoriteTag,
-      onToggleMuteTag: onToggleMuteTag,
+      onToggleFavoriteTag: onToggleFavoriteTagFor != null
+          ? (tag) => onToggleFavoriteTagFor(art, tag)
+          : onToggleFavoriteTag,
+      onToggleMuteTag: onToggleMuteTagFor != null
+          ? (tag) => onToggleMuteTagFor(art, tag)
+          : onToggleMuteTag,
       onSearchTagFromMenu: onSearchTagFromMenu,
       onOpenInBubble: onOpenInBubble == null ? null : () => onOpenInBubble(art),
       flareStyle: flareStyle,
@@ -436,8 +444,8 @@ Widget buildPtiloStandardSocialFeedSliver(
       bookmarkCue: bookmarkCue,
       bookmarked: isBookmarked(art),
       isKept: isKept?.call(art) ?? false,
-      favoriteTags: favoriteTags,
-      blockedTags: blockedTags,
+      favoriteTags: favoriteTagsOf?.call(art) ?? favoriteTags,
+      blockedTags: blockedTagsOf?.call(art) ?? blockedTags,
       rankBadge: rankBadgeOf?.call(art),
       metaBadge: metaBadgeOf?.call(art),
       statusBadge: statusBadgeOf?.call(art),
@@ -450,8 +458,12 @@ Widget buildPtiloStandardSocialFeedSliver(
       onQuickDownload: onQuickDownload == null
           ? null
           : () => onQuickDownload(art),
-      onToggleFavoriteTag: onToggleFavoriteTag,
-      onToggleMuteTag: onToggleMuteTag,
+      onToggleFavoriteTag: onToggleFavoriteTagFor != null
+          ? (tag) => onToggleFavoriteTagFor(art, tag)
+          : onToggleFavoriteTag,
+      onToggleMuteTag: onToggleMuteTagFor != null
+          ? (tag) => onToggleMuteTagFor(art, tag)
+          : onToggleMuteTag,
       onSearchTagFromMenu: onSearchTagFromMenu,
       onOpenInBubble: onOpenInBubble == null ? null : () => onOpenInBubble(art),
     ),

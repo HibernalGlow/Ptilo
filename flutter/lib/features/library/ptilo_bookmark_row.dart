@@ -26,6 +26,7 @@ PtiloArtworkItem ptiloBookmarkRowToArtwork(
       ? 'booru:pawchive:${workIdParts[0]}:${workIdParts[1]}'
       : null;
   final preview = (row['previewUrl'] ?? row['coverUrl'] ?? '').toString();
+  final sample = (row['sampleUrl'] ?? '').toString().trim();
   final rawTags = row['tags'];
   final tags = rawTags is List
       ? rawTags.map((e) => e.toString()).toList(growable: false)
@@ -48,6 +49,7 @@ PtiloArtworkItem ptiloBookmarkRowToArtwork(
     ),
     sourceId: sourceId,
     previewUrl: preview,
+    sampleUrl: sample,
     pageUrls: urls,
     mediaHeaders: {
       if (headers is Map)

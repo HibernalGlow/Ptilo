@@ -279,7 +279,7 @@ class _SocialPostMediaState extends State<_SocialPostMedia> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (widget.info.showTitle)
+                            if (widget.info.shouldShowTitleForArtwork(art))
                               PtiloTranslatedText(
                                 art.title,
                                 kind: PtiloTranslationContext.title, siteId: art.sourceId,
@@ -448,11 +448,12 @@ class _SocialPostCaptionBelow extends StatelessWidget {
           )
         : const <ClassifiedCardTag>[];
 
+    final showCardTitle = info.shouldShowTitleForArtwork(artwork);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (info.showTitle)
+        if (showCardTitle)
           PtiloTranslatedText(
             artwork.title,
             kind: PtiloTranslationContext.title, siteId: artwork.sourceId,
@@ -466,7 +467,7 @@ class _SocialPostCaptionBelow extends StatelessWidget {
                     ?.copyWith(fontWeight: FontWeight.w700),
           ),
         if (classifiedTags.isNotEmpty) ...[
-          if (info.showTitle) const SizedBox(height: 6),
+          if (showCardTitle) const SizedBox(height: 6),
           Wrap(
             spacing: 4,
             runSpacing: 4,

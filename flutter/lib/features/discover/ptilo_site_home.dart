@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart'
+    show kPtiloCompactConnectedTabHeight, kPtiloConnectedTabHeight;
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
@@ -327,6 +329,7 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
         ),
       PtiloHeaderActionSpec(
         id: 'layout',
+        defaultPlacement: secondary,
         key: const ValueKey('site_home_layout'),
         label: s.layout,
         tooltip: s.layout,
@@ -419,6 +422,15 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
                       _ensureLoaded();
                     },
               pageActionSpecs: pageActionSpecs,
+              tabHeight: isCompact
+                  ? kPtiloCompactConnectedTabHeight
+                  : kPtiloConnectedTabHeight,
+              actionHeight: isCompact
+                  ? kPtiloCompactConnectedTabHeight
+                  : kPtiloConnectedTabHeight,
+              actionSize: isCompact
+                  ? ConnectedButtonSize.xs
+                  : ConnectedButtonSize.s,
             ),
           ),
           if (activeTab.supportsDate && state?.date != null)

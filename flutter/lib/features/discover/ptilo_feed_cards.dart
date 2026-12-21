@@ -243,7 +243,9 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
           )
         : tokens.cardRadius;
     final mediaUrls = art.resolvedMediaUrls;
-    final cardUrls = art.cardCarouselUrls;
+    final cardUrls = art.cardCarouselUrlsFor(
+      preferSample: cardInfo.preferSampleThumbnail,
+    );
     final useCarousel = widget.enableMultiCarousel && cardUrls.length > 1;
 
     Widget buildImageArea() {
@@ -357,7 +359,9 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
               else
                 PtiloAsyncImage(
                   isThumbnail: true,
-                  url: art.cardThumbnailUrl,
+                  url: art.cardThumbnailUrlFor(
+                    preferSample: cardInfo.preferSampleThumbnail,
+                  ),
                   client: widget.client,
                   fit: BoxFit.cover,
                   onImageSize: _needsIntrinsicAspect ? _handleImageSize : null,

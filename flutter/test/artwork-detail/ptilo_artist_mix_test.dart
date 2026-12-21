@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -16,7 +18,7 @@ Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
   test(
-    'resolve keeps confident handles and auto-loads the first page',
+    'resolve keeps confident handles and defaults Pixiv workspace to Pixiv-only',
     () async {
       final t = _MixTransport();
       final c = _controller(t);
@@ -24,15 +26,80 @@ void main() {
       await _settle();
       final mix = c.artistMix(_artist);
       expect(mix.handles, [_pixiv, _booru]);
-      expect(mix.selected, {_pixiv, _booru});
+      expect(mix.selected, {_pixiv});
+      expect(c.isArtistMixActive(_artist), isFalse);
+      expect(t.paramsFor('artist.works'), isEmpty);
+
+      // Opting into multi-site loads external works and merges Pixiv cache even
+      // when handle is bare numeric `42` while cache key is `artist:42`.
+      c.setArtistMixSelection(_artist, {_pixiv, _booru});
+      await _settle();
+      await _settle();
+      expect(c.isArtistMixActive(_artist), isTrue);
       final works = t.paramsFor('artist.works').single;
       expect(works['handles'], containsAll([_pixiv, _booru]));
       expect(works['limit'], 30);
       expect(works.containsKey('cursor'), isFalse);
-      expect(mix.items.map((a) => a.title), contains('Booru one'));
+      expect(
+        mix.items.map((a) => a.title),
+        containsAll(['Pixiv one', 'Booru one']),
+      );
       expect(mix.alsoOn.values.single, ['e621']);
       expect(mix.cursor, 'c1');
       expect(mix.sourceStates[_booru], 'ok');
+    },
+  );
+
+  test(
+    'unchecking external sites restores Pixiv-only immediately and drops stale in-flight mix replies',
+    () async {
+      final gate = Completer<void>();
+      final t = _MixTransport(worksGate: gate);
+      final c = _controller(t);
+      await c.resolveArtistIdentity(_artist, name: 'River');
+      await _settle();
+
+      // Enable multi-site; artist.works stays in flight behind `gate`.
+      c.setArtistMixSelection(_artist, {_pixiv, _booru});
+      await _settle();
+      expect(c.isArtistMixActive(_artist), isTrue);
+      expect(c.artistMix(_artist).loading, isTrue);
+
+      // User immediately unchecks the external site while the mix call is still pending.
+      c.setArtistMixSelection(_artist, {_pixiv});
+      expect(c.isArtistMixActive(_artist), isFalse);
+      expect(c.artistMix(_artist).loading, isFalse);
+      expect(c.artistMix(_artist).items, isEmpty);
+
+      // Completing the stale in-flight reply must NOT re-populate external works.
+      gate.complete();
+      await _settle();
+      await _settle();
+      expect(c.isArtistMixActive(_artist), isFalse);
+      expect(c.artistMix(_artist).items, isEmpty);
+      expect(c.artistIllustsCache[_artist], isNotEmpty);
+    },
+  );
+
+  test(
+    'jumping from an external artist to Pixiv resets prior multi-site selection to Pixiv-only',
+    () async {
+      final t = _MixTransport();
+      final c = _controller(t);
+      await c.resolveArtistIdentity(_artist, name: 'River');
+      c.setArtistMixSelection(_artist, {_pixiv, _booru});
+      await _settle();
+      expect(c.isArtistMixActive(_artist), isTrue);
+
+      c.openPixivForExternalArtist(
+        _booru,
+        displayName: 'River',
+        explicitPixivUserId: _pixiv,
+      );
+      await _settle();
+      expect(c.artistMix(_artist).selected, {_pixiv});
+      expect(c.isArtistMixActive(_artist), isFalse);
+      expect(c.artistMix(_artist).items, isEmpty);
     },
   );
 
@@ -40,6 +107,8 @@ void main() {
     final t = _MixTransport();
     final c = _controller(t);
     await c.resolveArtistIdentity(_artist);
+    c.setArtistMixSelection(_artist, {_pixiv, _booru});
+    await _settle();
     await _settle();
     final before = c.artistMix(_artist).items.length;
     await c.loadArtistMix(_artist, more: true);
@@ -56,6 +125,8 @@ void main() {
     final t = _MixTransport();
     final c = _controller(t);
     await c.resolveArtistIdentity(_artist);
+    c.setArtistMixSelection(_artist, {_pixiv, _booru});
+    await _settle();
     await _settle();
     c.toggleArtistMixFocus(_artist, _booru);
     await _settle();
@@ -71,6 +142,8 @@ void main() {
     final t = _MixTransport();
     final c = _controller(t);
     await c.resolveArtistIdentity(_artist);
+    c.setArtistMixSelection(_artist, {_pixiv, _booru});
+    await _settle();
     await _settle();
     c.setArtistMixOptions(_artist, sort: 'popular', query: ' owl ');
     await _settle();
@@ -88,6 +161,9 @@ void main() {
 }
 
 class _MixTransport implements PtiloCoreTransport {
+  _MixTransport({this.worksGate});
+
+  final Completer<void>? worksGate;
   final calls = <(String, Map<String, Object?>)>[];
 
   @override
@@ -124,7 +200,29 @@ class _MixTransport implements PtiloCoreTransport {
     Map<String, Object?> params = const {},
   ]) async {
     calls.add((method, params));
+    if (method == 'artist.works' && worksGate != null) {
+      await worksGate!.future;
+    }
     final data = switch (method) {
+      'user.workspace_bundle' => {
+        'profile': {'id': 42, 'name': 'River', 'account': 'river'},
+        'illusts': {
+          'items': [
+            {
+              'id': 9001,
+              'title': 'Pixiv one',
+              'userId': 42,
+              'userName': 'River',
+              'width': 800,
+              'height': 1000,
+              'pageCount': 1,
+              'totalBookmarks': 10,
+              'tags': ['owl'],
+              'previewUrl': 'https://example.test/p1.jpg',
+            },
+          ],
+        },
+      },
       'artist.resolve' => {
         'handles': [
           {'workspaceId': _pixiv, 'engine': 'pixiv', 'confidence': 1.0},

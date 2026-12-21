@@ -1,3 +1,4 @@
+import '../../shell/ptilo_active_site_scope.dart';
 import '../../shell/ptilo_local_site_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -20,6 +21,10 @@ class PtiloLocalRankingPresetStrip extends StatelessWidget {
   final int total;
 
   Future<void> _openPicker(BuildContext context) {
+    final activeSite = PtiloActiveSiteScope.maybeOf(context)?.sourceId;
+    final initialSite = (activeSite != null && activeSite.isNotEmpty)
+        ? activeSite
+        : selected.providerId;
     return VenireAdaptiveSheet.show<void>(
       context: context,
       fitsContent: true,
@@ -29,7 +34,7 @@ class PtiloLocalRankingPresetStrip extends StatelessWidget {
         child: PtiloLocalRankingPresetSelector(
           controller: controller,
           heroPreset: selected,
-          initialSite: selected.providerId,
+          initialSite: initialSite,
           onSelected: (_) => Navigator.of(sheetContext).pop(),
         ),
       ),

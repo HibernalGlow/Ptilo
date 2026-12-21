@@ -18,6 +18,23 @@ class _PtiloArtistMixSourceBar extends StatelessWidget {
     final mix = controller.artistMix(artistId);
     if (mix.handles.length < 2) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
+    final engineCounts = <String, int>{};
+    for (final h in mix.handles) {
+      final eng = (mix.handleLabels[h] ?? h).trim().toUpperCase();
+      engineCounts[eng] = (engineCounts[eng] ?? 0) + 1;
+    }
+    String labelFor(String handle) {
+      final eng = (mix.handleLabels[handle] ?? handle).trim().toUpperCase();
+      if ((engineCounts[eng] ?? 0) <= 1) return eng;
+      var suffix = handle;
+      if (suffix.startsWith('artist:')) {
+        suffix = suffix.substring('artist:'.length);
+      } else if (suffix.startsWith('booru:')) {
+        final parts = suffix.split(':');
+        suffix = parts.length >= 3 ? parts.sublist(2).join(':') : suffix;
+      }
+      return suffix.isEmpty ? eng : '$eng · $suffix';
+    }
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       primary: false,
@@ -33,7 +50,7 @@ class _PtiloArtistMixSourceBar extends StatelessWidget {
               key: ValueKey('ptilo_artist_mix_source_$h'),
               value: h,
               label: Text(
-                (mix.handleLabels[h] ?? h).toUpperCase(),
+                labelFor(h),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

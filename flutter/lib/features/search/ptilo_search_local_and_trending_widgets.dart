@@ -9,6 +9,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_local_ranking_board.dart';
 import 'package:ptilo_flutter/features/search/ptilo_local_ranking_preset_selector.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_board_widgets.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_translation_scope.dart';
+import 'package:ptilo_flutter/workspace/ptilo_external_engine_resolver.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/shell/ptilo_local_site_picker.dart';
 
@@ -250,9 +251,28 @@ class PtiloSearchLocalTabContent extends StatefulWidget {
 class _PtiloSearchLocalTabContentState
     extends State<PtiloSearchLocalTabContent> {
   /// 对齐 CMP `selectedRankingPreset`：null 时整页显示预设选择器，选中后切到榜单。
-  bool _entered = false;
+  late bool _entered;
 
   PtiloWorkspaceController get controller => widget.controller;
+
+  bool _presetMatchesSite(PtiloSearchPreset preset, String siteId) {
+    final canonical = ptiloCanonicalSiteKey(siteId);
+    return canonical == ptiloCombinedSite ||
+        ptiloCanonicalSiteKey(preset.providerId) == canonical;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final activeId = controller.activeSearchPresetId;
+    final activePreset = activeId == null
+        ? null
+        : controller.searchPresets.where((p) => p.id == activeId).firstOrNull;
+    _entered =
+        activePreset != null &&
+        controller.localRankingItems.isNotEmpty &&
+        _presetMatchesSite(activePreset, controller.activeSearchSourceId);
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -269,22 +289,31 @@ class _PtiloSearchLocalTabContentState
   Widget _buildContent(BuildContext context, String sourceId, Widget menu) {
     final scheme = Theme.of(context).colorScheme;
     final presets = controller.searchPresets;
+    final sitePresets = controller.presetsForSite(sourceId);
     final onGoToSearch = widget.onGoToSearch;
 
-    final heroPreset = presets.isEmpty
+    final activePreset = controller.activeSearchPresetId == null
         ? null
-        : presets.firstWhere(
-            (p) => p.id == controller.activeSearchPresetId,
-            orElse: () => presets.first,
-          );
+        : presets
+              .where((p) => p.id == controller.activeSearchPresetId)
+              .firstOrNull;
+    final activeMatchesSite =
+        activePreset != null && _presetMatchesSite(activePreset, sourceId);
+    final heroPreset = activeMatchesSite
+        ? activePreset
+        : (sitePresets.isNotEmpty
+              ? sitePresets.first
+              : (presets.isNotEmpty ? presets.first : null));
 
-    if (heroPreset != null && _entered) {
+    if (activeMatchesSite && _entered) {
       return PtiloLocalSitePicker(
         controller: controller,
-        initialSite: heroPreset.providerId,
+        initialSite: sourceId == ptiloCombinedSite
+            ? activePreset.providerId
+            : sourceId,
         builder: (context, site, menu) => PtiloLocalRankingCollectedBoard(
           controller: controller,
-          preset: heroPreset,
+          preset: activePreset,
           asSliver: widget.asSliver,
           onBackToList: () => setState(() => _entered = false),
           onOpenDetail: widget.onOpenDetail,
@@ -292,7 +321,7 @@ class _PtiloSearchLocalTabContentState
         ),
       );
     }
-    final count = controller.presetsForSite(sourceId).length;
+    final count = sitePresets.length;
     final selector = PtiloSearchWidgetCardShell(
       widgetId: 'local_ranking_strip',
       icon: Icons.leaderboard_rounded,

@@ -636,8 +636,20 @@ Widget buildPtiloRankingFeed({
         height: art.height,
         mode: controller.cardAspectMode,
       ),
-      favoriteTags: controller.favoriteTags,
-      blockedTags: controller.mutedTags.toSet(),
+      favoriteTags: controller.effectiveTagsForSite(art.sourceId),
+      blockedTags: controller.effectiveTagsForSite(art.sourceId, muted: true),
+      onToggleFavoriteTag: (tag) => tagSourceKey(art.sourceId) == 'pixiv'
+          ? controller.toggleFavoriteTag(tag)
+          : controller.toggleSiteTag(tagWriteSourceKey(art.sourceId), tag),
+      onToggleMuteTag: (tag) => tagSourceKey(art.sourceId) == 'pixiv'
+          ? (controller.mutedTags.contains(tag)
+                ? controller.removeMuteTag(tag)
+                : controller.addMuteTag(tag))
+          : controller.toggleSiteTag(
+                tagWriteSourceKey(art.sourceId),
+                tag,
+                muted: true,
+              ),
       onOpenDetail: () => onOpenDetail(art),
       onToggleBookmark: () => controller.toggleBookmark(art),
       onOpenArtist: () => onOpenArtist(art.artistId, art.artistName),
@@ -656,6 +668,25 @@ Widget buildPtiloRankingFeed({
         isKept: (art) => controller.keptIds.contains(art.numericId),
         favoriteTags: controller.favoriteTags,
         blockedTags: controller.mutedTags.toSet(),
+        favoriteTagsOf: (art) => controller.effectiveTagsForSite(art.sourceId),
+        blockedTagsOf: (art) =>
+            controller.effectiveTagsForSite(art.sourceId, muted: true),
+        onToggleFavoriteTagFor: (art, tag) =>
+            tagSourceKey(art.sourceId) == 'pixiv'
+                ? controller.toggleFavoriteTag(tag)
+                : controller.toggleSiteTag(
+                      tagWriteSourceKey(art.sourceId),
+                      tag,
+                    ),
+        onToggleMuteTagFor: (art, tag) => tagSourceKey(art.sourceId) == 'pixiv'
+            ? (controller.mutedTags.contains(tag)
+                  ? controller.removeMuteTag(tag)
+                  : controller.addMuteTag(tag))
+            : controller.toggleSiteTag(
+                  tagWriteSourceKey(art.sourceId),
+                  tag,
+                  muted: true,
+                ),
         rankBadgeOf: (art) => rankById[art.id],
         onOpenDetail: onOpenDetail,
         onToggleBookmark: controller.toggleBookmark,

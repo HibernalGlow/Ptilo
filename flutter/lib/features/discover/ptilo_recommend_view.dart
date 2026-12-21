@@ -865,8 +865,12 @@ Widget buildPtiloRecommendationFeed({
                 ? PtiloCardAspectMode.portrait
                 : c.cardAspectMode,
           ),
-          favoriteTags: c.favoriteTags,
-          blockedTags: c.mutedTags.toSet(),
+          favoriteTags: pixiv
+              ? c.favoriteTags
+              : c.effectiveTagsForSite(art.sourceId),
+          blockedTags: pixiv
+              ? c.mutedTags.toSet()
+              : c.effectiveTagsForSite(art.sourceId, muted: true),
           onOpenDetail: () => onOpenDetail(art),
           onOpenPage: (idx) => onOpenDetail(art, page: idx),
           onToggleBookmark: () => pixiv
@@ -875,10 +879,18 @@ Widget buildPtiloRecommendationFeed({
           onToggleKeep: () => c.toggleKeep(art),
           onOpenArtist: () => onOpenArtist(art.artistId, art.artistName),
           onQuickDownload: () => c.enqueueDownload(art),
-          onToggleFavoriteTag: c.toggleFavoriteTag,
-          onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
-              ? c.removeMuteTag(tag)
-              : c.addMuteTag(tag),
+          onToggleFavoriteTag: pixiv
+              ? c.toggleFavoriteTag
+              : (tag) => c.toggleSiteTag(tagWriteSourceKey(art.sourceId), tag),
+          onToggleMuteTag: pixiv
+              ? (tag) => c.mutedTags.contains(tag)
+                    ? c.removeMuteTag(tag)
+                    : c.addMuteTag(tag)
+              : (tag) => c.toggleSiteTag(
+                    tagWriteSourceKey(art.sourceId),
+                    tag,
+                    muted: true,
+                  ),
           onSearchTagFromMenu: onOpenTagSearch,
         ),
       ],
@@ -896,6 +908,12 @@ Widget buildPtiloRecommendationFeed({
         isKept: (art) => c.keptIds.contains(art.numericId),
         favoriteTags: c.favoriteTags,
         blockedTags: c.mutedTags.toSet(),
+        favoriteTagsOf: pixiv
+            ? null
+            : (art) => c.effectiveTagsForSite(art.sourceId),
+        blockedTagsOf: pixiv
+            ? null
+            : (art) => c.effectiveTagsForSite(art.sourceId, muted: true),
         postKeyOf: (art) => ValueKey(art.id),
         headerWidgetOf: !pixiv
             ? null
@@ -908,10 +926,23 @@ Widget buildPtiloRecommendationFeed({
         onToggleKeep: c.toggleKeep,
         onOpenArtist: onOpenArtist,
         onQuickDownload: c.enqueueDownload,
-        onToggleFavoriteTag: c.toggleFavoriteTag,
-        onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
-            ? c.removeMuteTag(tag)
-            : c.addMuteTag(tag),
+        onToggleFavoriteTag: pixiv ? c.toggleFavoriteTag : null,
+        onToggleMuteTag: pixiv
+            ? (tag) => c.mutedTags.contains(tag)
+                  ? c.removeMuteTag(tag)
+                  : c.addMuteTag(tag)
+            : null,
+        onToggleFavoriteTagFor: pixiv
+            ? null
+            : (art, tag) =>
+                  c.toggleSiteTag(tagWriteSourceKey(art.sourceId), tag),
+        onToggleMuteTagFor: pixiv
+            ? null
+            : (art, tag) => c.toggleSiteTag(
+                  tagWriteSourceKey(art.sourceId),
+                  tag,
+                  muted: true,
+                ),
         onSearchTagFromMenu: onOpenTagSearch,
         onOpenInBubble: c.pinArtworkToBubble,
       );

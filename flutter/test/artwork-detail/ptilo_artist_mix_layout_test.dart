@@ -48,8 +48,15 @@ void main() {
       final c = await _mount(tester, size);
       expect(tester.takeException(), isNull);
       expect(c.artistMix(_artist).handles, hasLength(2));
+      expect(c.artistMix(_artist).selected, {'42'});
+      expect(c.isArtistMixActive(_artist), isFalse);
       Finder key(String k) => find.byKey(ValueKey(k));
       expect(key('ptilo_artist_mix_sources_$_artist'), findsOneWidget);
+      expect(key('ptilo_artist_mix_search_$_artist'), findsNothing);
+      // Opt into multi-site by tapping the external source toggle.
+      await tester.tap(key('ptilo_artist_mix_source_$_booru'));
+      await tester.pumpAndSettle();
+      expect(c.isArtistMixActive(_artist), isTrue);
       expect(key('ptilo_artist_mix_search_$_artist'), findsOneWidget);
       final fav = key('ptilo_artist_mix_fav_$_artist');
       expect(fav, findsOneWidget);

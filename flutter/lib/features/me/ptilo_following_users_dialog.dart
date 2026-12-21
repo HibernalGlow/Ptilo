@@ -193,30 +193,59 @@ class _PtiloFollowingUsersDialogState
           filtered = filtered.reversed.toList(growable: false);
         }
 
-        // Imported Pawchive creators (`booru:pawchive:<service>:<id>`) may have
-        // no loaded works yet; list them with their Pawchive avatar + cached works.
+        // Imported Pawchive creators (`booru:pawchive:<service>:<id>`) and newly
+        // followed Pixiv artists (`artist:<uid>`) may have no loaded works in
+        // knownArtworksPool yet; include them from Pawchive index / profile cache.
         final listed = {for (final e in filtered) e.id};
         final q = _query.trim().toLowerCase();
         final imported = <_FollowingArtistEntry>[];
         for (final h in followedSet) {
-          if (!h.startsWith('booru:pawchive:') || listed.contains(h)) continue;
-          if (q.isNotEmpty &&
-              !h.toLowerCase().contains(q) &&
-              !(ptiloPawchiveCreatorNames[h] ?? '')
-                  .toLowerCase()
-                  .contains(q)) {
+          if (listed.contains(h)) continue;
+          if (h.startsWith('booru:pawchive:')) {
+            if (q.isNotEmpty &&
+                !h.toLowerCase().contains(q) &&
+                !(ptiloPawchiveCreatorNames[h] ?? '')
+                    .toLowerCase()
+                    .contains(q)) {
+              continue;
+            }
+            final p = ptiloPawchiveFollowEntry(h);
+            if (p == null) continue;
+            final works = worksByArtist[h] ?? const <PtiloArtworkItem>[];
+            imported.add((
+              id: p.id,
+              name: p.name,
+              worksCount: works.length,
+              avatarUrl: p.cover,
+              works: works,
+            ));
             continue;
           }
-          final p = ptiloPawchiveFollowEntry(h);
-          if (p == null) continue;
-          final works = worksByArtist[h] ?? const <PtiloArtworkItem>[];
-          imported.add((
-            id: p.id,
-            name: p.name,
-            worksCount: works.length,
-            avatarUrl: p.cover,
-            works: works,
-          ));
+          final cachedProfile = c.artistProfileCache[h];
+          if (cachedProfile != null) {
+            final displayName = cachedProfile.name.isNotEmpty
+                ? cachedProfile.name
+                : h;
+            if (q.isNotEmpty &&
+                !displayName.toLowerCase().contains(q) &&
+                !cachedProfile.account.toLowerCase().contains(q) &&
+                !h.toLowerCase().contains(q)) {
+              continue;
+            }
+            final works =
+                c.artistIllustsCache[h] ??
+                worksByArtist[h] ??
+                const <PtiloArtworkItem>[];
+            imported.add((
+              id: h,
+              name: displayName,
+              worksCount: works.isNotEmpty
+                  ? works.length
+                  : cachedProfile.totalIllusts,
+              avatarUrl: cachedProfile.avatarUrl,
+              works: works,
+            ));
+          }
         }
         if (imported.isNotEmpty) filtered = [...filtered, ...imported];
 

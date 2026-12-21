@@ -374,11 +374,15 @@ List<Widget> buildPtiloSearchExternalSlivers({
                     ? PtiloCardAspectMode.portrait
                     : c.cardAspectMode,
               ),
-              favoriteTags: c.tagsForSite(art.sourceId),
-              blockedTags: c.tagsForSite(art.sourceId, muted: true),
-              onToggleFavoriteTag: (tag) => c.toggleSiteTag(art.sourceId, tag),
-              onToggleMuteTag: (tag) =>
-                  c.toggleSiteTag(art.sourceId, tag, muted: true),
+              favoriteTags: c.effectiveTagsForSite(art.sourceId),
+              blockedTags: c.effectiveTagsForSite(art.sourceId, muted: true),
+              onToggleFavoriteTag: (tag) =>
+                  c.toggleSiteTag(tagWriteSourceKey(art.sourceId), tag),
+              onToggleMuteTag: (tag) => c.toggleSiteTag(
+                tagWriteSourceKey(art.sourceId),
+                tag,
+                muted: true,
+              ),
               onOpenDetail: () => onOpenDetail(art),
               onToggleBookmark: () => c.toggleBookmark(art),
               onOpenArtist: () {
@@ -415,8 +419,21 @@ List<Widget> buildPtiloSearchExternalSlivers({
               bookmarkCue: c.bookmarkCue,
               isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
               isKept: (art) => c.keptIds.contains(art.numericId),
-              favoriteTags: c.tagsForSite(c.activeSearchSourceId),
-              blockedTags: c.tagsForSite(c.activeSearchSourceId, muted: true),
+              favoriteTags: c.effectiveTagsForSite(c.activeSearchSourceId),
+              blockedTags: c.effectiveTagsForSite(
+                c.activeSearchSourceId,
+                muted: true,
+              ),
+              favoriteTagsOf: (art) => c.effectiveTagsForSite(art.sourceId),
+              blockedTagsOf: (art) =>
+                  c.effectiveTagsForSite(art.sourceId, muted: true),
+              onToggleFavoriteTagFor: (art, tag) =>
+                  c.toggleSiteTag(tagWriteSourceKey(art.sourceId), tag),
+              onToggleMuteTagFor: (art, tag) => c.toggleSiteTag(
+                tagWriteSourceKey(art.sourceId),
+                tag,
+                muted: true,
+              ),
               metaBadgeOf: (art) => metaById[art.id],
               onOpenDetail: onOpenDetail,
               onToggleBookmark: c.toggleBookmark,

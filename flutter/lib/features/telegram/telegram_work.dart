@@ -356,6 +356,12 @@ void _triggerTelegramSaveWhileReading(
   }
 }
 
+bool _matchesTelegramWorkOrMember(_Data item, String? workId) {
+  if (workId == null || workId.isEmpty) return false;
+  if (_workKey(item) == workId) return true;
+  return _groupMediaMembers(item).any((member) => _workKey(member) == workId);
+}
+
 Future<OpenMediaRequest> _resolveTelegramMediaRequest({
   required PtiloArtworkItem art,
   required _Data item,
@@ -367,7 +373,9 @@ Future<OpenMediaRequest> _resolveTelegramMediaRequest({
   String? playbackSurfaceWorkId,
 }) async {
   final effectivePlaybackSurface =
-      playbackSurfaceWorkId == _workKey(item) ? playbackSurface : null;
+      _matchesTelegramWorkOrMember(item, playbackSurfaceWorkId)
+      ? playbackSurface
+      : null;
   final session = await _prepareTelegramMediaSession(
     item: item,
     client: client,
@@ -578,7 +586,9 @@ Future<void> _handoffTelegramWorkToRossi(
   if (members.isEmpty) return;
   final art = _telegramWorkToArtwork(context, item);
   final effectivePlaybackSurface =
-      playbackSurfaceWorkId == _workKey(item) ? playbackSurface : null;
+      _matchesTelegramWorkOrMember(item, playbackSurfaceWorkId)
+      ? playbackSurface
+      : null;
   final hasVideo = members.any((m) => m['video'] is _Data);
   Future<void> Function()? releaseResources;
   var readerOwnsResources = false;

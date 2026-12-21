@@ -12,6 +12,7 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
   }) {
     final art = widget.artwork;
     final isPreviewing = VenireSettingAnchor.isPreviewing(context);
+    final showCardTitle = info.shouldShowTitleForArtwork(art);
     final showTags =
         (budget?.showTags ?? info.showTags) && classifiedTags.isNotEmpty;
     final tags = _buildCardTags(
@@ -26,10 +27,10 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (info.showTitle || isPreviewing)
+        if (showCardTitle || isPreviewing)
           VenireSettingAnchor(
             id: 'title',
-            child: info.showTitle
+            child: showCardTitle
                 ? _buildCardTitle(
                     context,
                     info,
@@ -42,7 +43,7 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
                   ),
           ),
         if (showTags || isPreviewing) ...[
-          if (info.showTitle || isPreviewing) SizedBox(height: compact ? 3 : 5),
+          if (showCardTitle || isPreviewing) SizedBox(height: compact ? 3 : 5),
           VenireSettingAnchor(
             id: 'tags',
             child: showTags

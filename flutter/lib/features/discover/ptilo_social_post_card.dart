@@ -545,7 +545,9 @@ class PtiloCompactSocialPostTile extends StatelessWidget {
     final effectiveShowQuickDownload =
         (showQuickDownload || info.showQuickDownload) &&
         onQuickDownload != null;
-    final url = artwork.cardThumbnailUrl;
+    final url = artwork.cardThumbnailUrlFor(
+      preferSample: info.preferSampleThumbnail,
+    );
 
     final tile = Material(
       color: Colors.transparent,

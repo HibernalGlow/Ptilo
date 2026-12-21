@@ -122,7 +122,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       return false;
     }
     if (_controller.isArtistIdentityLoading(_artistId)) return false;
-    if (_controller.artistMix(_artistId).handles.length > 1) return false;
+    if (_controller.isArtistMixActive(_artistId)) return false;
     return true;
   }
 
@@ -190,7 +190,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     if (_autoRedirectedToBookmarks &&
         !_userSelectedTab &&
         _tab == _ArtistWorkspaceTab.bookmarks &&
-        _controller.artistMix(_artistId).handles.length > 1) {
+        _controller.isArtistMixActive(_artistId)) {
       _tab = _ArtistWorkspaceTab.all;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -480,7 +480,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         : const <PtiloArtworkItem>[];
     final mix = c.artistMix(_artistId);
     final mixed =
-        mix.handles.length > 1 &&
+        c.isArtistMixActive(_artistId) &&
         (isAll || tab == _ArtistWorkspaceTab.illustrations);
     final pixivIllustrationsActive =
         external == null && (isAll || tab == _ArtistWorkspaceTab.illustrations);

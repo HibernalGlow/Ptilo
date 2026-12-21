@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 import 'ptilo_site_detail_sections.dart';
+import '../reader/ptilo_reader_handoff.dart';
 import '../settings/ptilo_settings_store.dart';
 import '../../shell/ptilo_site_strings.dart';
 import '../../workspace/ptilo_workspace_controller.dart';
@@ -23,11 +25,15 @@ Widget buildSiteTags(
         tags: values,
         title: title ?? s.tags,
         onTapTag: onTap,
-        favoriteTags: c.tagsForSite(art.sourceId),
-        mutedTags: c.tagsForSite(art.sourceId, muted: true),
-        onToggleFavoriteTag: (tag) => c.toggleSiteTag(art.sourceId, tag),
-        onToggleMuteTag: (tag) =>
-            c.toggleSiteTag(art.sourceId, tag, muted: true),
+        favoriteTags: c.effectiveTagsForSite(art.sourceId),
+        mutedTags: c.effectiveTagsForSite(art.sourceId, muted: true),
+        onToggleFavoriteTag: (tag) =>
+            c.toggleSiteTag(tagWriteSourceKey(art.sourceId), tag),
+        onToggleMuteTag: (tag) => c.toggleSiteTag(
+          tagWriteSourceKey(art.sourceId),
+          tag,
+          muted: true,
+        ),
         onSearchTagFromMenu: onSearch,
         onInspectTagMeaning: onInspectTagMeaning,
         client: c.client,
@@ -38,7 +44,7 @@ Widget buildSiteTags(
   if (work == null || work.tagGroups.isEmpty) return build(art.tags);
   Widget card(List<String> values, String label) => build(values, title: label);
   final groups = work.tagGroups;
-  final engine = ptiloResolveRustEngineForSource(art.sourceId) ?? art.sourceId;
+  final siteKey = ptiloCanonicalSiteKey(art.sourceId);
   final labels = {
     'artist': s.artist,
     'copyright': s.copyright,
@@ -55,7 +61,7 @@ Widget buildSiteTags(
           children: [
             for (final name in groups['artist']!)
               TextButton(
-                onPressed: () => openArtist('booru:$engine:$name', name),
+                onPressed: () => openArtist('booru:$siteKey:$name', name),
                 child: Text(name),
               ),
           ],
@@ -69,6 +75,59 @@ Widget buildSiteTags(
       if (groups.isNotEmpty && other.isNotEmpty) card(other.toList(), s.other),
     ],
   );
+}
+
+class _BreezeChapterListSection extends StatelessWidget {
+  const _BreezeChapterListSection({
+    super.key,
+    required this.art,
+    required this.chapters,
+  });
+
+  final PtiloArtworkItem art;
+  final List<MediaChapterSummary> chapters;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final handoff = PtiloRossiHandoffScope.maybeOf(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '章节目录 (${chapters.length})',
+            style: tt.labelLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < chapters.length; i++)
+                ActionChip(
+                  key: ValueKey('breeze_chapter_chip_${chapters[i].chapterId}'),
+                  avatar: const Icon(Icons.menu_book_rounded, size: 16),
+                  label: Text(
+                    chapters[i].title.trim().isNotEmpty
+                        ? chapters[i].title.trim()
+                        : '第 ${i + 1} 话',
+                  ),
+                  onPressed: handoff == null
+                      ? null
+                      : () => handoff(art, page: i),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 Widget withSiteMetadata(
@@ -159,6 +218,12 @@ Widget withSiteMetadata(
               ],
             );
           },
+        ),
+      if (work.chapters.isNotEmpty)
+        _BreezeChapterListSection(
+          key: ValueKey('breeze_chapters_${work.canonicalKey}'),
+          art: art,
+          chapters: work.chapters,
         ),
       if (work.attachments.isNotEmpty)
         SiteAttachmentList(

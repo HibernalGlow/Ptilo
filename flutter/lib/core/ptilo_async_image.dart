@@ -11,7 +11,9 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_request_scheduler/venire_request_scheduler.dart';
+import 'package:venire_source_contracts/venire_source_contracts.dart';
 
+import '../workspace/ptilo_breeze_site_adapter.dart';
 import 'ptilo_lru_cache.dart';
 import 'ptilo_performance.dart';
 
@@ -176,6 +178,9 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
   bool get _hasDistinctThumbnail =>
       _normalizedThumbUrl.isNotEmpty && _normalizedThumbUrl != _normalizedUrl;
 
+  bool get _isBreezePictureUrl =>
+      VenireBreezePictureUrl.isBreezePictureUrl(_normalizedUrl);
+
   bool get _hasRemoteUrl {
     final lower = _normalizedUrl.toLowerCase();
     return lower.startsWith('http://') || lower.startsWith('https://');
@@ -331,6 +336,8 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
             ),
             scope: _scope,
             priority: PtiloImageLoadPriority.high,
+            client: widget.client,
+            isThumbnail: true,
           );
     load.then((path) {
       if (!mounted ||
@@ -344,6 +351,26 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
   }
 
   Future<void> _kickoffLoad({bool fromBuildLifecycle = false}) async {
+    if (_isBreezePictureUrl) {
+      final generation = ++_loadGeneration;
+      if (fromBuildLifecycle) {
+        _loading = true;
+        _kotlinCacheFailed = false;
+      } else if (mounted) {
+        setState(() {
+          _loading = true;
+          _kotlinCacheFailed = false;
+        });
+      }
+      final path = await resolvePtiloBreezePictureUrl(_normalizedUrl);
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _localPath = path;
+        _loading = false;
+        _kotlinCacheFailed = path == null;
+      });
+      return;
+    }
     final useKotlin = _shouldUseKotlinCache;
     if (!useKotlin && !_shouldUseDiskCache) return;
     final url = _normalizedUrl;
@@ -423,6 +450,8 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
             _effectiveNetworkHeaders,
             priority: PtiloImageLoadPriority.focused,
             scope: _scope,
+            client: widget.client,
+            isThumbnail: widget.isThumbnail,
           );
     if (!mounted || generation != _loadGeneration) return;
     setState(() {
@@ -555,10 +584,13 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
   @override
   Widget build(BuildContext context) {
     final localPath = _localPath;
-    if (!_hasRemoteUrl ||
+    if ((!_hasRemoteUrl && !_isBreezePictureUrl) ||
         (localPath == null &&
-            (_shouldUseKotlinCache || _shouldUseDiskCache) &&
-            !_kotlinCacheFailed)) {
+            (_shouldUseKotlinCache ||
+                _shouldUseDiskCache ||
+                _isBreezePictureUrl) &&
+            !_kotlinCacheFailed) ||
+        (_isBreezePictureUrl && localPath == null)) {
       // 详情原图：下载期间联动字节进度（若可用）渲染公共加载边框与进度指示器；关闭边框时回退右下角进度角标。
       final base = _buildThumbnailUnderlay(context) ?? _buildFallback(context);
       if (!_loading || widget.isThumbnail) return base;

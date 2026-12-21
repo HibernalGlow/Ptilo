@@ -21,20 +21,19 @@ class _SyncState extends State<_TagSyncDialog> {
   final saved = <String>{};
   bool busy = false;
   String? status;
-  bool get canTranslate =>
-      (target == 'pixiv' || widget.source == 'pixiv') &&
-      const {
-        'danbooru',
-        'gelbooru',
-        'moebooru',
-        'e621',
-        'sankaku',
-        'szurubooru',
-      }.contains(
-        ptiloResolveRustEngineForSource(
-          target == 'pixiv' ? widget.source : target,
-        ),
-      );
+  bool get canTranslate {
+    final other = target == 'pixiv' ? widget.source : target;
+    if (target != 'pixiv' && widget.source != 'pixiv') return false;
+    if (other == kPtiloBooruSharedTagSource) return true;
+    return const {
+      'danbooru',
+      'gelbooru',
+      'moebooru',
+      'e621',
+      'sankaku',
+      'szurubooru',
+    }.contains(ptiloResolveRustEngineForSource(other));
+  }
   Map<String, String> get plan => {
     for (final key in selected)
       if (mapped[key] != null) key: mapped[key]!,
@@ -203,6 +202,7 @@ class _SyncState extends State<_TagSyncDialog> {
                   Expanded(
                     flex: 2,
                     child: _siteMenu(
+                      context,
                       sites,
                       target,
                       busy

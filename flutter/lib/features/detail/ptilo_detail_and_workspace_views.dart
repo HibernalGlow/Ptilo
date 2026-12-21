@@ -185,9 +185,14 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView>
     final art = widget.artwork;
     final scheme = Theme.of(context).colorScheme;
     final detail = c.detailCache[art.detailCacheKey];
-    final pageUrls = (detail != null && detail.pageUrls.isNotEmpty)
+    final externalMedia = c.externalDetailMedia(art);
+    final pageUrls = externalMedia != null
+        ? externalMedia.detailPages
+        : art.sampleUrl.trim().isNotEmpty
+        ? art.resolvedDetailMediaUrls
+        : (detail != null && detail.pageUrls.isNotEmpty)
         ? detail.pageUrls
-        : art.resolvedMediaUrls;
+        : art.resolvedDetailMediaUrls;
     final totalPages = pageUrls.isNotEmpty ? pageUrls.length : art.pageCount;
     final comments =
         c.commentsCache[art.detailCacheKey] ?? const <PtiloIllustComment>[];

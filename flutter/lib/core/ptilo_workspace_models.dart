@@ -249,6 +249,7 @@ final class PtiloArtworkItem {
     this.artistStatusAccountId,
     this.tagTranslations = const {},
     this.previewUrl = '',
+    this.sampleUrl = '',
     this.pageUrls = const [],
     this.pagePreviewUrls = const [],
     this.authorAvatarUrl = '',
@@ -446,6 +447,7 @@ final class PtiloArtworkItem {
   final int? artistStatusAccountId;
   final Map<String, String> tagTranslations;
   final String previewUrl;
+  final String sampleUrl;
   final List<String> pageUrls;
   final List<String> pagePreviewUrls;
   final String authorAvatarUrl;
@@ -534,13 +536,46 @@ final class PtiloArtworkItem {
     return pageUrls.any(hasGifExt);
   }
 
-  /// 卡片缩略图 URL：优先使用轻量 `previewUrl`，缺失时再回退 `resolvedMediaUrls` 首图。
-  ///
-  /// 瀑布流/推荐卡片应优先走缩略图以减少网络与解码开销；多图详情页与阅读器继续使用
-  /// [resolvedMediaUrls]。
-  String get cardThumbnailUrl {
+  static bool _isGifUrl(String raw) {
+    final withoutQuery = raw.trim().toLowerCase().split('?').first.split('#').first;
+    return withoutQuery.endsWith('.gif');
+  }
+
+  /// 识别历史缓存或旧版 SQLite 收藏中保存的极小 Booru 缩略图（如 180×180）。
+  static bool _isTinyBooruThumbnailUrl(String raw) {
+    final path = raw.trim().toLowerCase().split('?').first.split('#').first;
+    if (path.isEmpty) return false;
+    return path.contains('/180x180/') ||
+        path.contains('/data/preview/') ||
+        (path.contains('/thumbnails/') && path.contains('/thumbnail_'));
+  }
+
+  /// 按清晰度偏好解析卡片缩略图 URL：
+  /// - 默认（`preferSample == false`）：优先轻量 `previewUrl`（Danbooru 已自动优先取 `720x720` WebP
+  ///   中间档，其余 Booru 取站点轻量缩略图），兼顾清晰度与列表加载速度；
+  /// - 可选高清模式（`preferSample == true`）：优先使用 `sampleUrl`（约 850–1500px）；
+  ///   若历史收藏仅存了 180px 极小缩略图且缺少 `sampleUrl`，再回退静态图 URL。
+  String cardThumbnailUrlFor({bool preferSample = false}) {
+    final sample = sampleUrl.trim();
+    final usableSample =
+        sample.isNotEmpty && !videoUrls.contains(sample) && !_isGifUrl(sample);
+    if (preferSample && usableSample) {
+      return sample;
+    }
     final preview = previewUrl.trim();
-    if (preview.isNotEmpty && !videoUrls.contains(preview)) return preview;
+    if (preview.isNotEmpty && !videoUrls.contains(preview)) {
+      if (preferSample && !isAnimatedGif && _isTinyBooruThumbnailUrl(preview)) {
+        final hdFallback = resolvedMediaUrls.firstWhere(
+          (url) => !videoUrls.contains(url) && !_isGifUrl(url),
+          orElse: () => '',
+        );
+        if (hdFallback.isNotEmpty) return hdFallback;
+      }
+      return preview;
+    }
+    if (usableSample) {
+      return sample;
+    }
     final first = pagePreviewUrls.firstOrNull?.trim();
     if (first != null && first.isNotEmpty && !videoUrls.contains(first)) {
       return first;
@@ -551,10 +586,13 @@ final class PtiloArtworkItem {
     );
   }
 
+  /// 默认卡片缩略图 URL（快速轻量模式，不强制拉取 `sampleUrl` 或原图）。
+  String get cardThumbnailUrl => cardThumbnailUrlFor();
+
   /// Keep originals for the reader. Older summaries may lack page previews.
-  List<String> get cardCarouselUrls {
+  List<String> cardCarouselUrlsFor({bool preferSample = false}) {
     final media = resolvedMediaUrls;
-    final thumb = cardThumbnailUrl;
+    final thumb = cardThumbnailUrlFor(preferSample: preferSample);
     final cards = <String>[];
     for (var i = 0; i < media.length; i++) {
       if (videoUrls.contains(media[i])) continue;
@@ -570,7 +608,24 @@ final class PtiloArtworkItem {
     return cards.isEmpty && thumb.isNotEmpty ? [thumb] : cards;
   }
 
-  /// 多图详情页与阅读器使用的完整媒体 URL 列表（优先 `pageUrls`，缺失时回退 `previewUrl`）。
+  List<String> get cardCarouselUrls => cardCarouselUrlsFor();
+
+  /// 详情页预览展示使用的媒体 URL 列表：
+  /// 对 Booru 等带有 `sampleUrl` 的单图外站优先展示次一级高清预览图（无需在详情页拉取超大无损原图），
+  /// 进入 Rossi 阅读器或触发下载时仍使用 [resolvedMediaUrls] 原图。
+  List<String> get resolvedDetailMediaUrls {
+    final media = resolvedMediaUrls;
+    final sample = sampleUrl.trim();
+    if (sample.isNotEmpty &&
+        !videoUrls.contains(sample) &&
+        media.length <= 1 &&
+        (media.isEmpty || !videoUrls.contains(media.first))) {
+      return [sample];
+    }
+    return media;
+  }
+
+  /// 阅读器与原图下载使用的完整媒体 URL 列表（优先 `pageUrls`，缺失时回退 `previewUrl`）。
   List<String> get resolvedMediaUrls {
     final valid = pageUrls
         .map((u) => u.trim())

@@ -45,16 +45,16 @@ final class _RecordingTransport implements PtiloCoreTransport {
     Map<String, Object?> params,
   ) {
     return switch (method) {
-      'download.illustration' => {
+      'download.illust' => {
         'ok': true,
         'data': {
           'outputPath': '/tmp/ptilo_test/${params['illustId']}.jpg',
           'files': ['/tmp/ptilo_test/${params['illustId']}.jpg'],
         },
       },
-      'download.list' => {
+      'tasks.list' => {
         'ok': true,
-        'data': {'tasks': <Object?>[]},
+        'data': {'items': <Object?>[]},
       },
       'keep.toggle' => {
         'ok': true,
@@ -260,7 +260,7 @@ void main() {
 
         // Downloaded exactly once (no infinite loop with bookmarkAutoDownloadAfterStar).
         final downloadCalls = transport.calls
-            .where((c) => c.$1 == 'download.illustration')
+            .where((c) => c.$1 == 'download.illust')
             .toList();
         expect(downloadCalls, hasLength(1));
 

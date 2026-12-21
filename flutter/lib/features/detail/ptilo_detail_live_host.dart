@@ -37,7 +37,7 @@ class PtiloLiveDetailHost extends StatefulWidget {
     required this.controller,
     required this.isPhone,
     required this.initialPage,
-    required this.background,
+    this.background,
     required this.onClose,
     this.onPinToBubble,
     required this.onOpenArtwork,
@@ -83,7 +83,7 @@ class PtiloLiveDetailHost extends StatefulWidget {
   final PtiloWorkspaceController controller;
   final bool isPhone;
   final int initialPage;
-  final Widget background;
+  final Widget? background;
   final VoidCallback onClose;
   final VoidCallback? onPinToBubble;
   final void Function(PtiloArtworkItem art, {int page}) onOpenArtwork;
@@ -843,36 +843,46 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost>
                   (widget.predictiveBackEnabled ?? widget.interceptBack) &&
                   !_showFullComments &&
                   TickerMode.valuesOf(context).enabled;
-              // 停靠形态下列表与详情在 Row 中并排，整体缩放即可；只有非停靠形态需要把
-              // 真实列表移到缩放层之下作为目的地预览。
+              final detachedBackground = widget.background == null;
+              // 旧模式（background != null）：非停靠形态需要把真实列表移到缩放层之下作为目的地预览。
+              // 舞台不变式模式（background == null）：真实列表常驻于 PtiloDetailStage 槽位 0，
+              // 绝不迁移；非停靠形态仅关闭目的遮罩即可直接透出下方真实列表。
               final hostOwnsPredictiveBack =
-                  hostWrapsPredictiveBack && !placement.isDocked;
+                  !detachedBackground &&
+                  hostWrapsPredictiveBack &&
+                  !placement.isDocked;
               final overlayCore = PtiloDetailOverlayHost(
                 placement: placement,
                 isPhone: widget.isPhone,
                 sidebarWidth: _sidebarWidth,
                 availableWidth: width,
-                onResizeSidebarDelta: (delta) => setState(
-                  () => _sidebarWidth = (_sidebarWidth + delta).clamp(
-                    280.0,
-                    820.0,
-                  ),
-                ),
-                onResizeSidebarEnd: () {
-                  final store = widget.settingsStore;
-                  if (store == null) return;
-                  final current = loadPtiloDetailCustomization(store);
-                  final next = current.updateEffectiveForContext(
-                    widget.detailContextId,
-                    (c) => c.copyWith(sidebarWidth: _sidebarWidth),
-                  );
-                  savePtiloDetailCustomization(store, next);
-                },
+                onResizeSidebarDelta: detachedBackground
+                    ? null
+                    : (delta) => setState(
+                        () => _sidebarWidth = (_sidebarWidth + delta).clamp(
+                          280.0,
+                          820.0,
+                        ),
+                      ),
+                onResizeSidebarEnd: detachedBackground
+                    ? null
+                    : () {
+                        final store = widget.settingsStore;
+                        if (store == null) return;
+                        final current = loadPtiloDetailCustomization(store);
+                        final next = current.updateEffectiveForContext(
+                          widget.detailContextId,
+                          (c) => c.copyWith(sidebarWidth: _sidebarWidth),
+                        );
+                        savePtiloDetailCustomization(store, next);
+                      },
                 onClose: widget.onClose,
-                // 宿主接管预测性返回时，真实列表由外层容器绘制在缩放层之下，这里不再重复挂载。
-                background: hostOwnsPredictiveBack
-                    ? const SizedBox.expand()
-                    : widget.background,
+                // 舞台模式下不传 background；旧模式接管预测性返回时由外层绘制在缩放层之下。
+                background: detachedBackground
+                    ? null
+                    : (hostOwnsPredictiveBack
+                          ? const SizedBox.expand()
+                          : widget.background),
                 detail: KeyedSubtree(
                   key: _inspectorKey,
                   child: _wrapDetailWithMultiTabs(
@@ -926,7 +936,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost>
                       enabled: backActive,
                       predictiveEnabled: widget.predictiveBackAnimated,
                       interceptPopScope: widget.interceptBack,
-                      showDestinationScrim: !hostOwnsPredictiveBack,
+                      showDestinationScrim: detachedBackground
+                          ? placement.isDocked
+                          : !hostOwnsPredictiveBack,
                       onBack: () {
                         if (widget.interceptBack) {
                           PtiloNestedBackScope.consume(context);

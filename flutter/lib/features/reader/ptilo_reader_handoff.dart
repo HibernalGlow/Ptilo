@@ -323,12 +323,102 @@ OpenMediaRequest? buildPtiloMediaRequest({
     return null;
   }
 
+  String? peekCachedLocalSync(String candidateUrl) {
+    final trimmed = PtiloAsyncImage.normalizeRemoteUrl(candidateUrl);
+    if (trimmed.isEmpty || videos.contains(trimmed)) return null;
+    final coordinator = PtiloImageCacheCoordinator.instance;
+    final directMem = coordinator.peekCachedPath(trimmed);
+    if (directMem != null) {
+      final file = File(directMem);
+      if (file.existsSync() && file.lengthSync() > 0) return directMem;
+    }
+    final headersForCandidate = isWebpageWork
+        ? effectiveHeaders
+        : PtiloAsyncImage.effectiveNetworkHeadersFor(
+            trimmed,
+            headers: customHeaders,
+          );
+    final extHit = coordinator.peekExternalPathSync(
+      trimmed,
+      headersForCandidate,
+      fallbackEmptyHeaders: true,
+    );
+    if (extHit != null) return extHit;
+    if (headersForCandidate != effectiveHeaders) {
+      return coordinator.peekExternalPathSync(
+        trimmed,
+        effectiveHeaders,
+        fallbackEmptyHeaders: true,
+      );
+    }
+    return null;
+  }
+
+  final page0ThumbCandidates = <String>[
+    for (final raw in [
+      art.sampleUrl,
+      art.cardThumbnailUrl,
+      art.previewUrl,
+      if (art.pagePreviewUrls.isNotEmpty) art.pagePreviewUrls.first,
+      if (pageUrls.isNotEmpty) pageUrls.first,
+    ])
+      if (raw.trim().isNotEmpty) raw.trim(),
+  ];
+  final pageThumbnailPaths = <int, String>{};
+  for (var i = 0; i < pageUrls.length; i++) {
+    final pageUrl = pageUrls[i];
+    if (videos.contains(pageUrl)) continue;
+    final candidates = i == 0
+        ? page0ThumbCandidates
+        : <String>[
+            if (i < art.pagePreviewUrls.length &&
+                art.pagePreviewUrls[i].trim().isNotEmpty)
+              art.pagePreviewUrls[i].trim(),
+            pageUrl,
+          ];
+    final seen = <String>{};
+    for (final candidate in candidates) {
+      if (!seen.add(candidate)) continue;
+      final hit = peekCachedLocalSync(candidate);
+      if (hit != null) {
+        pageThumbnailPaths[i] = hit;
+        break;
+      }
+    }
+  }
+
+  Future<String?> resolveCachedThumbnailOnly(String url) async {
+    final ordered = <String>[
+      if (url.trim().isNotEmpty) url.trim(),
+      ...page0ThumbCandidates,
+    ];
+    final seen = <String>{};
+    final coordinator = PtiloImageCacheCoordinator.instance;
+    for (final candidate in ordered) {
+      final trimmed = PtiloAsyncImage.normalizeRemoteUrl(candidate);
+      if (trimmed.isEmpty || videos.contains(trimmed) || !seen.add(trimmed)) {
+        continue;
+      }
+      final direct = await coordinator.existingPath(trimmed);
+      if (direct != null) return direct;
+      final headersForCandidate = await resolveHeadersForMedia(trimmed);
+      final hit = await coordinator.existingExternalPath(
+        trimmed,
+        headersForCandidate,
+        fallbackEmptyHeaders: true,
+      );
+      if (hit != null) return hit;
+    }
+    return null;
+  }
+
   return OpenMediaRequest(
     sourceId: art.sourceId,
     uri: 'ptilo://illust/${art.id}',
     title: art.title,
     initialPage: page.clamp(0, pageUrls.length - 1),
     pageUrls: pageUrls,
+    pageThumbnailPaths: pageThumbnailPaths,
     videoUrls: videos,
     headers: effectiveHeaders,
     webMediaSession: isWebpageWork
@@ -338,6 +428,7 @@ OpenMediaRequest? buildPtiloMediaRequest({
         ? (mediaUrl) => PtiloWebMediaWorkRegistry.instance
               .resolveReaderHeadersFor(art, mediaUrl)
         : null,
+    thumbnailFileResolver: resolveCachedThumbnailOnly,
     imageFileResolver:
         imageFileResolver ??
         (url) async {
@@ -375,11 +466,13 @@ OpenMediaRequest? buildPtiloMediaRequest({
                 url,
                 headers: customHeaders,
               );
-          final key = native
-              ? url
-              : PtiloImageCacheCoordinator.externalKey(url, requestHeaders);
-          final diskHit = await PtiloImageCacheCoordinator.instance
-              .existingPath(key);
+          final diskHit = native
+              ? await PtiloImageCacheCoordinator.instance.existingPath(url)
+              : await PtiloImageCacheCoordinator.instance.existingExternalPath(
+                  url,
+                  requestHeaders,
+                  fallbackEmptyHeaders: true,
+                );
           if (diskHit != null) return diskHit;
           if (client == null || !client.isLiveKotlinDaemon) {
             if (url.startsWith(kPtiloUgoiraSchemePrefix)) return null;
@@ -443,7 +536,9 @@ OpenMediaRequest? buildPtiloMediaRequest({
           );
         },
     artistName: art.artistName,
-    coverUrl: art.cardThumbnailUrl,
+    coverUrl: art.cardThumbnailUrl.isNotEmpty
+        ? art.cardThumbnailUrl
+        : art.previewUrl,
     tags: art.tags,
     collection: collection,
     sessionDelegate: readerSessionDelegate,

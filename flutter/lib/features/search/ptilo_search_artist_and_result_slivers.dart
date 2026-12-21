@@ -557,6 +557,11 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
       size: buttonSize,
       height: tabHeight,
       autoOverflow: cfg.pageActions.isEmpty,
+      maxVisibleItems: cfg.pageActions.isEmpty
+          ? (isCompact && bubbleActions != null
+                ? 0
+                : (isCompact ? 1 : null))
+          : null,
     );
     final actionGroup = cfg.pageActions.isNotEmpty
         ? SingleChildScrollView(
@@ -564,6 +569,12 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
             child: rawActionGroup,
           )
         : rawActionGroup;
+
+    final hasTrailing = actionSpecs.isNotEmpty ||
+        onOpenCustomize != null ||
+        bubbleActions != null ||
+        loadingSearch ||
+        translateAction != null;
 
     final trailingRow = Row(
       mainAxisSize: MainAxisSize.min,
@@ -588,17 +599,45 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
       ],
     );
 
-    final content = VenireAdaptiveMergeBar(
-      primary: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: topTabs,
-      ),
-      secondary: actionSpecs.isEmpty && onOpenCustomize == null &&
-              bubbleActions == null && !loadingSearch && translateAction == null
-          ? null
-          : trailingRow,
-      mergeRows: cfg.mergeHeaderRows,
-    );
+    final content = cfg.mergeHeaderRows
+        ? LayoutBuilder(
+            builder: (context, constraints) {
+              final maxTrailingWidth = constraints.hasBoundedWidth
+                  ? (constraints.maxWidth - 72).clamp(0.0, constraints.maxWidth)
+                  : double.infinity;
+              return Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: topTabs,
+                      ),
+                    ),
+                  ),
+                  if (hasTrailing) ...[
+                    const SizedBox(width: 6),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxTrailingWidth),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: trailingRow,
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          )
+        : VenireAdaptiveMergeBar(
+            primary: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: topTabs,
+            ),
+            secondary: !hasTrailing ? null : trailingRow,
+            mergeRows: false,
+          );
 
     if (onOpenCustomize == null) return content;
     return GestureDetector(

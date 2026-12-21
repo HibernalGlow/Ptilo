@@ -364,12 +364,17 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
   List<String> _mediaPages() {
     final art = widget.artwork;
     final external = widget.controller.externalDetailMedia(art);
-    if (external != null) return external.pages;
+    if (external != null) return external.detailPages;
+    if (art.sampleUrl.trim().isNotEmpty) {
+      final pages = art.resolvedDetailMediaUrls;
+      if (art.videoUrls.isEmpty) return pages;
+      return [...pages, ...art.videoUrls.where((url) => !pages.contains(url))];
+    }
     final detailUrls =
         widget.controller.detailCache[art.detailCacheKey]?.pageUrls;
     final pages = detailUrls != null && detailUrls.isNotEmpty
         ? detailUrls
-        : art.resolvedMediaUrls;
+        : art.resolvedDetailMediaUrls;
     if (art.videoUrls.isEmpty) return pages;
     return [...pages, ...art.videoUrls.where((url) => !pages.contains(url))];
   }

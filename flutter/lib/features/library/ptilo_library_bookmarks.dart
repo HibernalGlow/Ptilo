@@ -6,10 +6,8 @@ extension _LibraryShelfSelection on _PtiloLibraryViewState {
     final account = c.activeAccountId;
     if (!enabled && _sectionIndex == 9) _sectionIndex = 0;
     final active =
-        !external &&
-        (_sectionIndex == 0 || _sectionIndex == 9) &&
-        account > 0 &&
-        TickerMode.valuesOf(context).enabled;
+        !external && (_sectionIndex == 0 || _sectionIndex == 9) && account > 0;
+    final visible = TickerMode.valuesOf(context).enabled;
     if (active) {
       if (_sectionIndex == 0 && _preferLocal && enabled) _sectionIndex = 9;
     }
@@ -23,6 +21,11 @@ extension _LibraryShelfSelection on _PtiloLibraryViewState {
           );
     final initial = _shelf?.key != key;
     if (initial) {
+      if (!visible && key != null) {
+        // Don't dispose or start fetching while off-screen (e.g. a bubble or
+        // another tab is focused); keep any existing shelf and scroll position.
+        return _shelf;
+      }
       _shelf?.dispose();
       _rustMatchedIds = null;
       _lastFilterSig = -1;
@@ -30,7 +33,9 @@ extension _LibraryShelfSelection on _PtiloLibraryViewState {
           ? null
           : _LibraryBookmarks(key, () => _updateState(() {}));
     }
-    _shelf?.configure(_searchQuery.trim(), _mirrorSort, initial: initial);
+    if (visible) {
+      _shelf?.configure(_searchQuery.trim(), _mirrorSort, initial: initial);
+    }
     return _shelf;
   }
 }
@@ -89,7 +94,7 @@ class _LibraryBookmarks {
   void _onChange() {
     if (!current || key.controller.bookmarkChanges.value == revision) return;
     revision = key.controller.bookmarkChanges.value;
-    unawaited(reload());
+    unawaited(reload(preserveWindow: true));
   }
 
   void configure(String text, String order, {bool initial = false}) {
@@ -122,7 +127,7 @@ class _LibraryBookmarks {
     state = value;
   }
 
-  Future<void> reload() async {
+  Future<void> reload({bool preserveWindow = false}) async {
     if (!current) return;
     if (key.local) {
       try {
@@ -131,7 +136,7 @@ class _LibraryBookmarks {
         if (current) failed = true;
       }
     }
-    if (current) await load();
+    if (current) await load(preserveWindow: preserveWindow);
   }
 
   Future<void> _poll() async {
@@ -188,13 +193,13 @@ class _LibraryBookmarks {
       _timer?.cancel();
       if (current && syncing) {
         syncing = false;
-        await reload();
+        await reload(preserveWindow: true);
         if (current) changed();
       }
     }
   }
 
-  Future<void> load({bool append = false}) async {
+  Future<void> load({bool append = false, bool preserveWindow = false}) async {
     if (!current || (append && (reading || !hasMore))) return;
     final request = ++_request;
     reading = true;
@@ -202,6 +207,9 @@ class _LibraryBookmarks {
     changed();
     try {
       final start = append ? offset : 0;
+      final windowLimit = (!append && preserveWindow && offset > 120)
+          ? offset
+          : 120;
       final data = key.local
           ? await client.queryBookmarkMirror(
               filter: {
@@ -213,7 +221,7 @@ class _LibraryBookmarks {
                     : 'BOOKMARK_NEWEST',
               },
               offset: start,
-              limit: 120,
+              limit: windowLimit,
             )
           : await client.onlineIllustrationBookmarks(
               accountId: key.account,
@@ -259,9 +267,23 @@ class _LibraryBookmarks {
           ),
         );
       }
-      items = [if (append) ...items, ...page];
-      offset = start + rows.length;
-      next = (data['nextBookmarkId'] as num?)?.toInt();
+      if (!append && preserveWindow && !key.local && items.isNotEmpty) {
+        final mergedIds = <String>{for (final art in page) art.id};
+        final preservedTail = <PtiloArtworkItem>[
+          for (final art in items)
+            if (c.bookmarkedIds.contains(art.id) && mergedIds.add(art.id)) art,
+        ];
+        final hadExtraPages = items.length > rows.length;
+        items = [...page, ...preservedTail];
+        offset = items.length;
+        if (!hadExtraPages) {
+          next = (data['nextBookmarkId'] as num?)?.toInt();
+        }
+      } else {
+        items = [if (append) ...items, ...page];
+        offset = start + rows.length;
+        next = (data['nextBookmarkId'] as num?)?.toInt();
+      }
       matched = rows.isEmpty
           ? offset
           : (data['totalCount'] as num?)?.toInt() ?? items.length;

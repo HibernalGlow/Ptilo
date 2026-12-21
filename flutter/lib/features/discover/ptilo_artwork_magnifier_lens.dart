@@ -131,7 +131,9 @@ class PtiloArtworkMagnifierLensCard extends StatelessWidget {
                 PtiloAsyncImage(
                   isThumbnail: true,
                   decodeLogicalWidth: lensWidth * 1.2,
-                  url: art.cardThumbnailUrl,
+                  url: art.cardThumbnailUrlFor(
+                    preferSample: resolvedCardInfo.preferSampleThumbnail,
+                  ),
                   client: client,
                   fit: BoxFit.cover,
                   headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,

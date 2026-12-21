@@ -85,10 +85,17 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         : null;
     if (activeId != null && ids.contains(activeId)) _visited.add(activeId);
     _visited.retainAll(ids);
+    bool isProtectedRankingOrSearchPanel(WorkspaceBubbleItem ws) =>
+        ws.kind == WorkspaceBubbleKind.specialPanel &&
+        (ws.specialPanelKind == SpecialPanelKind.localRanking ||
+            ws.specialPanelKind == SpecialPanelKind.search ||
+            ws.specialPanelKind == SpecialPanelKind.quickReview);
     final liveIds = <String>{
       for (final ws in workspaces)
         if (_visited.contains(ws.workspaceId) &&
-            (!ws.dormant || ws.workspaceId == activeId))
+            (!ws.dormant ||
+                ws.workspaceId == activeId ||
+                isProtectedRankingOrSearchPanel(ws)))
           ws.workspaceId,
     };
     _artistTabs.removeWhere((id, _) => !ids.contains(id));
