@@ -3,6 +3,7 @@ mod artist_identity;
 mod bookmark_actions;
 mod bookmark_mirror_sync;
 mod download_paths;
+mod download_roots_rpc;
 mod external_cache;
 mod helpers;
 mod initialization;
@@ -52,7 +53,7 @@ pub struct VendorPixivService {
 }
 
 impl VendorPixivService {
-    fn spawn_item_thumbnail_prefetch(&self, data: &Value, extra_urls: Vec<String>) {
+    pub(crate) fn spawn_item_thumbnail_prefetch(&self, data: &Value, extra_urls: Vec<String>) {
         if std::env::var_os("PTILO_DISABLE_AUTO_PREFETCH").is_some() {
             return;
         }
@@ -95,6 +96,9 @@ impl VendorPixivService {
                 .telegram
                 .dispatch_with_local(operation, params, Some(&self.local))
                 .await);
+        }
+        if download_roots_rpc::is_download_roots_rpc(method) {
+            return self.dispatch_download_roots_rpc(method, params).await;
         }
         if matches!(
             method,
@@ -863,13 +867,25 @@ impl VendorPixivService {
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .unwrap_or("public");
-                self.call_with_refresh(async |api| {
-                    api.user_follow_add(user_id, Some(restrict)).await
-                })
-                .await?;
+                let resp = self
+                    .session
+                    .call_authenticated(&self.local, async |api| {
+                        api.user_follow_add(user_id, Some(restrict)).await
+                    })
+                    .await?;
+                if let Some(err) = resp.raw.get("error").filter(|v| !v.is_null()) {
+                    return Err(PtiloError::Internal {
+                        message: format!("Pixiv user.follow rejected: {err}"),
+                    });
+                }
                 self.cache
                     .invalidate_prefix(&format!("user:{user_id}:"))
                     .await;
+                if let Ok(Some(active)) = self.local.load_active_account() {
+                    self.cache
+                        .invalidate_prefix(&format!("user:{}:user.following:", active.user_id))
+                        .await;
+                }
                 let name = params
                     .get("artistName")
                     .and_then(Value::as_str)
@@ -883,11 +899,25 @@ impl VendorPixivService {
             }
             "user.unfollow" => {
                 let user_id = required_u64(params, "userId")?;
-                self.call_with_refresh(async |api| api.user_follow_delete(user_id).await)
+                let resp = self
+                    .session
+                    .call_authenticated(&self.local, async |api| {
+                        api.user_follow_delete(user_id).await
+                    })
                     .await?;
+                if let Some(err) = resp.raw.get("error").filter(|v| !v.is_null()) {
+                    return Err(PtiloError::Internal {
+                        message: format!("Pixiv user.unfollow rejected: {err}"),
+                    });
+                }
                 self.cache
                     .invalidate_prefix(&format!("user:{user_id}:"))
                     .await;
+                if let Ok(Some(active)) = self.local.load_active_account() {
+                    self.cache
+                        .invalidate_prefix(&format!("user:{}:user.following:", active.user_id))
+                        .await;
+                }
                 Ok(envelope(json!({ "userId": user_id, "followed": false })))
             }
             "download.local_pages"
@@ -907,12 +937,23 @@ impl VendorPixivService {
                 self.dispatch_novel_actions(method, params).await
             }
             "artist.resolve" => self.resolve_artist_identity(params).await,
-            "artist.works" => Ok(envelope(
-                crate::artist_works_rpc::rpc_works_with_credentials(params, |source_id| {
-                    self.external_site_credentials(params, source_id)
-                })
-                .await?,
-            )),
+            "artist.works" => {
+                let force = params
+                    .get("forceRefresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let cache_key = format!("artist_works:{}", params);
+                let (data, _) = self
+                    .cache
+                    .get_or_fetch(&cache_key, Duration::from_secs(90), force, || async {
+                        crate::artist_works_rpc::rpc_works_with_credentials(params, |source_id| {
+                            self.external_site_credentials(params, source_id)
+                        })
+                        .await
+                    })
+                    .await?;
+                Ok(envelope(data))
+            }
             "source.capabilities" => Ok(envelope(
                 crate::external_sites::source_capabilities::rpc_source_capabilities(params)?,
             )),
