@@ -130,7 +130,8 @@ impl PixivSession {
 
     async fn sync_active_account(api: &PixivApi, local: &LocalEngine) -> Result<(), PtiloError> {
         if let Some(account) = local.load_active_account()?
-            && !account.access_token.trim().is_empty()
+            && (!account.access_token.trim().is_empty()
+                || !account.refresh_token.trim().is_empty())
         {
             api.set_auth(
                 &account.access_token,
@@ -309,7 +310,12 @@ impl PixivSession {
         op: impl AsyncFn(&PixivApi) -> pixiv_client::Result<T>,
     ) -> Result<T, PtiloError> {
         self.call(local, async |api| {
-            if !api.is_authenticated().await {
+            if !api.is_authenticated().await
+                || api
+                    .access_token()
+                    .await
+                    .is_none_or(|t| t.trim().is_empty())
+            {
                 return Err(PixivError::Status(reqwest::StatusCode::UNAUTHORIZED));
             }
             op(api).await
@@ -381,7 +387,6 @@ impl PixivSession {
         };
         let epoch = state.account_epoch;
         let attempted_revision = self.revision();
-        let access = state.api.access_token().await;
         drop(state);
 
         let mut state = self.state.write().await;
@@ -390,12 +395,11 @@ impl PixivSession {
             return Err(map_pixiv_error(attempted));
         }
         if self.revision() == attempted_revision {
-            if access.is_none()
-                || state
-                    .api
-                    .current_refresh_token()
-                    .await
-                    .is_none_or(|t| t.trim().is_empty())
+            if state
+                .api
+                .current_refresh_token()
+                .await
+                .is_none_or(|t| t.trim().is_empty())
             {
                 return Err(map_pixiv_error(attempted));
             }

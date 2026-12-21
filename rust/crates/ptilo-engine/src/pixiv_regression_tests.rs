@@ -988,5 +988,102 @@ async fn novel_download_failed_merge_does_not_publish_an_incomplete_book() {
     fixture.verify().await;
 }
 
+#[tokio::test]
+async fn pixiv_user_follow_enforces_auth_detects_errors_refreshes_empty_access_and_invalidates_following_cache() {
+    let mut fixture = Fixture::launch(vec![
+        // 1. Seed user.following cache for active user 5 (empty initially)
+        ok(
+            "/v1/user/following?filter=for_ios&user_id=5&restrict=public",
+            Some("Bearer saved"),
+            r#"{"user_previews":[]}"#,
+        ),
+        // 2. Successful follow of artist 987654
+        Reply {
+            oauth_form: Some(&[("user_id", "987654"), ("restrict", "public")]),
+            ..ok("/v1/user/follow/add", Some("Bearer saved"), r#"{}"#)
+        },
+        // 3. Re-querying user.following must hit the server again (cache invalidated)
+        ok(
+            "/v1/user/following?filter=for_ios&user_id=5&restrict=public",
+            Some("Bearer saved"),
+            r#"{"user_previews":[{"user":{"id":987654,"name":"Followed Artist","account":"fa","profile_image_urls":{"medium":""},"is_followed":true}}]}"#,
+        ),
+        // 4. HTTP 200 with Pixiv JSON error payload must fail
+        Reply {
+            oauth_form: Some(&[("user_id", "987655"), ("restrict", "public")]),
+            ..ok(
+                "/v1/user/follow/add",
+                Some("Bearer saved"),
+                r#"{"error":{"user_message":"Cannot follow user"}}"#,
+            )
+        },
+        // 5. Successful unfollow of artist 987654
+        Reply {
+            oauth_form: Some(&[("user_id", "987654")]),
+            ..ok("/v1/user/follow/delete", Some("Bearer saved"), r#"{}"#)
+        },
+        // 6. Account with empty access_token + valid refresh_token auto-refreshes before follow
+        Reply {
+            oauth_form: Some(&[
+                ("grant_type", "refresh_token"),
+                ("refresh_token", "stored-refresh"),
+            ]),
+            ..ok(
+                "/auth/token",
+                None,
+                r#"{"access_token":"refreshed-tok","refresh_token":"rotated-refresh","user":{"id":"5"}}"#,
+            )
+        },
+        Reply {
+            oauth_form: Some(&[("user_id", "987656"), ("restrict", "public")]),
+            ..ok("/v1/user/follow/add", Some("Bearer refreshed-tok"), r#"{}"#)
+        },
+    ])
+    .await;
+
+    let service = fixture.service();
+    // Unauthenticated follow/unfollow must fail immediately with AUTH_REQUIRED
+    let err = service
+        .dispatch_json("user.follow", &json!({"userId": 987654}))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("AUTH_REQUIRED"), "{err}");
+    let err = service
+        .dispatch_json("user.unfollow", &json!({"userId": 987654}))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("AUTH_REQUIRED"), "{err}");
+
+    save(&service, 5, "saved").await;
+    let initial = data(&service, "user.following", json!({"userId": 5})).await;
+    assert_eq!(initial["items"], json!([]));
+
+    let followed = data(&service, "user.follow", json!({"userId": 987654})).await;
+    assert_eq!(followed["followed"], true);
+
+    let after_follow = data(&service, "user.following", json!({"userId": 5})).await;
+    assert_eq!(after_follow["items"][0]["id"], 987654);
+
+    let rejected = service
+        .dispatch_json("user.follow", &json!({"userId": 987655}))
+        .await
+        .unwrap_err();
+    assert!(
+        rejected.to_string().contains("user.follow rejected"),
+        "{rejected}"
+    );
+
+    let unfollowed = data(&service, "user.unfollow", json!({"userId": 987654})).await;
+    assert_eq!(unfollowed["followed"], false);
+
+    // Simulate a persisted session with empty access_token and valid refresh_token
+    save(&service, 5, "").await;
+    let restarted = fixture.service();
+    let refreshed_follow = data(&restarted, "user.follow", json!({"userId": 987656})).await;
+    assert_eq!(refreshed_follow["followed"], true);
+
+    fixture.verify().await;
+}
+
 #[path = "pixiv_regression_novel_batch.rs"]
 mod novel_batch;

@@ -99,6 +99,11 @@ fn make_identity(
     reason: &str,
     is_active: bool,
 ) -> PlatformIdentity {
+    let effective_confidence = if reason == "post_source" || reason == "auto:post_source" {
+        confidence.min(0.45)
+    } else {
+        confidence
+    };
     PlatformIdentity {
         platform: platform.to_ascii_lowercase(),
         service: service.to_ascii_lowercase(),
@@ -111,7 +116,7 @@ fn make_identity(
         } else {
             display_label.to_string()
         },
-        confidence,
+        confidence: effective_confidence,
         link_origin: origin_label(reason),
         is_active,
     }

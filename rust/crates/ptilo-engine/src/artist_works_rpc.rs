@@ -52,6 +52,7 @@ pub fn summary_to_item(v: &Value) -> ExternalPostItem {
         favorite_count: i(v, "totalBookmarks"),
         md5: s(v, "md5"),
         preview_url: s(v, "previewUrl"),
+        sample_url: s(v, "sampleUrl"),
         file_url: s(v, "originalUrl"),
         page_urls: strings("pageUrls"),
         tags: strings("tags"),

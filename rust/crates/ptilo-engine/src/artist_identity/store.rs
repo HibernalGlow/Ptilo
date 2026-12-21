@@ -422,6 +422,7 @@ fn find_matching_identity_ids(
     for p in platforms {
         if p.confidence >= 0.85
             && p.platform != "website"
+            && p.link_origin != "auto:post_source"
             && let Some(found) = lookup_platform_id(&p.platform, &p.service, &p.native_id)?
         {
             push_unique_string(&mut ids, &found);

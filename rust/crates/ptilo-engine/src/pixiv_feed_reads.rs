@@ -222,6 +222,49 @@ impl VendorPixivService {
         } else {
             &initial_query
         };
+        let force_refresh = params
+            .get("forceRefresh")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        if method == "ranking.feed" {
+            let cache_key = format!(
+                "ranking:{}:{}:{}:{}:{}",
+                self.account_revision(),
+                string_param("mode").unwrap_or("day"),
+                string_param("date").unwrap_or(""),
+                offset.as_deref().unwrap_or(""),
+                string_param("cursor").unwrap_or(""),
+            );
+            let (mapped, _) = self
+                .cache
+                .get_or_fetch(
+                    &cache_key,
+                    std::time::Duration::from_secs(120),
+                    force_refresh,
+                    || async {
+                        let page: IllustPage = self
+                            .session
+                            .call_authenticated(&self.local, async |api| {
+                                self.web
+                                    .read_json(
+                                        &self.local,
+                                        api.access_token().await.as_deref(),
+                                        path,
+                                        query,
+                                    )
+                                    .await
+                            })
+                            .await?;
+                        Ok(mapper::map_paged_illusts(
+                            &page.illusts,
+                            page.next_url.as_deref(),
+                        ))
+                    },
+                )
+                .await?;
+            self.spawn_item_thumbnail_prefetch(&mapped, Vec::new());
+            return Ok(envelope(mapped));
+        }
         let page: IllustPage = self
             .session
             .call_authenticated(&self.local, async |api| {

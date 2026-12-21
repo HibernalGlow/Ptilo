@@ -56,6 +56,53 @@ impl VendorPixivService {
                     "cached": cached,
                 }))
             }
+            "media.fetch_external_image" => {
+                let url = required_str(params, "url")?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("external");
+                let cache_dir = params
+                    .get("cacheDir")
+                    .and_then(Value::as_str)
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(MediaPipeline::default_cache_dir);
+                let cache_key = params.get("cacheKey").and_then(Value::as_str);
+                let is_thumbnail = params
+                    .get("isThumbnail")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let headers: Vec<(String, String)> = params
+                    .get("headers")
+                    .and_then(Value::as_object)
+                    .map(|obj| {
+                        obj.iter()
+                            .filter_map(|(k, v)| {
+                                v.as_str().map(|s| (k.clone(), s.to_owned()))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let creds = self.external_site_credentials(params, source_id);
+                let (target_path, size_bytes, cached) = self
+                    .media
+                    .fetch_external_to_cache(
+                        source_id,
+                        url,
+                        &headers,
+                        &cache_dir,
+                        cache_key,
+                        is_thumbnail,
+                        &creds,
+                    )
+                    .await?;
+                Ok(json!({
+                    "url": url,
+                    "path": target_path.to_string_lossy(),
+                    "sizeBytes": size_bytes,
+                    "cached": cached,
+                }))
+            }
             "media.prefetch_images" => {
                 let urls: Vec<String> = params
                     .get("urls")
@@ -470,44 +517,71 @@ impl VendorPixivService {
                             .collect()
                     })
                     .unwrap_or_default();
-                let creds = self.external_site_credentials(params, source_id);
-                let req = crate::external_sites::ExternalSearchRequest {
-                    engine,
-                    source_id: source_id.to_string(),
-                    base_url: base_url.to_string(),
-                    tags,
+                let force_refresh = params
+                    .get("forceRefresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let cache_key = format!(
+                    "booru_search:{}:{}:{}:{}:{}:{}:{}:{}:{:?}",
+                    source_id,
+                    engine_raw,
+                    base_url,
+                    tags.join(","),
                     query,
                     page,
                     limit,
                     sort,
-                    cursor,
-                    creator_service,
-                    ratings,
-                    credentials: creds,
-                };
-                let res = crate::external_sites::search_external_site(&req).await?;
-                if matches!(
-                    engine,
-                    crate::external_sites::ExternalSiteEngine::Pawchive
-                        | crate::external_sites::ExternalSiteEngine::CreatorArchive
-                ) {
-                    crate::dictionary_enrichment::record_pawchive_posts(
-                        &self.local.dictionary,
-                        source_id,
-                        &res.items,
-                    );
-                }
-                let items: Vec<Value> = res
-                    .items
-                    .iter()
-                    .map(crate::external_sites::ExternalPostItem::to_summary_json)
-                    .collect();
-                Ok(envelope(json!({
-                    "items": items,
-                    "nextCursor": res.next_cursor,
-                    "hasNextPage": res.has_next_page,
-                    "plan": res.plan,
-                })))
+                    (cursor.as_deref(), creator_service.as_deref(), &ratings),
+                );
+                let (data, _) = self
+                    .cache
+                    .get_or_fetch(
+                        &cache_key,
+                        std::time::Duration::from_secs(90),
+                        force_refresh,
+                        || async {
+                            let creds = self.external_site_credentials(params, source_id);
+                            let req = crate::external_sites::ExternalSearchRequest {
+                                engine,
+                                source_id: source_id.to_string(),
+                                base_url: base_url.to_string(),
+                                tags,
+                                query,
+                                page,
+                                limit,
+                                sort,
+                                cursor,
+                                creator_service,
+                                ratings,
+                                credentials: creds,
+                            };
+                            let res = crate::external_sites::search_external_site(&req).await?;
+                            if matches!(
+                                engine,
+                                crate::external_sites::ExternalSiteEngine::Pawchive
+                                    | crate::external_sites::ExternalSiteEngine::CreatorArchive
+                            ) {
+                                crate::dictionary_enrichment::record_pawchive_posts(
+                                    &self.local.dictionary,
+                                    source_id,
+                                    &res.items,
+                                );
+                            }
+                            let items: Vec<Value> = res
+                                .items
+                                .iter()
+                                .map(crate::external_sites::ExternalPostItem::to_summary_json)
+                                .collect();
+                            Ok(json!({
+                                "items": items,
+                                "nextCursor": res.next_cursor,
+                                "hasNextPage": res.has_next_page,
+                                "plan": res.plan,
+                            }))
+                        },
+                    )
+                    .await?;
+                Ok(envelope(data))
             }
             "booru.post_detail" => {
                 let engine_raw = params
@@ -613,22 +687,41 @@ impl VendorPixivService {
                     .filter_map(Value::as_str)
                     .map(str::to_owned)
                     .collect::<Vec<_>>();
-                let creds = self.external_site_credentials(params, source_id);
-                let res = crate::external_sites::capabilities_and_discovery::fetch_popular_posts(
-                    engine, source_id, base_url, range, date, page, limit, &ratings, &creds,
-                )
-                .await?;
-                let items: Vec<Value> = res
-                    .items
-                    .iter()
-                    .map(crate::external_sites::ExternalPostItem::to_summary_json)
-                    .collect();
-                Ok(envelope(json!({
-                    "items": items,
-                    "nextCursor": res.next_cursor,
-                    "hasNextPage": res.has_next_page,
-                    "plan": res.plan,
-                })))
+                let force_refresh = params
+                    .get("forceRefresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let cache_key = format!(
+                    "booru_popular:{}:{}:{}:{}:{:?}:{}:{}:{:?}",
+                    source_id, engine_raw, base_url, range, date, page, limit, &ratings
+                );
+                let (data, _) = self
+                    .cache
+                    .get_or_fetch(
+                        &cache_key,
+                        std::time::Duration::from_secs(90),
+                        force_refresh,
+                        || async {
+                            let creds = self.external_site_credentials(params, source_id);
+                            let res = crate::external_sites::capabilities_and_discovery::fetch_popular_posts(
+                                engine, source_id, base_url, range, date, page, limit, &ratings, &creds,
+                            )
+                            .await?;
+                            let items: Vec<Value> = res
+                                .items
+                                .iter()
+                                .map(crate::external_sites::ExternalPostItem::to_summary_json)
+                                .collect();
+                            Ok(json!({
+                                "items": items,
+                                "nextCursor": res.next_cursor,
+                                "hasNextPage": res.has_next_page,
+                                "plan": res.plan,
+                            }))
+                        },
+                    )
+                    .await?;
+                Ok(envelope(data))
             }
             "booru.post_notes" => {
                 let engine_raw = params

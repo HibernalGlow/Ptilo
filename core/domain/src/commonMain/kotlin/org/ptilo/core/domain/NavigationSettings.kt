@@ -85,7 +85,7 @@ data class NavigationSettings(
     val specialPanelBubblesEnabled: Boolean = true,
     val recommendedArtistsInBubble: Boolean = true,
     val quickReviewInBubble: Boolean = true,
-    val searchInBubble: Boolean = true,
+    val searchInBubble: Boolean = false,
     val settingsInBubble: Boolean = true,
     val specialBubbleSingleInstance: Boolean = false,
     val tagSearchInBubble: Boolean = true,

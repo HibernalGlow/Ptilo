@@ -4,26 +4,33 @@
 //! - Automatic background thumbnail/avatar prefetcher triggered on feed & artist responses
 //! - Pansy-style disk cache stats, clear, and LRU size-cap pruning
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use crate::response_cache::singleflight::Flights;
 use ptilo_contracts::PtiloError;
+use reqwest::Client;
 use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt;
 use tokio::sync::Semaphore;
 
 use crate::direct_config::EffectiveNetworkConfig;
 use crate::direct_tls::PixivDirectTransport;
+use crate::external_sites::{ExternalSiteCredentials, build_image_http_client};
 
-const MAX_FOREGROUND_CONCURRENCY: usize = 12;
+const MAX_FOREGROUND_CONCURRENCY: usize = 16;
+const MAX_THUMBNAIL_CONCURRENCY: usize = 16;
 const MAX_PREFETCH_CONCURRENCY: usize = 4;
 const DEFAULT_PREFETCH_BATCH_LIMIT: usize = 12;
 
 pub struct MediaPipeline {
     fg_semaphore: Arc<Semaphore>,
+    thumb_semaphore: Arc<Semaphore>,
     bg_semaphore: Arc<Semaphore>,
     in_flight: Flights<PathBuf, Result<u64, PtiloError>>,
+    external_clients: Mutex<HashMap<(String, bool), Client>>,
 }
 
 impl Default for MediaPipeline {
@@ -36,9 +43,156 @@ impl MediaPipeline {
     pub fn new() -> Self {
         Self {
             fg_semaphore: Arc::new(Semaphore::new(MAX_FOREGROUND_CONCURRENCY)),
+            thumb_semaphore: Arc::new(Semaphore::new(MAX_THUMBNAIL_CONCURRENCY)),
             bg_semaphore: Arc::new(Semaphore::new(MAX_PREFETCH_CONCURRENCY)),
             in_flight: Flights::new(),
+            external_clients: Mutex::new(HashMap::new()),
         }
+    }
+
+    fn get_or_build_external_client(
+        &self,
+        source_id: &str,
+        is_thumbnail: bool,
+        credentials: &ExternalSiteCredentials,
+    ) -> Result<Client, PtiloError> {
+        let key = (source_id.trim().to_ascii_lowercase(), is_thumbnail);
+        if let Ok(guard) = self.external_clients.lock()
+            && let Some(existing) = guard.get(&key)
+        {
+            return Ok(existing.clone());
+        }
+        let client = build_image_http_client(credentials, is_thumbnail)?;
+        if let Ok(mut guard) = self.external_clients.lock() {
+            guard.insert(key, client.clone());
+        }
+        Ok(client)
+    }
+
+    /// Fetches an external (non-Pixiv) image via pooled `reqwest` (rustls + HTTP/2
+    /// multiplexing) into `cache_dir` with singleflight deduplication and separate
+    /// concurrency / timeout budgets for thumbnails vs full images.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn fetch_external_to_cache(
+        &self,
+        source_id: &str,
+        url: &str,
+        headers: &[(String, String)],
+        cache_dir: &Path,
+        cache_key: Option<&str>,
+        is_thumbnail: bool,
+        credentials: &ExternalSiteCredentials,
+    ) -> Result<(PathBuf, u64, bool), PtiloError> {
+        let trimmed = url.trim();
+        if trimmed.is_empty() {
+            return Err(PtiloError::InvalidArgument {
+                message: "image url is empty".into(),
+            });
+        }
+        let filename = if let Some(k) = cache_key.map(str::trim).filter(|s| !s.is_empty()) {
+            let ext = pixiv_client::downloader::extract_ext(trimmed);
+            format!("{k}.{ext}")
+        } else {
+            Self::stable_cache_filename(trimmed)
+        };
+        let target_path = cache_dir.join(filename);
+        if let Ok(meta) = tokio::fs::metadata(&target_path).await
+            && meta.len() > 0
+        {
+            return Ok((target_path, meta.len(), true));
+        }
+        let client = self.get_or_build_external_client(source_id, is_thumbnail, credentials)?;
+        let sem = if is_thumbnail {
+            Arc::clone(&self.thumb_semaphore)
+        } else {
+            Arc::clone(&self.fg_semaphore)
+        };
+        let headers = headers.to_vec();
+        let url_owned = trimmed.to_owned();
+        let flight = self.in_flight.join(target_path.clone());
+        let mut downloaded = false;
+        let size = flight
+            .value
+            .get_or_init(|| async {
+                let _permit = sem.acquire().await.map_err(|_| PtiloError::Internal {
+                    message: "media pipeline semaphore closed".into(),
+                })?;
+                if let Ok(meta) = tokio::fs::metadata(&target_path).await
+                    && meta.len() > 0
+                {
+                    return Ok(meta.len());
+                }
+                downloaded = true;
+                if let Some(parent) = target_path.parent() {
+                    tokio::fs::create_dir_all(parent).await.map_err(|e| {
+                        PtiloError::Internal {
+                            message: format!("failed to create image cache dir: {e}"),
+                        }
+                    })?;
+                }
+                let mut req = client.get(&url_owned);
+                let mut has_ua = false;
+                let mut has_accept = false;
+                for (k, v) in &headers {
+                    let lower = k.to_ascii_lowercase();
+                    if lower == "user-agent" {
+                        has_ua = true;
+                    } else if lower == "accept" {
+                        has_accept = true;
+                    }
+                    req = req.header(k.as_str(), v.as_str());
+                }
+                if !has_ua {
+                    req = req.header(
+                        reqwest::header::USER_AGENT,
+                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    );
+                }
+                if !has_accept {
+                    req = req.header(
+                        reqwest::header::ACCEPT,
+                        "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                    );
+                }
+                let resp = req.send().await.map_err(|e| PtiloError::Internal {
+                    message: format!("external image request failed: {}", e.without_url()),
+                })?;
+                if !resp.status().is_success() {
+                    return Err(PtiloError::Internal {
+                        message: format!("external image HTTP {}", resp.status().as_u16()),
+                    });
+                }
+                let bytes = resp.bytes().await.map_err(|e| PtiloError::Internal {
+                    message: format!("external image read failed: {}", e.without_url()),
+                })?;
+                if bytes.is_empty() {
+                    return Err(PtiloError::Internal {
+                        message: "external image body is empty".into(),
+                    });
+                }
+                let tmp = target_path.with_extension("part");
+                let mut file = tokio::fs::File::create(&tmp).await.map_err(|e| {
+                    PtiloError::Internal {
+                        message: format!("failed to create temp image file: {e}"),
+                    }
+                })?;
+                file.write_all(&bytes).await.map_err(|e| PtiloError::Internal {
+                    message: format!("failed to write temp image file: {e}"),
+                })?;
+                file.flush().await.map_err(|e| PtiloError::Internal {
+                    message: format!("failed to flush temp image file: {e}"),
+                })?;
+                drop(file);
+                tokio::fs::rename(&tmp, &target_path).await.map_err(|e| {
+                    PtiloError::Internal {
+                        message: format!("failed to finalize cached image: {e}"),
+                    }
+                })?;
+                Ok(bytes.len() as u64)
+            })
+            .await
+            .clone()?;
+        Ok((target_path, size, !downloaded))
     }
 
     pub fn default_cache_dir() -> PathBuf {
