@@ -111,16 +111,24 @@ class RossiFilePickerHost(private val activity: Activity) {
             val destDir = pendingComicPickerDestDir
             pendingComicPickerResult = null
             pendingComicPickerDestDir = null
-            val uri = data?.data
-            if (resultCode == Activity.RESULT_OK && uri != null && destDir != null) {
+            val resultIntent = data
+            val uri = resultIntent?.data
+            if (resultCode == Activity.RESULT_OK && resultIntent != null && uri != null && destDir != null) {
+                val isDirectory = requestCode == REQUEST_CODE_PICK_COMIC_DIRECTORY
                 Thread {
                     try {
-                        val payload = if (requestCode == REQUEST_CODE_PICK_COMIC_ARCHIVE) {
+                        val copied = if (requestCode == REQUEST_CODE_PICK_COMIC_ARCHIVE) {
                             copyComicArchive(uri, destDir)
                         } else {
                             copyComicDirectory(uri, destDir)
                         }
-                        Log.i(TAG, "外部漫画拷贝完成：$payload")
+                        val permissionOk = if (isDirectory) persistTreeReadPermission(uri, resultIntent) else null
+                        val payload = if (isDirectory) {
+                            copied + mapOf("treeUri" to uri.toString(), "permissionOk" to permissionOk)
+                        } else {
+                            copied
+                        }
+                        Log.i(TAG, "外部漫画拷贝完成，persistedTreePermission=$permissionOk")
                         activity.runOnUiThread { result?.success(payload) }
                     } catch (e: Exception) {
                         Log.e(TAG, "外部漫画拷贝失败", e)
@@ -134,6 +142,23 @@ class RossiFilePickerHost(private val activity: Activity) {
             return true
         }
         return false
+    }
+
+    private fun persistTreeReadPermission(treeUri: Uri, data: Intent): Boolean {
+        val readFlag = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+        if (readFlag == 0) {
+            Log.w(TAG, "SAF tree result did not include a readable URI grant")
+            return false
+        }
+        return try {
+            activity.contentResolver.takePersistableUriPermission(treeUri, readFlag)
+            activity.contentResolver.persistedUriPermissions.any {
+                it.uri == treeUri && it.isReadPermission
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to persist SAF tree read permission", e)
+            false
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -183,7 +208,11 @@ class RossiFilePickerHost(private val activity: Activity) {
     @Suppress("DEPRECATION")
     private fun openComicDirectoryPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+            )
         }
         try {
             activity.startActivityForResult(intent, REQUEST_CODE_PICK_COMIC_DIRECTORY)
