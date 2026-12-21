@@ -17,6 +17,7 @@ import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/workspace/ptilo_site_protocol.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_contracts/venire_contracts.dart';
@@ -328,7 +329,8 @@ void main() {
       find.descendant(of: brandBar, matching: find.text(PtiloTab.discover.label)),
     );
     await tester.pumpAndSettle();
-    final toggle = find.widgetWithText(SwitchListTile, '顶栏嵌入搜索框');
+    expect(find.byType(SwitchListTile), findsNothing);
+    final toggle = find.byKey(const ValueKey('ptilo_top_bar_toggle_search_box'));
     await tester.tap(toggle);
     await tester.pumpAndSettle();
 
@@ -338,8 +340,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(save, findsOneWidget);
     expect(find.text(t.ptilo.nav_customize_save_failed), findsOneWidget);
-    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(tester.widget<PtiloCompactToggleTag>(toggle).selected, isTrue);
     expect(loadPtiloTopBarCustomization(store).hasOverride(_discover), isFalse);
+
+    // 验证移动端分段切换 + 单行横向连接形状标签条
+    final topBarSection = find.byKey(
+      const ValueKey('ptilo_top_bar_section_topBar'),
+    );
+    expect(topBarSection, findsOneWidget);
+    await tester.tap(topBarSection);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ptilo_top_bar_shape_strip')), findsOneWidget);
+    final settingsShape = find.byKey(
+      const ValueKey('ptilo_shape_toggle_settings'),
+    );
+    final refreshShape = find.byKey(
+      const ValueKey('ptilo_shape_toggle_refresh'),
+    );
+    expect(settingsShape, findsOneWidget);
+    expect(refreshShape, findsOneWidget);
+    // 所有连接形状标签在同一水平行（Y 坐标一致）
+    expect(
+      tester.getTopLeft(settingsShape).dy,
+      moreOrLessEquals(tester.getTopLeft(refreshShape).dy, epsilon: 0.5),
+    );
+    await tester.tap(settingsShape);
+    await tester.pumpAndSettle();
 
     rust.failWrite = false;
     await tester.tap(save);

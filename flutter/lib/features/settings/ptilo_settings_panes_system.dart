@@ -11,6 +11,7 @@ import 'package:venire_gesture_commands/venire_gesture_commands.dart';
 
 import 'package:ptilo_flutter/features/dialogs/ptilo_booru_and_filter_dialogs.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_download_path_planner_card.dart';
+import 'package:ptilo_flutter/features/downloads/ptilo_download_storage_panel.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_diagnostics_center_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_fushi_media_player_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart';
@@ -66,7 +67,7 @@ class PtiloSystemSettingsDetailPane extends StatefulWidget {
 class _PtiloSystemSettingsDetailPaneState
     extends State<PtiloSystemSettingsDetailPane> {
   final TextEditingController _dirCtrl = TextEditingController();
-  final List<GlobalKey> _jumpKeys = List.generate(4, (_) => GlobalKey());
+  final List<GlobalKey> _jumpKeys = List.generate(5, (_) => GlobalKey());
 
   @override
   void initState() {
@@ -319,6 +320,7 @@ class _PtiloSystemSettingsDetailPaneState
 
             return PtiloSettingsControlStage(
               name: 'booruSources',
+              expandInline: true,
               preview: sources.isEmpty
                   ? Text(
                       s.no_external_extension_sources_loaded_launch_venire_unified_to_load_all_13_prisma_sites,
@@ -441,6 +443,83 @@ class _PtiloSystemSettingsDetailPaneState
     siteId: siteId,
   );
 
+  Future<void> _showGestureRebindDialog(
+    BuildContext context,
+    VenireGestureCommandStore store,
+    VenireGestureTemplate target,
+    VenireGestureStrings strings,
+  ) async {
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    await showVenireFloatingDialog<void>(
+      context: context,
+      child: Builder(
+        builder: (ctx) => VenireDialogShell(
+          key: const ValueKey('venire_gesture_rebind_dialog'),
+          title: strings.rebindDialogTitle(target.symbol, target.displayName),
+          icon: Icons.gesture_rounded,
+          maxWidth: 440,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(strings.cancel),
+            ),
+          ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final action in store.actions)
+                TextButton(
+                  key: ValueKey('gesture_rebind_action_${action.actionId}'),
+                  onPressed: () async {
+                    await store.rebindGesture(target.id, action);
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                  },
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          action.label,
+                          style: tt.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (action.description.isNotEmpty)
+                          Text(
+                            action.description,
+                            style: tt.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 4),
+              TextButton(
+                key: const ValueKey('gesture_rebind_unbind_btn'),
+                onPressed: () async {
+                  await store.rebindGesture(target.id, null);
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                },
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    strings.unbindAction,
+                    style: TextStyle(color: scheme.error),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   List<Widget> _buildGesturePane(BuildContext context) {
     final rec = widget.controller.lastGestureResult;
     return [
@@ -455,6 +534,9 @@ class _PtiloSystemSettingsDetailPaneState
               required strings,
             }) {
               final store = widget.controller.gestureStore;
+              final scheme = Theme.of(context).colorScheme;
+              final tt = Theme.of(context).textTheme;
+              final templates = store.allTemplates;
               return PtiloSettingsControlStage(
                 name: 'gestureCommands',
                 preview: VenirePreviewTarget(
@@ -462,31 +544,96 @@ class _PtiloSystemSettingsDetailPaneState
                   child: recorder,
                 ),
                 actions: {
-                  'gestureCommands.general': FilterChip(
-                    label: Text(strings.enableGlobalTitle),
-                    selected: store.preferences.enabled,
-                    onSelected: store.setEnabled,
-                    avatar: const Icon(Icons.gesture_rounded),
+                  'gestureCommands.general': Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      FilterChip(
+                        key: const ValueKey('venire_gesture_enabled_switch'),
+                        visualDensity: VisualDensity.compact,
+                        label: Text(strings.enableGlobalTitle),
+                        selected: store.preferences.enabled,
+                        onSelected: store.setEnabled,
+                        avatar: const Icon(Icons.gesture_rounded, size: 16),
+                      ),
+                      FilterChip(
+                        key: const ValueKey('venire_gesture_hud_switch'),
+                        visualDensity: VisualDensity.compact,
+                        label: Text(strings.showLiveHudTitle),
+                        selected: store.preferences.showLiveHud,
+                        onSelected: store.setShowLiveHud,
+                        avatar: const Icon(Icons.visibility_rounded, size: 16),
+                      ),
+                      ActionChip(
+                        key: const ValueKey('venire_gesture_reset_defaults_btn'),
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.restart_alt_rounded, size: 16),
+                        label: Text(strings.resetDefaults),
+                        onPressed: store.resetDefaults,
+                      ),
+                    ],
                   ),
-                  'gestureCommands.activation':
-                      DropdownButton<VenireGestureActivationPreset>(
-                        isExpanded: true,
-                        value: store.preferences.activationPreset,
-                        items: [
-                          for (final preset
-                              in VenireGestureActivationPreset.values)
-                            DropdownMenuItem(
-                              value: preset,
-                              child: Text(
-                                strings.presetTitle(preset),
+                  'gestureCommands.activation': Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final preset in VenireGestureActivationPreset.values)
+                        ChoiceChip(
+                          key: ValueKey('venire_gesture_preset_${preset.name}'),
+                          visualDensity: VisualDensity.compact,
+                          selected: store.preferences.activationPreset == preset,
+                          label: Text(
+                            strings.presetTitle(preset),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onSelected: (selected) {
+                            if (selected) store.setActivationPreset(preset);
+                          },
+                        ),
+                    ],
+                  ),
+                  'gestureCommands.bindings': Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final tpl in templates)
+                        Builder(
+                          builder: (ctx) {
+                            final binding = store.bindingFor(tpl.id);
+                            final actionLabel = binding == null
+                                ? strings.unboundLabel
+                                : (store.actionById(binding.actionId)?.label ??
+                                      (binding.label.isNotEmpty
+                                          ? binding.label
+                                          : binding.actionId));
+                            return ActionChip(
+                              key: ValueKey(
+                                'venire_gesture_binding_tile_${tpl.id}',
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              avatar: CircleAvatar(
+                                radius: 10,
+                                backgroundColor: scheme.primaryContainer,
+                                child: Text(
+                                  tpl.symbol.isEmpty ? '•' : tpl.symbol,
+                                  style: tt.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: scheme.onPrimaryContainer,
+                                  ),
+                                ),
+                              ),
+                              label: Text(
+                                '${tpl.displayName} · $actionLabel',
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                            ),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) store.setActivationPreset(v);
-                        },
-                      ),
+                              onPressed: () =>
+                                  _showGestureRebindDialog(ctx, store, tpl, strings),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
                 },
                 panels: [
                   (
@@ -511,7 +658,7 @@ class _PtiloSystemSettingsDetailPaneState
                     id: 'gestureCommands.bindings',
                     icon: Icons.keyboard_rounded,
                     title: strings.bindingsSectionTitle,
-                    value: store.allTemplates.length.toString(),
+                    value: templates.length.toString(),
                     child: bindings,
                   ),
                 ],

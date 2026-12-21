@@ -265,13 +265,14 @@ List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
     addTemplateSite(tpl);
   }
 
-  // 3. 自动补全注册表中已启用的其它外部站点（Coomer / Safebooru / e621 / Zerochan / Sankaku / Derpibooru 等）。
+  // 3. 自动补全注册表中已启用的其它外部站点（Coomer / Safebooru / e621 / Zerochan / Sankaku / Derpibooru / Rossi Breeze 插件等）。
   for (final ContentSource src in sourceRegistry.enabledSources) {
     final desc = src.descriptor;
     final key = ptiloCanonicalSiteKey(desc.id);
     if (key == 'pixiv' || addedKeys.contains(key)) continue;
+    final isBreeze = isVenireBreezeSourceId(desc.id);
     final engine = ptiloResolveRustEngineForSource(desc.id);
-    if (engine == null) continue;
+    if (engine == null && !isBreeze) continue;
 
     addedKeys.add(key);
     final existing = _pickBestSingleSiteWorkspace(
@@ -285,7 +286,7 @@ List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
         targetId: existing?.id ?? '$kPtiloDirectSitePrefix$key',
         canonicalKey: key,
         instanceId: existing?.resolveDefaultSearchInstanceId() ?? desc.id,
-        providerId: engine,
+        providerId: engine ?? 'breeze',
         name: desc.displayName.isNotEmpty ? desc.displayName : key,
         iconText: existing?.icon.isNotEmpty == true
             ? existing!.icon

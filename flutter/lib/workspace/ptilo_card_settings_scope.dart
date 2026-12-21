@@ -1,9 +1,33 @@
 import 'package:flutter/widgets.dart';
 
 import '../features/detail/ptilo_artist_and_tag_badges.dart';
+import '../shell/ptilo_site_archetype.dart';
 import 'ptilo_workspace_controller.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+
+/// Booru 类站点瀑布流 / 信息流卡片标题显示策略。
+/// - [semantic]（默认，方案 B）：仅显示角色 / 原作语义标题，无语义标题时自动隐藏；
+/// - [hidden]（方案 A）：Booru 卡片始终隐藏标题行以节省空间。
+enum PtiloBooruTitleMode {
+  semantic('SEMANTIC'),
+  hidden('HIDDEN');
+
+  const PtiloBooruTitleMode(this.storageValue);
+  final String storageValue;
+
+  static PtiloBooruTitleMode fromStorage(String? raw) {
+    final normalized = raw?.trim().toUpperCase() ?? '';
+    return switch (normalized) {
+      'HIDDEN' => PtiloBooruTitleMode.hidden,
+      _ => PtiloBooruTitleMode.semantic,
+    };
+  }
+
+  static PtiloBooruTitleMode fromStore(PtiloSettingsStore store) {
+    return fromStorage(store.stringValue('cards.booruTitleMode', 'SEMANTIC'));
+  }
+}
 
 /// 瀑布流与信息流卡片的标签显示模式。
 enum PtiloCardTagDisplayMode {
@@ -54,6 +78,7 @@ Future<bool> savePtiloCardTagDisplayMode(
 class PtiloCardInformation {
   const PtiloCardInformation({
     this.showTitle = true,
+    this.booruTitleMode = PtiloBooruTitleMode.semantic,
     this.titleMaxLines = 1,
     PtiloCardTagDisplayMode? tagDisplayMode,
     bool showTags = false,
@@ -75,6 +100,7 @@ class PtiloCardInformation {
     this.masonryHorizontalMode = false,
     this.masonryHoverMagnifier = false,
     this.socialHorizontalMode = false,
+    this.preferSampleThumbnail = false,
   }) : tagDisplayMode =
            tagDisplayMode ??
            (showTags
@@ -85,6 +111,7 @@ class PtiloCardInformation {
     PtiloSettingsStore store,
   ) => PtiloCardInformation(
     showTitle: store.boolValue('cards.cardShowTitle', true),
+    booruTitleMode: PtiloBooruTitleMode.fromStore(store),
     titleMaxLines: store.intValue('cards.cardTitleMaxLines', 1).clamp(1, 3),
     tagDisplayMode: PtiloCardTagDisplayMode.fromStore(store),
     showAuthor: store.boolValue('cards.cardShowAuthor', true),
@@ -114,9 +141,11 @@ class PtiloCardInformation {
     masonryHorizontalMode: store.boolValue('cards.masonryHorizontalMode', false),
     masonryHoverMagnifier: store.boolValue('cards.masonryHoverMagnifier', false),
     socialHorizontalMode: store.boolValue('cards.socialHorizontalMode', false),
+    preferSampleThumbnail: store.boolValue('cards.preferSampleThumbnail', false),
   );
 
   final bool showTitle;
+  final PtiloBooruTitleMode booruTitleMode;
   final int titleMaxLines;
   final PtiloCardTagDisplayMode tagDisplayMode;
   final bool showAuthor;
@@ -136,10 +165,25 @@ class PtiloCardInformation {
   final bool masonryHorizontalMode;
   final bool masonryHoverMagnifier;
   final bool socialHorizontalMode;
+  final bool preferSampleThumbnail;
 
   bool get showTags => tagDisplayMode != PtiloCardTagDisplayMode.off;
   bool get showFavoriteTagsOnly =>
       tagDisplayMode == PtiloCardTagDisplayMode.favoritesOnly;
+
+  /// 当前作品在信息流 / 瀑布流卡片上是否应渲染标题行。
+  /// - 空标题自动隐藏，避免占行；
+  /// - 当 [booruTitleMode] 为 [PtiloBooruTitleMode.hidden] 时，Booru 站点卡片隐藏标题。
+  bool shouldShowTitleForArtwork(PtiloArtworkItem art) {
+    if (!showTitle) return false;
+    if (art.title.trim().isEmpty) return false;
+    if (booruTitleMode == PtiloBooruTitleMode.hidden &&
+        resolvePtiloSiteArchetypeForInstance(art.sourceId) ==
+            PtiloSiteArchetype.booru) {
+      return false;
+    }
+    return true;
+  }
 
   /// 收藏数显示：开启缩写时 1234 → 1.2k，12345 → 12k，1234567 → 1.2M。
   String formatCount(int count) {

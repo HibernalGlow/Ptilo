@@ -11,7 +11,9 @@ class _LocalRankingPages {
 
 extension PtiloLocalRankingPages on PtiloWorkspaceController {
   bool get loadingLocalRanking =>
-      _rankingPages.loading && _rankingPages.offset == 0;
+      _rankingPages.loading &&
+      _rankingPages.offset == 0 &&
+      localRankingItems.isEmpty;
   bool get localRankingPageFailed => _rankingPages.failed;
   int? get localRankingCollectedCount => _rankingPages.collected;
 
@@ -43,11 +45,16 @@ extension PtiloLocalRankingPages on PtiloWorkspaceController {
     String presetId, {
     bool open = false,
     bool append = false,
+    bool refreshInPlace = false,
   }) async {
     if (_disposed || !isLiveBackend || activeSearchPresetId != presetId) return;
     final pages = _rankingPages;
-    if (!append) {
+    final preserveExisting =
+        refreshInPlace && !append && localRankingItems.isNotEmpty;
+    if (!append && !preserveExisting) {
       _resetLocalRankingPages();
+      pages.presetId = presetId;
+    } else if (preserveExisting) {
       pages.presetId = presetId;
     }
     final generation = ++pages.generation;
@@ -57,11 +64,16 @@ extension PtiloLocalRankingPages on PtiloWorkspaceController {
         generation == pages.generation &&
         activeSearchPresetId == presetId &&
         activeAccountId == account;
-    final offset = pages.offset;
+    final offset = preserveExisting ? 0 : pages.offset;
+    final limit = preserveExisting
+        ? (localRankingItems.length > 80 ? localRankingItems.length : 80)
+        : 80;
     pages.loading = true;
     if (pages.failed) lastLocalRankingError = null;
     pages.failed = false;
-    _notifyWorkspaceListeners();
+    if (!preserveExisting) {
+      _notifyWorkspaceListeners();
+    }
     try {
       if (open) {
         await _safeCall(() => client.markSearchPresetReadRust(presetId));
@@ -72,7 +84,7 @@ extension PtiloLocalRankingPages on PtiloWorkspaceController {
         presetId: presetId,
         sort: localRankingSort,
         keyword: localRankingKeyword,
-        limit: 80,
+        limit: limit,
         offset: offset,
         collectionFilter: filter.isActive
             ? {
@@ -98,12 +110,20 @@ extension PtiloLocalRankingPages on PtiloWorkspaceController {
       pages.offset = rows.isEmpty
           ? localRankingTotalCount
           : offset + rows.length;
-      final seen = {for (final art in localRankingItems) art.id};
-      localRankingItems = [
-        ...localRankingItems,
-        for (final art in page)
-          if (seen.add(art.id)) art,
-      ];
+      if (preserveExisting) {
+        final seen = <String>{};
+        localRankingItems = [
+          for (final art in page)
+            if (seen.add(art.id)) art,
+        ];
+      } else {
+        final seen = {for (final art in localRankingItems) art.id};
+        localRankingItems = [
+          ...localRankingItems,
+          for (final art in page)
+            if (seen.add(art.id)) art,
+        ];
+      }
       if (open) {
         unawaited(refreshLocalRankingRun(presetId, resumePending: true));
       }

@@ -101,147 +101,183 @@ class _PtiloThemeLiveStageState extends State<PtiloThemeLiveStage> {
       ),
     );
 
-    final stageCanvas = Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            VenirePreviewTarget(
-              id: 'pack',
-              child: VenireStageStatusChip(
-                label: isEnergy ? 'EnergyUI' : 'M3 Expressive',
-                icon: isEnergy
-                    ? Icons.bolt_rounded
-                    : Icons.auto_awesome_rounded,
-                emphasized: true,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'brightness',
-              child: VenireStageStatusChip(
-                label: isDark
-                    ? ptiloL10n(context, '深色模式', 'Dark')
-                    : ptiloL10n(context, '浅色模式', 'Light'),
-                icon: isDark
-                    ? Icons.dark_mode_rounded
-                    : Icons.light_mode_rounded,
-                emphasized: isDark,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'amoled',
-              child: VenireStageStatusChip(
-                label: amoled
-                    ? ptiloL10n(context, 'AMOLED 纯黑', 'AMOLED On')
-                    : ptiloL10n(context, 'AMOLED 关', 'AMOLED Off'),
-                icon: Icons.contrast_outlined,
-                emphasized: amoled,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'contrast',
-              child: VenireStageStatusChip(
-                label: switch (contrast) {
-                  'high' => ptiloL10n(context, '高对比度', 'High Contrast'),
-                  'medium' => ptiloL10n(context, '中对比度', 'Medium Contrast'),
-                  _ => ptiloL10n(context, '标准对比度', 'Standard'),
-                },
-                icon: Icons.contrast_rounded,
-              ),
-            ),
-          ],
+    final stageCanvas = Container(
+      padding: const EdgeInsets.all(10),
+      decoration: ShapeDecoration(
+        color: amoled && isDark ? Colors.black : scheme.surfaceContainerLow,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(
+            color: contrast == 'high'
+                ? scheme.outline
+                : scheme.outlineVariant.withValues(alpha: 0.45),
+            width: contrast == 'high' ? 1.4 : 1.0,
+          ),
         ),
-        const SizedBox(height: 8),
-        VenirePreviewTarget(
-          id: 'palette',
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: ShapeDecoration(
-              color: amoled && isDark
-                  ? Colors.black
-                  : scheme.surfaceContainerLow,
-              shape: RoundedSuperellipseBorder(
-                borderRadius: BorderRadius.circular(22),
-                side: BorderSide(
-                  color: scheme.outlineVariant.withValues(alpha: 0.45),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              VenirePreviewTarget(
+                id: 'brightness',
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isDark
+                          ? Icons.dark_mode_rounded
+                          : Icons.light_mode_rounded,
+                      size: 13,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      isDark
+                          ? ptiloL10n(context, '深色模式', 'Dark')
+                          : ptiloL10n(context, '浅色模式', 'Light'),
+                      style: tt.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                SizedBox(
-                  width: 132,
+              const Spacer(),
+              VenirePreviewTarget(
+                id: 'amoled',
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: amoled ? Colors.black : scheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: amoled
+                          ? scheme.primary.withValues(alpha: 0.7)
+                          : scheme.outlineVariant.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Text(
+                    amoled ? '#000000' : 'AMOLED Off',
+                    style: tt.labelSmall?.copyWith(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: amoled ? Colors.white : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              VenirePreviewTarget(
+                id: 'palette',
+                child: SizedBox(
+                  width: 128,
                   child: PtiloRealArtworkPreviewCard(
                     store: _store,
                     infoStyle: PtiloCardInfoStyle.overlay,
                     aspectMode: PtiloCardAspectMode.square,
                     artwork: ptiloSamplePreviewArtwork,
-                    maxWidth: 132,
-                    minWidth: 110,
-                    height: 132,
+                    maxWidth: 128,
+                    minWidth: 108,
+                    height: 128,
                     centered: false,
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 10,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        activePreset.label(VenireUiStringsScope.of(context)),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: tt.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 10,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      activePreset.label(VenireUiStringsScope.of(context)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
                       ),
-                      const SizedBox(height: 6),
-                      Wrap(
+                    ),
+                    const SizedBox(height: 6),
+                    VenirePreviewTarget(
+                      id: 'pack',
+                      child: Wrap(
                         spacing: 6,
                         runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           VenireAnimatedPill(
                             label: t.ptilo.bookmark,
                             selected: true,
                             onTap: () {},
                           ),
-                          VenireAnimatedPill(
-                            label: ptiloL10n(context, '探索', 'Discover'),
-                            selected: false,
-                            onTap: () {},
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          swatchDot(scheme.primary),
-                          const SizedBox(width: 5),
-                          swatchDot(scheme.secondary),
-                          const SizedBox(width: 5),
-                          swatchDot(scheme.tertiary),
-                          const Spacer(),
                           PtiloMiniBadgePill(
-                            text: isEnergy ? 'Energy' : 'M3E',
+                            text: isEnergy ? 'EnergyUI' : 'M3E',
                             bg: scheme.primaryContainer,
                             fg: scheme.onPrimaryContainer,
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        swatchDot(scheme.primary),
+                        const SizedBox(width: 5),
+                        swatchDot(scheme.secondary),
+                        const SizedBox(width: 5),
+                        swatchDot(scheme.tertiary),
+                        const Spacer(),
+                        VenirePreviewTarget(
+                          id: 'contrast',
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: contrast == 'high'
+                                    ? scheme.onSurface
+                                    : scheme.outlineVariant,
+                              ),
+                            ),
+                            child: Text(
+                              switch (contrast) {
+                                'high' => ptiloL10n(context, '高对比', 'High'),
+                                'medium' => ptiloL10n(context, '中对比', 'Med'),
+                                _ => ptiloL10n(context, '标准', 'Std'),
+                              },
+                              style: tt.labelSmall?.copyWith(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ),
-      ],
+        ],
+      ),
     );
 
     return VenireSettingsLivePreview(

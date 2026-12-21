@@ -133,55 +133,6 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
     final stage = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            VenirePreviewTarget(
-              id: 'footprint',
-              child: VenireStageStatusChip(
-                label: _recordHistory
-                    ? t.ptilo.browse_stage_footprint
-                    : t.ptilo.browse_stage_footprint_off,
-                icon: Icons.history_rounded,
-                emphasized: _recordHistory,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'private',
-              child: VenireStageStatusChip(
-                label: _privateByDefault
-                    ? t.ptilo.browse_stage_private
-                    : t.ptilo.browse_stage_public,
-                icon: _privateByDefault
-                    ? Icons.lock_rounded
-                    : Icons.public_rounded,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'follow',
-              child: VenireStageStatusChip(
-                label: t.ptilo.browse_stage_followed,
-                icon: Icons.person_add_alt_1_rounded,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'related',
-              child: VenireStageStatusChip(
-                label: t.ptilo.browse_stage_related_inserted,
-                icon: Icons.auto_awesome_rounded,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'filter',
-              child: VenireStageStatusChip(
-                label: ptiloL10n(context, '隐藏已收藏', 'Hide bookmarked'),
-                icon: Icons.filter_alt_rounded,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
         if (visible.isEmpty)
           SizedBox(
             height: 80,
@@ -194,31 +145,63 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
           )
         else
           VenirePreviewTarget(
-            id: 'unbookmark',
+            id: 'footprint',
             child: SizedBox(
-            height: 92,
-            child: ListView.separated(
-              key: const ValueKey('browse_stage_list'),
-              scrollDirection: Axis.horizontal,
-              itemCount: visible.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final card = visible[index];
-                return _SandboxCard(
-                  key: ValueKey('browse_stage_card_${card.seed}'),
-                  seed: card.seed,
-                  bookmarked: _bookmarked.contains(card.seed),
-                  private: _private.contains(card.seed),
-                  followed: _followed.contains(card.seed),
-                  viewed: _viewed.contains(card.seed),
-                  relatedInserted: _related.contains(card.seed),
-                  onView: () => _view(card.seed),
-                  onToggleBookmark: () => _toggleBookmark(card.seed),
-                );
-              },
+              height: 98,
+              child: ListView.separated(
+                key: const ValueKey('browse_stage_list'),
+                scrollDirection: Axis.horizontal,
+                itemCount: visible.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final card = visible[index];
+                  return _SandboxCard(
+                    key: ValueKey('browse_stage_card_${card.seed}'),
+                    seed: card.seed,
+                    bookmarked: _bookmarked.contains(card.seed),
+                    private: _private.contains(card.seed),
+                    followed: _followed.contains(card.seed),
+                    viewed: _viewed.contains(card.seed),
+                    relatedInserted: _related.contains(card.seed),
+                    onView: () => _view(card.seed),
+                    onToggleBookmark: () => _toggleBookmark(card.seed),
+                  );
+                },
+              ),
             ),
           ),
+        const SizedBox(height: 8),
+        VenirePreviewTarget(
+          id: 'follow',
+          child: Row(
+            children: [
+              const VenireCreatorAvatar(name: 'Artist', size: 22),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _followOnBookmark
+                      ? t.ptilo.browse_stage_followed
+                      : ptiloL10n(
+                          context,
+                          '收藏时保持当前关注状态',
+                          'Keep follow state on bookmark',
+                        ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              if (_insertRelated)
+                Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 14,
+                  color: scheme.primary,
+                ),
+            ],
           ),
+        ),
         if (_blockedNotice) ...[
           const SizedBox(height: 8),
           Row(
@@ -254,41 +237,44 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
       ],
     );
 
-    final controls = Row(
-      children: [
-        Text(
-          t.ptilo.browse_stage_context,
-          style: tt.labelMedium?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: PtiloConnectedPillGroup<String>(
-              expand: false,
-              selectedValue: _scene,
-              onSelected: (v) => setState(() => _scene = v),
-              options: [
-                (
-                  value: 'rank',
-                  label: t.ptilo.browse_stage_ctx_rank,
-                  icon: Icons.leaderboard_rounded,
-                ),
-                (
-                  value: 'recommend',
-                  label: t.ptilo.browse_stage_ctx_recommend,
-                  icon: Icons.auto_awesome_rounded,
-                ),
-                (
-                  value: 'search',
-                  label: t.ptilo.browse_stage_ctx_search,
-                  icon: Icons.search_rounded,
-                ),
-              ],
+    final controls = VenirePreviewTarget(
+      id: 'filter',
+      child: Row(
+        children: [
+          Text(
+            t.ptilo.browse_stage_context,
+            style: tt.labelMedium?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: PtiloConnectedPillGroup<String>(
+                expand: false,
+                selectedValue: _scene,
+                onSelected: (v) => setState(() => _scene = v),
+                options: [
+                  (
+                    value: 'rank',
+                    label: t.ptilo.browse_stage_ctx_rank,
+                    icon: Icons.leaderboard_rounded,
+                  ),
+                  (
+                    value: 'recommend',
+                    label: t.ptilo.browse_stage_ctx_recommend,
+                    icon: Icons.auto_awesome_rounded,
+                  ),
+                  (
+                    value: 'search',
+                    label: t.ptilo.browse_stage_ctx_search,
+                    icon: Icons.search_rounded,
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
 
     void set(String key, bool v) => unawaited(_store.setValue(key, v));

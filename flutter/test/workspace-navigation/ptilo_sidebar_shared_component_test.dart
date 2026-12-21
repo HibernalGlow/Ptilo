@@ -212,9 +212,17 @@ void main() {
           (widget) =>
               widget is Material &&
               widget.color == themeSurface &&
-              widget.borderRadius == BorderRadius.circular(24),
+              widget.borderRadius == BorderRadius.zero,
         );
         expect(rightPaneMaterial, findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Padding &&
+                widget.padding == const EdgeInsets.only(right: 10, bottom: 10),
+          ),
+          findsNothing,
+        );
 
         await store.setValues({'appearance.sidebarMaterial': false});
         await tester.pumpAndSettle();
@@ -223,6 +231,15 @@ void main() {
         expect(sidebar.materialOpacity, 0.31);
         windowScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
         expect(windowScaffold.backgroundColor, surfaceContainer);
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Material &&
+                widget.color == themeSurface &&
+                widget.borderRadius == BorderRadius.circular(24),
+          ),
+          findsOneWidget,
+        );
       });
     }
 

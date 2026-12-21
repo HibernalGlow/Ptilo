@@ -137,7 +137,10 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
               settingsStore: _settingsStore,
               workspaceId: entry.workspaceId,
               sourceId: entry.sourceId,
-              feeds: PtiloSiteProtocol.forSource(entry.sourceId).home,
+              feeds:
+                  PtiloSiteProtocol.forSource(entry.sourceId).home.isNotEmpty
+                  ? PtiloSiteProtocol.forSource(entry.sourceId).home
+                  : const [PtiloHomeFeed.latest],
               active:
                   _activeTab == PtiloTab.recommend &&
                   usePluginHome &&
@@ -253,154 +256,190 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
             isPhone: isPhone,
           )
         : null;
-    final main = Stack(
-      fit: StackFit.expand,
-      children: [
-        // Keep the retained tabs under the same parent when Settings hides
-        // the inspector. Moving the whole tree also reparents macOS AX nodes.
-        if (!_tabDetails.containsKey(activeTab))
-          PtiloDockedDetailRow(
-            showSidebar: placeholderPlacement != null,
-            placement: placeholderPlacement ?? PtiloDetailPlacement.dockedRight,
-            sidebarWidth: placeholderSidebarWidth,
+    _tabDetailHostKeys.removeWhere((tab, _) => !_tabDetails.containsKey(tab));
+    final activeDetailEntry = _tabDetails[activeTab];
+    final activeDetailPlacement = activeDetailEntry == null
+        ? null
+        : resolvePtiloDetailPlacement(
+            presentationStyle: detailZoneConfig.presentationStyle,
+            sidebarSide: detailZoneConfig.sidebarSide,
+            sidebarPinned: detailZoneConfig.sidebarPinned,
+            autoAdaptForNarrowWidth: detailZoneConfig.autoAdaptForNarrowWidth,
+            narrowWidthFallbackStyle: detailZoneConfig.narrowWidthFallbackStyle,
             availableWidth: availableWidth,
-            onResizeDelta: (delta) => _updatePlaceholderSidebarWidth(
-              delta,
-              detailZoneConfig.sidebarWidth,
-            ),
-            onResizeEnd: () {
-              final width = _placeholderSidebarWidth;
-              if (width == null) return;
-              final current = loadPtiloDetailCustomization(_settingsStore);
-              final next = current.updateEffectiveForContext(
-                PtiloDetailContextIds.fromMainTab(activeTab),
-                (c) => c.copyWith(sidebarWidth: width),
-              );
-              savePtiloDetailCustomization(_settingsStore, next);
-            },
-            onCollapseSidebar: _collapseDetailSidebarPlaceholder,
-            detail: PtiloIllustInspectorPlaceholder(
-              sidebarSide: detailZoneConfig.sidebarSide,
-            ),
-            background: mainFeedSurface,
-          ),
-        for (final entry in _tabDetails.entries)
-          PtiloRetainedSurface(
-            key: ValueKey(entry.key),
-            visible: entry.key == activeTab,
-            child: VenireEnergyScope(
-              family: entry.key.energyFamily,
-              // 预测性返回由详情宿主自身挂载：非停靠形态只缩放详情层，
-              // 真实列表留在缩放层之下作为目的地预览（修复侧滑黑底）。
-              child: PtiloWebMediaDetailLifecycle(
-                artworks: [
-                  for (final tabEntry in entry.value.tabs) tabEntry.artwork,
-                ],
-                child: PtiloLiveDetailHost(
-                  availableWidth: availableWidth,
-                  predictiveBackEnabled: !focused && entry.key == activeTab,
-                  predictiveBackAnimated: predictiveBackEnabled,
-                  artwork: entry.value.active.artwork,
-                  controller: _controller,
-                  settingsStore: _settingsStore,
-                  detailContextId: PtiloDetailContextIds.fromMainTab(entry.key),
-                  isPhone: isPhone,
-                  initialPage: entry.value.active.page,
-                  detailTabs: [
-                    for (final tabEntry in entry.value.tabs)
-                      VenireSideDetailTab(
-                        id: _PtiloTabDetailStack.tabIdOf(tabEntry.artwork),
-                        label: tabEntry.artwork.title.trim().isEmpty
-                            ? t.ptilo.detail_untitled
-                            : tabEntry.artwork.title.trim(),
-                        leading: VenireSideDetailTabCover(
-                          fallbackIcon: Icons.image_rounded,
-                          child: PtiloAsyncImage(
-                            url: tabEntry.artwork.cardThumbnailUrl,
-                            client: _controller.client,
-                            isThumbnail: true,
-                            decodeLogicalWidth: 64,
-                            headers: tabEntry.artwork.mediaHeaders.isEmpty
-                                ? null
-                                : tabEntry.artwork.mediaHeaders,
-                            fallbackTopColor: tabEntry.artwork.topColor,
-                            fallbackBottomColor: tabEntry.artwork.bottomColor,
-                          ),
-                        ),
-                        closable: true,
-                        itemKey: ValueKey(
-                          'ptilo_detail_tab_${tabEntry.artwork.sourceId}_${tabEntry.artwork.id}',
-                        ),
+            sidebarWidth: placeholderSidebarWidth,
+            isPhone: isPhone,
+          );
+
+    Widget buildTabDetailHost(PtiloTab tab, _PtiloTabDetailStack stack) {
+      return KeyedSubtree(
+        key: _tabDetailHostKeys.putIfAbsent(tab, GlobalKey.new),
+        child: VenireEnergyScope(
+          family: tab.energyFamily,
+          child: PtiloWebMediaDetailLifecycle(
+            artworks: [for (final tabEntry in stack.tabs) tabEntry.artwork],
+            child: PtiloLiveDetailHost(
+              availableWidth: availableWidth,
+              predictiveBackEnabled: !focused && tab == activeTab,
+              predictiveBackAnimated: predictiveBackEnabled,
+              artwork: stack.active.artwork,
+              controller: _controller,
+              settingsStore: _settingsStore,
+              detailContextId: PtiloDetailContextIds.fromMainTab(tab),
+              isPhone: isPhone,
+              initialPage: stack.active.page,
+              detailTabs: [
+                for (final tabEntry in stack.tabs)
+                  VenireSideDetailTab(
+                    id: _PtiloTabDetailStack.tabIdOf(tabEntry.artwork),
+                    label: tabEntry.artwork.title.trim().isEmpty
+                        ? t.ptilo.detail_untitled
+                        : tabEntry.artwork.title.trim(),
+                    leading: VenireSideDetailTabCover(
+                      fallbackIcon: Icons.image_rounded,
+                      child: PtiloAsyncImage(
+                        url: tabEntry.artwork.cardThumbnailUrl,
+                        client: _controller.client,
+                        isThumbnail: true,
+                        decodeLogicalWidth: 64,
+                        headers: tabEntry.artwork.mediaHeaders.isEmpty
+                            ? null
+                            : tabEntry.artwork.mediaHeaders,
+                        fallbackTopColor: tabEntry.artwork.topColor,
+                        fallbackBottomColor: tabEntry.artwork.bottomColor,
                       ),
-                  ],
-                  activeDetailTabId: _PtiloTabDetailStack.tabIdOf(
-                    entry.value.active.artwork,
+                    ),
+                    closable: true,
+                    itemKey: ValueKey(
+                      'ptilo_detail_tab_${tabEntry.artwork.sourceId}_${tabEntry.artwork.id}',
+                    ),
                   ),
-                  onSelectDetailTab: (tabId) =>
-                      _selectTabDetailById(entry.key, tabId),
-                  onCloseDetailTab: (tabId) =>
-                      _closeTabDetailById(entry.key, tabId),
-                  onCloseOtherDetailTabs: (tabId) =>
-                      _closeOtherTabDetails(entry.key, tabId),
-                  onCloseDetailTabsToRight: (tabId) =>
-                      _closeTabDetailsToRight(entry.key, tabId),
-                  onReorderDetailTabs: (oldIndex, newIndex) =>
-                      _reorderTabDetails(entry.key, oldIndex, newIndex),
-                  onCloseAllDetailTabs: () => _closeAllTabDetails(entry.key),
-                  onActivePageChanged: (page) =>
-                      _updateActiveTabDetailPage(entry.key, page),
-                  onSwitchPreviousArtwork: _canStepTabDetail(entry.key, -1)
-                      ? () => _stepTabDetail(entry.key, -1)
-                      : null,
-                  onSwitchNextArtwork: _canStepTabDetail(entry.key, 1)
-                      ? () => _stepTabDetail(entry.key, 1)
-                      : null,
-                  background: entry.key == activeTab
-                      ? mainFeedSurface
-                      : const SizedBox.expand(),
-                  onClose: () => _closeActiveTabDetail(entry.key),
-                  onPinToBubble: () {
-                    final activeEntry = entry.value.active;
-                    _closeActiveTabDetail(entry.key);
-                    _controller.pinArtworkToBubble(
-                      activeEntry.artwork,
-                      page: activeEntry.page,
-                    );
-                  },
-                  onOpenArtwork: (art, {int page = 0}) => _openDetailInTab(
-                    entry.key,
-                    art,
-                    page: page,
-                    preserveExistingTabs: true,
-                  ),
-                  onOpenTagSearch: entry.key == PtiloTab.search
-                      ? (tag) => _controller.openDetailTagSearch(
-                          tag,
-                          entry.value.active.artwork,
-                        )
-                      : _openTagSearch,
-                  onSearchTagFromMenu: (tag) {
-                    if (entry.key != PtiloTab.search &&
-                        !_settingsStore.boolValue(
-                          'navigation.tagSearchInBubble',
-                          true,
-                        )) {
-                      _openTagSearch(tag);
-                      return;
-                    }
-                    _controller.openDetailTagSearch(
-                      tag,
-                      entry.value.active.artwork,
-                    );
-                  },
-                  onHandoffToRossi: _handoffToRossiReader,
-                  onHandoffWorks: _handoffWorks,
-                  onHandoffNovel: handoffNovelForTest,
-                ),
+              ],
+              activeDetailTabId: _PtiloTabDetailStack.tabIdOf(
+                stack.active.artwork,
               ),
+              onSelectDetailTab: (tabId) => _selectTabDetailById(tab, tabId),
+              onCloseDetailTab: (tabId) => _closeTabDetailById(tab, tabId),
+              onCloseOtherDetailTabs: (tabId) =>
+                  _closeOtherTabDetails(tab, tabId),
+              onCloseDetailTabsToRight: (tabId) =>
+                  _closeTabDetailsToRight(tab, tabId),
+              onReorderDetailTabs: (oldIndex, newIndex) =>
+                  _reorderTabDetails(tab, oldIndex, newIndex),
+              onCloseAllDetailTabs: () => _closeAllTabDetails(tab),
+              onActivePageChanged: (page) =>
+                  _updateActiveTabDetailPage(tab, page),
+              onSwitchPreviousArtwork: _canStepTabDetail(tab, -1)
+                  ? () => _stepTabDetail(tab, -1)
+                  : null,
+              onSwitchNextArtwork: _canStepTabDetail(tab, 1)
+                  ? () => _stepTabDetail(tab, 1)
+                  : null,
+              onClose: () => _closeActiveTabDetail(tab),
+              onPinToBubble: () {
+                final activeEntry = stack.active;
+                _closeActiveTabDetail(tab);
+                _controller.pinArtworkToBubble(
+                  activeEntry.artwork,
+                  page: activeEntry.page,
+                );
+              },
+              onOpenArtwork: (art, {int page = 0}) => _openDetailInTab(
+                tab,
+                art,
+                page: page,
+                preserveExistingTabs: true,
+              ),
+              onOpenTagSearch: tab == PtiloTab.search
+                  ? (tag) =>
+                        _controller.openDetailTagSearch(tag, stack.active.artwork)
+                  : _openTagSearch,
+              onSearchTagFromMenu: (tag) {
+                if (tab != PtiloTab.search &&
+                    !_settingsStore.boolValue(
+                      'navigation.tagSearchInBubble',
+                      true,
+                    )) {
+                  _openTagSearch(tag);
+                  return;
+                }
+                _controller.openDetailTagSearch(tag, stack.active.artwork);
+              },
+              onHandoffToRossi: _handoffToRossiReader,
+              onHandoffWorks: _handoffWorks,
+              onHandoffNovel: handoffNovelForTest,
             ),
           ),
-      ],
+        ),
+      );
+    }
+
+    final activeIsDocked =
+        activeDetailEntry != null &&
+        activeDetailPlacement != null &&
+        activeDetailPlacement.isDocked;
+    final activeIsOverlay =
+        activeDetailEntry != null &&
+        activeDetailPlacement != null &&
+        !activeDetailPlacement.isDocked;
+    final dockedPlacement = activeIsDocked
+        ? activeDetailPlacement
+        : (activeDetailEntry == null ? placeholderPlacement : null);
+    final Widget? dockedDetail = activeIsDocked
+        ? PtiloRetainedSurface(
+            key: ValueKey('docked_${activeTab.name}'),
+            visible: true,
+            child: buildTabDetailHost(activeTab, activeDetailEntry),
+          )
+        : (activeDetailEntry == null && placeholderPlacement != null
+              ? PtiloIllustInspectorPlaceholder(
+                  sidebarSide: detailZoneConfig.sidebarSide,
+                )
+              : null);
+    final overlayEntries = [
+      for (final entry in _tabDetails.entries)
+        if (!(activeIsDocked && entry.key == activeTab)) entry,
+    ];
+    final Widget? overlay = overlayEntries.isEmpty
+        ? null
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              for (final entry in overlayEntries)
+                PtiloRetainedSurface(
+                  key: ValueKey(entry.key),
+                  visible: activeIsOverlay && entry.key == activeTab,
+                  child: buildTabDetailHost(entry.key, entry.value),
+                ),
+            ],
+          );
+    void persistSidebarWidth() {
+      final width = _placeholderSidebarWidth;
+      if (width == null) return;
+      final current = loadPtiloDetailCustomization(_settingsStore);
+      final next = current.updateEffectiveForContext(
+        PtiloDetailContextIds.fromMainTab(activeTab),
+        (c) => c.copyWith(sidebarWidth: width),
+      );
+      savePtiloDetailCustomization(_settingsStore, next);
+      _updateWorkspace(() => _placeholderSidebarWidth = null);
+    }
+
+    // mainFeedSurface 终身固定在 PtiloDetailStage 槽位 0，绝不随详情开关或形态切换而迁移/失活。
+    final main = PtiloDetailStage(
+      background: mainFeedSurface,
+      dockedPlacement: dockedPlacement,
+      sidebarWidth: placeholderSidebarWidth,
+      availableWidth: availableWidth,
+      dockedDetail: dockedDetail,
+      onResizeSidebarDelta: (delta) =>
+          _updatePlaceholderSidebarWidth(delta, detailZoneConfig.sidebarWidth),
+      onResizeSidebarEnd: persistSidebarWidth,
+      onCollapseSidebar: activeIsDocked
+          ? () => _closeActiveTabDetail(activeTab)
+          : _collapseDetailSidebarPlaceholder,
+      overlay: overlay,
+      overlayInteractive: activeIsOverlay,
     );
     final stageStyle = switch (_settingsStore.stringValue(
       'navigation.floatingStageStyle',

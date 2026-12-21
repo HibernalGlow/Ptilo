@@ -23,6 +23,9 @@ class PtiloArtistMixState {
   /// handle key -> state (`ok|timeout|rate_limited|error`).
   Map<String, String> sourceStates = const {};
 
+  /// Monotonic generation counter to drop stale in-flight `artist.works` replies.
+  int requestSeq = 0;
+
   String? get focused =>
       savedSelection != null && selected.length == 1 ? selected.first : null;
 }
@@ -30,6 +33,120 @@ class PtiloArtistMixState {
 extension PtiloWorkspaceArtistMixLoads on PtiloWorkspaceController {
   PtiloArtistMixState artistMix(String artistId) =>
       externalArtistCaches.mix.putIfAbsent(artistId, PtiloArtistMixState.new);
+
+  static final RegExp _numericPixivIdRe = RegExp(r'^\d+$');
+
+  String _normalizePixivArtistNumericId(String id) {
+    final trimmed = id.trim();
+    final raw = trimmed.startsWith('artist:')
+        ? trimmed.substring('artist:'.length).trim()
+        : trimmed;
+    return _numericPixivIdRe.hasMatch(raw) ? raw : '';
+  }
+
+  bool _isPixivArtistWorkspace(String artistId) =>
+      !artistId.startsWith('booru:') &&
+      !artistId.startsWith('x:') &&
+      _normalizePixivArtistNumericId(artistId).isNotEmpty;
+
+  bool _isPixivMixHandle(
+    String handle, [
+    Map<String, String> labels = const {},
+  ]) {
+    if ((labels[handle] ?? '').trim().toLowerCase() == 'pixiv') return true;
+    return _isPixivArtistWorkspace(handle);
+  }
+
+  String? _primaryMixHandle(
+    String artistId,
+    List<String> handles,
+    Map<String, String> labels,
+  ) {
+    if (handles.contains(artistId)) return artistId;
+    if (_isPixivArtistWorkspace(artistId)) {
+      final targetUid = _normalizePixivArtistNumericId(artistId);
+      for (final h in handles) {
+        if (_isPixivMixHandle(h, labels) &&
+            _normalizePixivArtistNumericId(h) == targetUid) {
+          return h;
+        }
+      }
+      for (final h in handles) {
+        if (_isPixivMixHandle(h, labels)) return h;
+      }
+    }
+    return null;
+  }
+
+  List<PtiloArtworkItem> _pixivIllustsForMixHandle(
+    String artistId,
+    String handle,
+  ) {
+    final direct = artistIllustsCache[handle];
+    if (direct != null) return direct;
+    if (!handle.startsWith('artist:')) {
+      final prefixed = artistIllustsCache['artist:$handle'];
+      if (prefixed != null) return prefixed;
+    } else {
+      final bare = artistIllustsCache[handle.substring('artist:'.length)];
+      if (bare != null) return bare;
+    }
+    final uid = _normalizePixivArtistNumericId(handle);
+    if (uid.isNotEmpty && uid == _normalizePixivArtistNumericId(artistId)) {
+      return artistIllustsCache[artistId] ?? const [];
+    }
+    return const [];
+  }
+
+  /// Whether multi-site mixing is actively overriding the workspace's native
+  /// single-site feed. Staying on only the current page's own source keeps the
+  /// native feed active while leaving the source bar visible for opt-in.
+  bool isArtistMixActive(String artistId) {
+    final mix = artistMix(artistId);
+    if (mix.handles.length < 2) return false;
+    if (mix.focused != null) return true;
+    if (mix.selected.isEmpty) return false;
+    if (mix.selected.length > 1) return true;
+    final primary = _primaryMixHandle(artistId, mix.handles, mix.handleLabels);
+    if (primary != null && mix.selected.single == primary) return false;
+    return true;
+  }
+
+  void _resetArtistMixToPrimaryOnly(String artistId) {
+    final mix = artistMix(artistId);
+    mix.requestSeq++;
+    mix.savedSelection = null;
+    mix.query = '';
+    mix.favoritesOnly = false;
+    mix.page = 1;
+    mix.cursor = null;
+    mix.items = const [];
+    mix.alsoOn = const {};
+    mix.sourceStates = const {};
+    mix.loading = false;
+    final primary = _primaryMixHandle(artistId, mix.handles, mix.handleLabels);
+    mix.selected = primary != null ? {primary} : {};
+  }
+
+  void syncPixivIllustsIntoActiveMix(String artistId) {
+    if (!isArtistMixActive(artistId)) return;
+    final mix = artistMix(artistId);
+    final selectedPixiv = mix.selected
+        .where((h) => _isPixivMixHandle(h, mix.handleLabels))
+        .toList(growable: false);
+    if (selectedPixiv.isEmpty) return;
+    final pixivItems = <PtiloArtworkItem>[
+      for (final h in selectedPixiv) ..._pixivIllustsForMixHandle(artistId, h),
+    ];
+    if (pixivItems.isEmpty) return;
+    final existingIds = {for (final item in mix.items) item.id};
+    final missing = [
+      for (final item in pixivItems)
+        if (existingIds.add(item.id)) item,
+    ];
+    if (missing.isEmpty) return;
+    mix.items = [...missing, ...mix.items];
+  }
 
   PtiloArtistIdentitySnapshot? artistIdentity(String artistId) =>
       externalArtistCaches.identities[artistId];
@@ -148,19 +265,35 @@ extension PtiloWorkspaceArtistMixLoads on PtiloWorkspaceController {
       if (list is List) {
         final mix = artistMix(artistId);
         final ids = <String>[];
+        final seenNormalized = <String>{};
         final labels = <String, String>{};
         for (final h in list.whereType<Map>()) {
-          final id = '${h['workspaceId'] ?? ''}';
+          final id = '${h['workspaceId'] ?? ''}'.trim();
           final conf = (h['confidence'] as num?)?.toDouble() ?? 0;
           if (id.isEmpty || conf < 0.5) continue; // suggestions need manual merge
+          final engine = '${h['engine'] ?? id}'.trim();
+          final normKey = engine.toLowerCase() == 'pixiv'
+              ? 'pixiv:${_normalizePixivArtistNumericId(id)}'
+              : id.toLowerCase();
+          if (!seenNormalized.add(normKey)) continue;
           ids.add(id);
-          labels[id] = '${h['engine'] ?? id}';
+          labels[id] = engine;
         }
         mix.handles = ids;
         mix.handleLabels = labels;
-        if (mix.selected.isEmpty) mix.selected = ids.toSet();
+        final primary = _primaryMixHandle(artistId, ids, labels);
+        if (mix.selected.isEmpty) {
+          mix.selected = primary != null ? {primary} : ids.toSet();
+        } else {
+          mix.selected = mix.selected.where(ids.contains).toSet();
+          if (mix.selected.isEmpty) {
+            mix.selected = primary != null ? {primary} : ids.toSet();
+          }
+        }
         _notifyWorkspaceListeners();
-        if (ids.length > 1 && mix.items.isEmpty) loadArtistMix(artistId);
+        if (isArtistMixActive(artistId) && mix.items.isEmpty) {
+          unawaited(loadArtistMix(artistId));
+        }
       } else {
         _notifyWorkspaceListeners();
       }
@@ -197,10 +330,12 @@ extension PtiloWorkspaceArtistMixLoads on PtiloWorkspaceController {
         ? explicitClean
         : resolvedPixivUserIdForArtist(artistId);
     if (uid != null && uid.isNotEmpty) {
+      final targetId = 'artist:$uid';
+      _resetArtistMixToPrimaryOnly(targetId);
       final title = displayName.trim().isNotEmpty
           ? displayName.trim()
           : 'Pixiv #$uid';
-      openArtistBubble('artist:$uid', title);
+      openArtistBubble(targetId, title);
       return;
     }
     final cachedName = artistIdentity(artistId)?.displayName.trim() ?? '';
@@ -221,8 +356,10 @@ extension PtiloWorkspaceArtistMixLoads on PtiloWorkspaceController {
   Future<void> openArtistPlatformIdentity(PtiloArtistPlatformId item) async {
     final cleanId = item.nativeId.trim();
     if (item.platform == 'pixiv' && RegExp(r'^\d+$').hasMatch(cleanId)) {
+      final targetId = 'artist:$cleanId';
+      _resetArtistMixToPrimaryOnly(targetId);
       openArtistBubble(
-        'artist:$cleanId',
+        targetId,
         item.displayLabel.isNotEmpty ? item.displayLabel : 'Pixiv #$cleanId',
       );
       return;
@@ -345,30 +482,60 @@ extension PtiloWorkspaceArtistMixLoads on PtiloWorkspaceController {
 
   void _reloadMix(String artistId) {
     final mix = artistMix(artistId);
+    mix.requestSeq++;
     mix.cursor = null;
     mix.page = 1;
     mix.items = const [];
-    loadArtistMix(artistId);
+    mix.alsoOn = const {};
+    mix.sourceStates = const {};
+    mix.loading = false;
+    if (!isArtistMixActive(artistId)) {
+      mix.query = '';
+      mix.favoritesOnly = false;
+      _notifyWorkspaceListeners();
+      if (_isPixivArtistWorkspace(artistId) &&
+          !artistIllustsCache.containsKey(artistId) &&
+          !isArtistLoading(artistId)) {
+        unawaited(loadArtistWorkspace(artistId));
+      }
+      return;
+    }
+    _notifyWorkspaceListeners();
+    unawaited(loadArtistMix(artistId));
   }
 
   Future<void> loadArtistMix(String artistId, {bool more = false}) async {
     if (!isLiveBackend) return;
     final mix = artistMix(artistId);
-    if (mix.loading || mix.selected.isEmpty) return;
+    if (mix.selected.isEmpty) return;
+    if (more && mix.loading) return;
     if (more && mix.cursor == null && mix.items.isNotEmpty) return;
+    final seq = ++mix.requestSeq;
+    final selectedSnapshot = Set<String>.of(mix.selected);
     mix.loading = true;
     _notifyWorkspaceListeners();
     try {
+      final hasSelectedPixiv = selectedSnapshot.any(
+        (h) => _isPixivMixHandle(h, mix.handleLabels),
+      );
+      if (!more &&
+          hasSelectedPixiv &&
+          _isPixivArtistWorkspace(artistId) &&
+          !artistIllustsCache.containsKey(artistId) &&
+          !isArtistLoading(artistId)) {
+        await loadArtistWorkspace(artistId);
+        if (_disposed || mix.requestSeq != seq) return;
+      }
       final resp = await _safeCall(
         () => client.transport.invoke('artist.works', {
-          'handles': mix.selected.toList(),
+          'handles': selectedSnapshot.toList(),
           'sort': mix.sort,
           if (mix.query.trim().isNotEmpty) 'query': mix.query.trim(),
           if (more && mix.cursor != null) 'cursor': mix.cursor,
           'limit': 30,
         }),
       );
-      if (_disposed) return;
+      if (_disposed || mix.requestSeq != seq) return;
       final raw = resp?.result is Map
           ? ((resp!.result as Map)['data'] ?? resp.result)
           : null;
@@ -377,23 +544,45 @@ extension PtiloWorkspaceArtistMixLoads on PtiloWorkspaceController {
           .whereType<Map>()
           .map((m) => Map<String, Object?>.from(m))
           .toList();
-      final mapped = _mapSummaries(
-        rows.map(PtiloIllustSummary.fromJson).toList(),
-      );
+      final mapped = <PtiloArtworkItem>[];
       final also = Map<String, List<String>>.of(more ? mix.alsoOn : const {});
-      for (var i = 0; i < rows.length && i < mapped.length; i++) {
-        final a = rows[i]['alsoOn'];
+      for (final row in rows) {
+        final source = ptiloCanonicalSiteKey(row['sourceId'] as String?);
+        final PtiloArtworkItem? item;
+        if (source == 'pixiv') {
+          item = _mapSummaries([PtiloIllustSummary.fromJson(row)]).firstOrNull;
+        } else {
+          item = mapPtiloRustExternalItems(
+            sourceRegistry,
+            [row],
+            fallbackSourceId: source,
+            fallbackDisplayName: sourceCapabilities.displayNameOf(source),
+          ).map(externalWorkToArtworkItem).firstOrNull;
+        }
+        if (item == null) continue;
+        mapped.add(item);
+        final a = row['alsoOn'];
         if (a is List && a.isNotEmpty) {
-          also[mapped[i].id] = a.map((e) => '$e').toList();
+          also[item.id] = a.map((e) => '$e').toList();
         }
       }
       // Pixiv handles are served client-side from the existing caches.
       final pixiv = <PtiloArtworkItem>[
         if (!more)
-          for (final h in mix.selected)
-            if (!h.startsWith('booru:')) ...?artistIllustsCache[h],
+          for (final h in selectedSnapshot)
+            if (_isPixivMixHandle(h, mix.handleLabels))
+              ..._pixivIllustsForMixHandle(artistId, h),
       ];
-      mix.items = [...(more ? mix.items : const []), ...pixiv, ...mapped];
+      final merged = <PtiloArtworkItem>[];
+      final seenIds = <String>{};
+      for (final item in [
+        ...(more ? mix.items : const <PtiloArtworkItem>[]),
+        ...pixiv,
+        ...mapped,
+      ]) {
+        if (seenIds.add('${item.sourceId}:${item.id}')) merged.add(item);
+      }
+      mix.items = merged;
       mix.alsoOn = also;
       mix.cursor = raw['cursor'] as String?;
       mix.sourceStates = {
@@ -401,8 +590,10 @@ extension PtiloWorkspaceArtistMixLoads on PtiloWorkspaceController {
           '${s['handle']}': '${s['state']}',
       };
     } finally {
-      mix.loading = false;
-      if (!_disposed) _notifyWorkspaceListeners();
+      if (mix.requestSeq == seq) {
+        mix.loading = false;
+        if (!_disposed) _notifyWorkspaceListeners();
+      }
     }
   }
 }

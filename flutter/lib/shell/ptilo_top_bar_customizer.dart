@@ -29,7 +29,7 @@ Future<void> showPtiloTopBarCustomizer(
 }) {
   return VenireAdaptiveSheet.show<void>(
     context: context,
-    fitsContent: true,
+    fitsContent: false,
     builder: (sheetContext, _) => _PtiloTopBarCustomizerSheet(
       settingsStore: settingsStore,
       pageId: pageId,
@@ -46,6 +46,8 @@ Future<void> showPtiloTopBarCustomizer(
 }
 
 enum _CustomizerScope { currentPage, globalDefault }
+
+enum _CustomizerSection { layout, topBar, pageActions }
 
 class _PtiloTopBarCustomizerSheet extends StatefulWidget {
   const _PtiloTopBarCustomizerSheet({
@@ -83,6 +85,7 @@ class _PtiloTopBarCustomizerSheetState
   late MobileBubblePlacement _draftBubblePlacement;
   late _CustomizerScope _scope;
   late VenireActionRuleEditorMode _editorMode;
+  _CustomizerSection _section = _CustomizerSection.layout;
   int _previewSelectedTab = 0;
   bool _saving = false;
   bool _saveFailed = false;
@@ -234,7 +237,18 @@ class _PtiloTopBarCustomizerSheetState
     final topRules = _normalizedTopRules(cfg);
     final pageRules = _normalizedPageRules(cfg);
     final hasTabs = widget.sampleTabs != null && widget.sampleTabs!.isNotEmpty;
+    final hasTopBarSection =
+        widget.showBrandBarPreview && _effectiveTopBarSpecs.isNotEmpty;
     final hasPageActions = widget.pageActionSpecs.isNotEmpty;
+
+    final availableSections = <_CustomizerSection>[
+      _CustomizerSection.layout,
+      if (hasTopBarSection) _CustomizerSection.topBar,
+      if (hasPageActions) _CustomizerSection.pageActions,
+    ];
+    final activeSection = availableSections.contains(_section)
+        ? _section
+        : availableSections.first;
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -243,57 +257,64 @@ class _PtiloTopBarCustomizerSheetState
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // 紧凑单行顶栏标题 + 作用域切换（窄屏不折行）
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 16, 10),
-            child: VenireAdaptiveLabeledControlRow(
-              breakpoint: 360,
-              label: Row(
-                children: [
-                  GlyphIcon(AppGlyphs.sliders, size: 20, color: scheme.primary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '自定义顶部功能区',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+            padding: const EdgeInsets.fromLTRB(16, 0, 14, 6),
+            child: Row(
+              children: [
+                GlyphIcon(AppGlyphs.sliders, size: 18, color: scheme.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '顶部功能区',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                ],
-              ),
-              control: ConnectedButtonGroup.singleSelect<_CustomizerScope>(
-                size: ConnectedButtonSize.xs,
-                height: 32,
-                selected: _scope,
-                options: [
-                  ConnectedButtonOption(
-                    value: _CustomizerScope.currentPage,
-                    label: Text(widget.pageTitle),
-                  ),
-                  const ConnectedButtonOption(
-                    value: _CustomizerScope.globalDefault,
-                    label: Text('全局默认'),
-                  ),
-                ],
-                onChanged: (next) => setState(() => _scope = next),
-              ),
+                ),
+                const SizedBox(width: 8),
+                ConnectedButtonGroup.singleSelect<_CustomizerScope>(
+                  size: ConnectedButtonSize.xs,
+                  height: 30,
+                  selected: _scope,
+                  options: [
+                    ConnectedButtonOption(
+                      value: _CustomizerScope.currentPage,
+                      label: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 92),
+                        child: Text(
+                          widget.pageTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    const ConnectedButtonOption(
+                      value: _CustomizerScope.globalDefault,
+                      label: Text('全局'),
+                    ),
+                  ],
+                  onChanged: (next) => setState(() => _scope = next),
+                ),
+              ],
             ),
           ),
+          // 超紧凑单行覆盖状态提示条
           if (_scope == _CustomizerScope.currentPage)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
+                  horizontal: 10,
+                  vertical: 5,
                 ),
                 decoration: BoxDecoration(
                   color: _isPageOverridden
-                      ? scheme.primaryContainer.withValues(alpha: 0.45)
+                      ? scheme.primaryContainer.withValues(alpha: 0.42)
                       : scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   children: [
@@ -301,43 +322,36 @@ class _PtiloTopBarCustomizerSheetState
                       _isPageOverridden
                           ? Icons.layers_rounded
                           : Icons.link_rounded,
-                      size: 16,
+                      size: 14,
                       color: _isPageOverridden
                           ? scheme.primary
                           : scheme.onSurfaceVariant,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         _isPageOverridden
-                            ? '「${widget.pageTitle}」已启用独立覆盖'
-                            : '「${widget.pageTitle}」当前继承全局默认，修改任意项将自动独立覆盖',
-                        style: textTheme.labelMedium?.copyWith(
+                            ? '「${widget.pageTitle}」已独立覆盖'
+                            : '继承全局默认，修改即自动独立覆盖',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.labelSmall?.copyWith(
                           color: _isPageOverridden
                               ? scheme.onSurface
                               : scheme.onSurfaceVariant,
+                          fontWeight: _isPageOverridden
+                              ? FontWeight.w600
+                              : FontWeight.w500,
                         ),
                       ),
                     ),
-                    if (_isPageOverridden)
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                        ),
-                        onPressed: () => setState(
-                          () =>
-                              _draft = _draft.clearPageOverride(widget.pageId),
-                        ),
-                        child: const Text('恢复默认'),
-                      ),
                   ],
                 ),
               ),
             ),
-          // 实时交互预览卡片（固定在顶部，调整下方任何选项即时响应）
+          // 实时交互预览卡片（紧凑留白，固定在顶部实时反馈）
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
             child: _LivePreviewCard(
               pageId: widget.pageId,
               config: cfg,
@@ -352,140 +366,54 @@ class _PtiloTopBarCustomizerSheetState
               onSelectTab: (idx) => setState(() => _previewSelectedTab = idx),
             ),
           ),
+          // 紧凑分区切换条（一屏直达，告别移动端长距离翻找）
+          if (availableSections.length > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ConnectedButtonGroup.singleSelect<_CustomizerSection>(
+                  key: const ValueKey('ptilo_top_bar_section_switcher'),
+                  size: ConnectedButtonSize.xs,
+                  height: 32,
+                  selected: activeSection,
+                  options: [
+                    for (final s in availableSections)
+                      ConnectedButtonOption(
+                        key: ValueKey('ptilo_top_bar_section_${s.name}'),
+                        value: s,
+                        icon: VenireAutoGlyphIcon.fromIconData(switch (s) {
+                          _CustomizerSection.layout => Icons.tune_rounded,
+                          _CustomizerSection.topBar => Icons.web_asset_rounded,
+                          _CustomizerSection.pageActions =>
+                            Icons.widgets_outlined,
+                        }, size: 15),
+                        label: Text(switch (s) {
+                          _CustomizerSection.layout => '布局',
+                          _CustomizerSection.topBar => '顶栏按钮',
+                          _CustomizerSection.pageActions => '页面按钮',
+                        }),
+                      ),
+                  ],
+                  onChanged: (next) => setState(() => _section = next),
+                ),
+              ),
+            ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               children: [
-                _SectionTitle(title: '布局与形态'),
-                const SizedBox(height: 6),
-                Material(
-                  color: scheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(18),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      if (widget.showBrandBarPreview) ...[
-                        VenireSwitchListTile(
-                          dense: true,
-                          title: const Text('顶栏嵌入搜索框'),
-                          subtitle: const Text('在右上角功能区左侧展示可输入的搜索栏'),
-                          value: cfg.showSearchBox,
-                          onChanged: (v) => _updateActiveConfig(
-                            (c) => c.copyWith(showSearchBox: v),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                          child: VenireAdaptiveLabeledControlRow(
-                            label: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '工作区气泡摆位',
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  '选择「嵌入顶栏」时将占用气泡虚位',
-                                  style: textTheme.labelSmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            control:
-                                ConnectedButtonGroup.singleSelect<
-                                  MobileBubblePlacement
-                                >(
-                                  size: ConnectedButtonSize.xs,
-                                  height: 30,
-                                  selected: _draftBubblePlacement,
-                                  options: const [
-                                    ConnectedButtonOption(
-                                      value: MobileBubblePlacement.inTopBar,
-                                      label: Text('嵌入顶栏'),
-                                    ),
-                                    ConnectedButtonOption(
-                                      value: MobileBubblePlacement.inBottomDock,
-                                      label: Text('嵌入底栏'),
-                                    ),
-                                    ConnectedButtonOption(
-                                      value: MobileBubblePlacement
-                                          .floatingAboveDock,
-                                      label: Text('悬浮上方'),
-                                    ),
-                                  ],
-                                  onChanged: (next) {
-                                    if (!_saving) {
-                                      setState(
-                                        () => _draftBubblePlacement = next,
-                                      );
-                                    }
-                                  },
-                                ),
-                          ),
-                        ),
-                      ],
-                      if (widget.supportsMergeRows &&
-                          (hasTabs || hasPageActions))
-                        VenireSwitchListTile(
-                          dense: true,
-                          title: const Text('合并功能区为单行'),
-                          subtitle: const Text('将分段 Tab 与连续动作按钮组紧凑排布在同一行'),
-                          value: cfg.mergeHeaderRows,
-                          onChanged: (v) => _updateActiveConfig(
-                            (c) => c.copyWith(mergeHeaderRows: v),
-                          ),
-                        ),
-                      if (hasTabs)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                          child: VenireAdaptiveLabeledControlRow(
-                            label: Text(
-                              'Tab 展开样式',
-                              style: textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            control:
-                                ConnectedButtonGroup.singleSelect<
-                                  PtiloTopBarTabMode
-                                >(
-                                  size: ConnectedButtonSize.xs,
-                                  height: 32,
-                                  selected: cfg.tabDisplayMode,
-                                  options: [
-                                    for (final m in PtiloTopBarTabMode.values)
-                                      ConnectedButtonOption(
-                                        value: m,
-                                        label: Text(m.label),
-                                      ),
-                                  ],
-                                  onChanged: (mode) => _updateActiveConfig(
-                                    (c) => c.copyWith(tabDisplayMode: mode),
-                                  ),
-                                ),
-                          ),
-                        ),
-                    ],
+                if (activeSection == _CustomizerSection.layout)
+                  _buildLayoutSection(
+                    context,
+                    cfg: cfg,
+                    hasTabs: hasTabs,
+                    hasPageActions: hasPageActions,
                   ),
-                ),
-                if (widget.showBrandBarPreview &&
-                    _effectiveTopBarSpecs.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  _SectionTitle(title: '右上角顶栏按钮组'),
-                  const SizedBox(height: 6),
-                  PtiloActionRuleEditor(
-                    specs: _effectiveTopBarSpecs,
-                    rules: topRules,
-                    mode: _editorMode,
-                    onModeChanged: _setEditorMode,
-                    onRulesChanged: (next) =>
-                        _setRules(isTopBar: true, next: next),
-                  ),
-                  const SizedBox(height: 8),
-                  _ShapeToggleList(
+                if (activeSection == _CustomizerSection.topBar &&
+                    hasTopBarSection) ...[
+                  PtiloTopBarShapeToggleStrip(
+                    key: const ValueKey('ptilo_top_bar_shape_strip'),
                     specs: _effectiveTopBarSpecs,
                     rules: topRules,
                     onChanged: (id, shaped) => _setRules(
@@ -495,22 +423,27 @@ class _PtiloTopBarCustomizerSheetState
                           r.id == id ? r.copyWith(shaped: shaped) : r,
                       ],
                     ),
+                    onSetAll: (shaped) => _setRules(
+                      isTopBar: true,
+                      next: [
+                        for (final r in topRules) r.copyWith(shaped: shaped),
+                      ],
+                    ),
                   ),
-                ],
-                if (hasPageActions) ...[
-                  const SizedBox(height: 16),
-                  _SectionTitle(title: '「${widget.pageTitle}」页面按钮组'),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   PtiloActionRuleEditor(
-                    specs: _effectivePageActionSpecs,
-                    rules: pageRules,
+                    specs: _effectiveTopBarSpecs,
+                    rules: topRules,
                     mode: _editorMode,
                     onModeChanged: _setEditorMode,
                     onRulesChanged: (next) =>
-                        _setRules(isTopBar: false, next: next),
+                        _setRules(isTopBar: true, next: next),
                   ),
-                  const SizedBox(height: 8),
-                  _ShapeToggleList(
+                ],
+                if (activeSection == _CustomizerSection.pageActions &&
+                    hasPageActions) ...[
+                  PtiloTopBarShapeToggleStrip(
+                    key: const ValueKey('ptilo_page_actions_shape_strip'),
                     specs: _effectivePageActionSpecs,
                     rules: pageRules,
                     onChanged: (id, shaped) => _setRules(
@@ -520,6 +453,21 @@ class _PtiloTopBarCustomizerSheetState
                           r.id == id ? r.copyWith(shaped: shaped) : r,
                       ],
                     ),
+                    onSetAll: (shaped) => _setRules(
+                      isTopBar: false,
+                      next: [
+                        for (final r in pageRules) r.copyWith(shaped: shaped),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  PtiloActionRuleEditor(
+                    specs: _effectivePageActionSpecs,
+                    rules: pageRules,
+                    mode: _editorMode,
+                    onModeChanged: _setEditorMode,
+                    onRulesChanged: (next) =>
+                        _setRules(isTopBar: false, next: next),
                   ),
                 ],
               ],
@@ -537,15 +485,15 @@ class _PtiloTopBarCustomizerSheetState
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
             child: Row(
               children: [
                 TextButton(
                   onPressed: _saving ? null : _resetScope,
                   child: Text(
                     _scope == _CustomizerScope.globalDefault
-                        ? '重置全局默认'
-                        : '恢复跟随默认',
+                        ? '重置全局'
+                        : '跟随默认',
                   ),
                 ),
                 const Spacer(),
@@ -562,6 +510,125 @@ class _PtiloTopBarCustomizerSheetState
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLayoutSection(
+    BuildContext context, {
+    required PtiloTopBarZoneConfig cfg,
+    required bool hasTabs,
+    required bool hasPageActions,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final showMergeToggle =
+        widget.supportsMergeRows && (hasTabs || hasPageActions);
+
+    return Material(
+      color: scheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 布尔开关合并为单行横向标签胶囊，替代冗长的 SwitchListTile 瀑布流
+            if (widget.showBrandBarPreview || showMergeToggle) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (widget.showBrandBarPreview)
+                    PtiloCompactToggleTag(
+                      key: const ValueKey('ptilo_top_bar_toggle_search_box'),
+                      icon: const GlyphIcon(AppGlyphs.search, size: 15),
+                      label: '顶栏嵌入搜索框',
+                      selected: cfg.showSearchBox,
+                      onTap: () => _updateActiveConfig(
+                        (c) => c.copyWith(showSearchBox: !c.showSearchBox),
+                      ),
+                    ),
+                  if (showMergeToggle)
+                    PtiloCompactToggleTag(
+                      key: const ValueKey('ptilo_top_bar_toggle_merge_rows'),
+                      icon: const VenireAutoGlyphIcon.fromIconData(
+                        Icons.view_stream_rounded,
+                        size: 15,
+                      ),
+                      label: '合并为单行',
+                      selected: cfg.mergeHeaderRows,
+                      onTap: () => _updateActiveConfig(
+                        (c) => c.copyWith(mergeHeaderRows: !c.mergeHeaderRows),
+                      ),
+                    ),
+                ],
+              ),
+              if (widget.showBrandBarPreview || hasTabs)
+                const SizedBox(height: 10),
+            ],
+            if (widget.showBrandBarPreview) ...[
+              VenireAdaptiveLabeledControlRow(
+                breakpoint: 260,
+                label: Text(
+                  '气泡摆位',
+                  style: textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                control:
+                    ConnectedButtonGroup.singleSelect<MobileBubblePlacement>(
+                      size: ConnectedButtonSize.xs,
+                      height: 30,
+                      selected: _draftBubblePlacement,
+                      options: const [
+                        ConnectedButtonOption(
+                          value: MobileBubblePlacement.inTopBar,
+                          label: Text('顶栏'),
+                        ),
+                        ConnectedButtonOption(
+                          value: MobileBubblePlacement.inBottomDock,
+                          label: Text('底栏'),
+                        ),
+                        ConnectedButtonOption(
+                          value: MobileBubblePlacement.floatingAboveDock,
+                          label: Text('悬浮'),
+                        ),
+                      ],
+                      onChanged: (next) {
+                        if (!_saving) {
+                          setState(() => _draftBubblePlacement = next);
+                        }
+                      },
+                    ),
+              ),
+              if (hasTabs) const SizedBox(height: 10),
+            ],
+            if (hasTabs)
+              VenireAdaptiveLabeledControlRow(
+                breakpoint: 260,
+                label: Text(
+                  'Tab 样式',
+                  style: textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                control: ConnectedButtonGroup.singleSelect<PtiloTopBarTabMode>(
+                  size: ConnectedButtonSize.xs,
+                  height: 30,
+                  selected: cfg.tabDisplayMode,
+                  options: [
+                    for (final m in PtiloTopBarTabMode.values)
+                      ConnectedButtonOption(value: m, label: Text(m.label)),
+                  ],
+                  onChanged: (mode) => _updateActiveConfig(
+                    (c) => c.copyWith(tabDisplayMode: mode),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -617,10 +684,10 @@ class _LivePreviewCard extends StatelessWidget {
     final hasPageActions = pageActionSpecs.isNotEmpty;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: scheme.outlineVariant.withValues(alpha: 0.45),
         ),
@@ -630,10 +697,10 @@ class _LivePreviewCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              GlyphIcon(AppGlyphs.eye, size: 13, color: scheme.primary),
+              GlyphIcon(AppGlyphs.eye, size: 12, color: scheme.primary),
               const SizedBox(width: 5),
               Text(
-                '实时预览（可点击切换 Tab / 展开更多菜单）',
+                '实时预览（可点击切换）',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                   fontWeight: FontWeight.w600,
@@ -641,7 +708,7 @@ class _LivePreviewCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           if (showBrandBarPreview) ...[
             PtiloMobileBrandTopBar(
               previewOnly: true,
@@ -661,23 +728,25 @@ class _LivePreviewCard extends StatelessWidget {
                       brandTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
             if (hasTabs || hasPageActions || sectionHeaderTitle != null)
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
           ],
           if (sectionHeaderTitle != null && !hasTabs)
             Row(
               children: [
                 Text(
                   sectionHeaderTitle!,
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -688,7 +757,7 @@ class _LivePreviewCard extends StatelessWidget {
                         specs: _noOpSpecs(pageActionSpecs),
                         rules: config.pageActions,
                         size: ConnectedButtonSize.s,
-                        height: 38,
+                        height: 36,
                         showCustomizeInOverflow: false,
                       );
                       return config.pageActions.isNotEmpty
@@ -709,8 +778,8 @@ class _LivePreviewCard extends StatelessWidget {
               tabs: sampleTabs,
               selectedTab: selectedTab,
               onTabChanged: onSelectTab,
-              tabHeight: 38,
-              actionHeight: 38,
+              tabHeight: 36,
+              actionHeight: 36,
             ),
         ],
       ),
@@ -718,7 +787,8 @@ class _LivePreviewCard extends StatelessWidget {
   }
 }
 
-/// 将 Ptilo 顶栏按钮规格与规则桥接到 [VenireTopWorkspaceActionRuleEditor] 共享多视图内核。
+/// 将 Ptilo 顶栏按钮规格与规则桥接到 [VenireTopWorkspaceActionRuleEditor] 共享多视图内核，
+/// 并完整保留每项的 `shaped` 连接形状状态。
 class PtiloActionRuleEditor extends StatelessWidget {
   const PtiloActionRuleEditor({
     super.key,
@@ -755,6 +825,7 @@ class PtiloActionRuleEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final shapedById = {for (final r in rules) r.id: r.shaped};
     return VenireTopWorkspaceActionRuleEditor(
       specs: [
         for (final s in specs)
@@ -787,8 +858,255 @@ class PtiloActionRuleEditor extends StatelessWidget {
           PtiloHeaderItemRule(
             id: r.id,
             placement: _fromVenirePlacement(r.placement),
+            shaped: shapedById[r.id] ?? true,
           ),
       ]),
+    );
+  }
+}
+
+/// 跨自定义弹窗与全局顶栏设置页共用的「连接形状」单行横向图标标签条。
+///
+/// 替代原本每项占一行的 `SwitchListTile` 瀑布流，横向一行排布：
+/// - 选中态（使用连接形状）：圆角矩形胶囊 + `primaryContainer` 高亮
+/// - 未选中态（独立按钮）：全圆胶囊 + 中性容器底色
+class PtiloTopBarShapeToggleStrip extends StatelessWidget {
+  const PtiloTopBarShapeToggleStrip({
+    super.key,
+    required this.specs,
+    required this.rules,
+    required this.onChanged,
+    this.onSetAll,
+  });
+
+  final List<PtiloHeaderActionSpec> specs;
+  final List<PtiloHeaderItemRule> rules;
+  final void Function(String id, bool shaped) onChanged;
+  final ValueChanged<bool>? onSetAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final byId = {for (final spec in specs) spec.id: spec};
+    final items = [
+      for (final rule in rules)
+        if (byId[rule.id] case final spec? when !spec.isSlotPlaceholder)
+          (rule: rule, spec: spec),
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final shapedCount = items.where((e) => e.rule.shaped).length;
+    final allShaped = shapedCount == items.length;
+
+    return Material(
+      color: scheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(VenireShapes.large),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                VenireAutoGlyphIcon.fromIconData(
+                  Icons.rounded_corner_rounded,
+                  size: 15,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  '连接形状',
+                  style: textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                VenireBadge(
+                  label: '$shapedCount/${items.length}',
+                  tone: VenireTone.secondary,
+                  compact: true,
+                ),
+                const Spacer(),
+                if (onSetAll != null)
+                  InkWell(
+                    key: const ValueKey('ptilo_shape_toggle_all'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => onSetAll!(!allShaped),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        allShaped ? '全独立' : '全连接',
+                        style: textTheme.labelSmall?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < items.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 5),
+                    _ShapeTagChip(
+                      key: ValueKey('ptilo_shape_toggle_${items[i].spec.id}'),
+                      spec: items[i].spec,
+                      shaped: items[i].rule.shaped,
+                      onTap: () =>
+                          onChanged(items[i].spec.id, !items[i].rule.shaped),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShapeTagChip extends StatelessWidget {
+  const _ShapeTagChip({
+    super.key,
+    required this.spec,
+    required this.shaped,
+    required this.onTap,
+  });
+
+  final PtiloHeaderActionSpec spec;
+  final bool shaped;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final fg = shaped ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
+    final bg = shaped ? scheme.primaryContainer : scheme.surfaceContainerHigh;
+    final border = shaped
+        ? scheme.primary.withValues(alpha: 0.45)
+        : scheme.outlineVariant.withValues(alpha: 0.45);
+    final radius = shaped ? 10.0 : VenireShapes.full;
+
+    return Tooltip(
+      message: '${spec.label} · ${shaped ? "使用连接形状" : "独立按钮形状"}',
+      child: Semantics(
+        button: true,
+        toggled: shaped,
+        label: '${spec.label} 使用连接形状',
+        child: Material(
+          color: bg,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(radius),
+            side: BorderSide(color: border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconTheme(
+                    data: IconThemeData(size: 15, color: fg),
+                    child: spec.icon,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    spec.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: fg,
+                      fontWeight: shaped ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 跨顶栏设置面板共用的紧凑横向布尔开关标签（替代占一整行的 `SwitchListTile`）。
+class PtiloCompactToggleTag extends StatelessWidget {
+  const PtiloCompactToggleTag({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Widget icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final fg = selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
+    final bg = selected ? scheme.primaryContainer : scheme.surfaceContainerHigh;
+    final border = selected
+        ? scheme.primary.withValues(alpha: 0.45)
+        : scheme.outlineVariant.withValues(alpha: 0.45);
+
+    return Semantics(
+      button: true,
+      toggled: selected,
+      label: label,
+      child: Material(
+        color: bg,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconTheme(
+                  data: IconThemeData(size: 15, color: fg),
+                  child: icon,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.labelMedium?.copyWith(
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+                if (selected) ...[
+                  const SizedBox(width: 4),
+                  Icon(Icons.check_rounded, size: 14, color: fg),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -802,7 +1120,7 @@ class _BubbleSlotPreviewPill extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     return Container(
-      height: 38,
+      height: 36,
       padding: const EdgeInsets.only(left: 5, right: 7),
       decoration: ShapeDecoration(
         color: activeInTopBar
@@ -823,18 +1141,18 @@ class _BubbleSlotPreviewPill extends StatelessWidget {
           if (activeInTopBar) ...[
             SizedBox(
               width: 44,
-              height: 28,
+              height: 26,
               child: Stack(
                 children: [
                   Positioned(
                     left: 0,
                     child: Container(
-                      width: 28,
-                      height: 28,
+                      width: 26,
+                      height: 26,
                       decoration: ShapeDecoration(
                         color: scheme.primaryContainer,
                         shape: RoundedSuperellipseBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(13),
                           side: BorderSide(
                             color: scheme.surfaceContainerLowest,
                             width: 1.5,
@@ -851,12 +1169,12 @@ class _BubbleSlotPreviewPill extends StatelessWidget {
                   Positioned(
                     left: 16,
                     child: Container(
-                      width: 28,
-                      height: 28,
+                      width: 26,
+                      height: 26,
                       decoration: ShapeDecoration(
                         color: scheme.tertiaryContainer,
                         shape: RoundedSuperellipseBorder(
-                          borderRadius: BorderRadius.circular(9),
+                          borderRadius: BorderRadius.circular(8),
                           side: BorderSide(color: scheme.primary, width: 1.8),
                         ),
                       ),
@@ -904,60 +1222,6 @@ class _BubbleSlotPreviewPill extends StatelessWidget {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title});
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: Theme.of(context).colorScheme.primary,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
-class _ShapeToggleList extends StatelessWidget {
-  const _ShapeToggleList({
-    required this.specs,
-    required this.rules,
-    required this.onChanged,
-  });
-  final List<PtiloHeaderActionSpec> specs;
-  final List<PtiloHeaderItemRule> rules;
-  final void Function(String id, bool shaped) onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final byId = {for (final spec in specs) spec.id: spec};
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(VenireShapes.large),
-      child: Column(
-        children: [
-          for (final rule in rules.where(
-            (rule) => byId[rule.id]?.isSlotPlaceholder != true,
-          ))
-            if (byId[rule.id] case final spec?)
-              VenireSwitchListTile(
-                dense: true,
-                title: Text('${spec.label} 使用连接形状'),
-                value: rule.shaped,
-                semanticLabel: '${spec.label} 使用连接形状',
-                onChanged: (value) => onChanged(rule.id, value),
-              ),
         ],
       ),
     );

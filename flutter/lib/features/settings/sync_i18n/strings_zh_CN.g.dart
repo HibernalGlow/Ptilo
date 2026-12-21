@@ -58,8 +58,20 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// zh-CN: 'GitHub 个人访问令牌'
 	String get token => 'GitHub 个人访问令牌';
 
-	/// zh-CN: '使用本机已登录的 GitHub CLI'
-	String get cli => '使用本机已登录的 GitHub CLI';
+	/// zh-CN: 'GitHub 连接方式'
+	String get cli => 'GitHub 连接方式';
+
+	/// zh-CN: '本机自带命令行'
+	String get cliModeHost => '本机自带命令行';
+
+	/// zh-CN: '内置命令行'
+	String get cliModeBuiltin => '内置命令行';
+
+	/// zh-CN: '使用本机已登录的 GitHub CLI（gh），不在设备中保存令牌。'
+	String get cliModeHostHelp => '使用本机已登录的 GitHub CLI（gh），不在设备中保存令牌。';
+
+	/// zh-CN: '与移动端一致，使用 GitHub 个人访问令牌同步，验证后加密保存在本机保管库。'
+	String get cliModeBuiltinHelp => '与移动端一致，使用 GitHub 个人访问令牌同步，验证后加密保存在本机保管库。';
 
 	/// zh-CN: '私有仓库名或 owner/repo'
 	String get repo => '私有仓库名或 owner/repo';

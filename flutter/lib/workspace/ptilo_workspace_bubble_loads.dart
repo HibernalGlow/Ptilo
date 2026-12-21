@@ -147,6 +147,7 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     'pawarchive',
     'kemono',
     'coomer',
+    'creator_archive',
   };
 
   ({String service, String creatorId})? _pawchiveCreatorHandle(
@@ -170,12 +171,13 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     bool forceRefresh = false,
   }) async {
     if (!isLiveBackend) return;
-    // External Booru artist workspace (`booru:<engine>:<artistTag>`)
+    // External Booru / CreatorArchive artist workspace (`booru:<site>:<artistTag>`)
     if (artistId.startsWith('booru:')) {
       final parts = artistId.split(':');
-      final sourceId = parts.length >= 2 && parts[1].isNotEmpty
+      final rawSourceId = parts.length >= 2 && parts[1].isNotEmpty
           ? parts[1]
           : 'danbooru';
+      final sourceId = ptiloCanonicalSiteKey(rawSourceId);
       final engine =
           PtiloExternalSourcesMixin.resolveRustEngineForSource(sourceId) ??
           sourceId;
@@ -188,7 +190,7 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
           ? parts.sublist(2).join(':')
           : artistId.replaceFirst('booru:', '');
       if (artistTag.trim().isEmpty) return;
-      // Pawchive-family creators (`booru:<engine>:<service>:<creatorId>`) go
+      // Pawchive-family creators (`booru:<site>:<service>:<creatorId>`) go
       // through the creator feed, preserving service and native IDs.
       final creator = _pawchiveCreatorHandle(engine, parts);
       final request = _beginBubbleLoad(artistId);
@@ -229,6 +231,49 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
             }
             return;
           }
+        } else {
+          // Unified external Booru path: route through QJS site plugins first,
+          // falling back to Rust external_sites inside readExternalPage so all
+          // sites (Gelbooru, Safebooru, Rule34, Yande.re, Konachan, Danbooru…)
+          // preserve sourceId, mediaHeaders, sampleUrl, tagGroups & artistId.
+          try {
+            final pageResult = await readExternalPage(
+              sourceId: sourceId,
+              page: 1,
+              isCurrent: () => _isCurrentBubbleLoad(artistId, request),
+              ratings: searchHideR18 ? const ['safe'] : const <String>[],
+              query: artistTag.trim(),
+            );
+            if (pageResult != null &&
+                _isCurrentBubbleLoad(artistId, request)) {
+              artistIllustsCache[artistId] = pageResult.items
+                  .map(externalWorkToArtworkItem)
+                  .toList(growable: false);
+              artistIllustsNextCursorCache[artistId] = pageResult.hasNextPage
+                  ? '2'
+                  : null;
+              _notifyWorkspaceListeners();
+              final postSources = <String>[
+                for (final w in pageResult.items)
+                  if (w.originUrl.trim().isNotEmpty)
+                    w.originUrl.trim()
+                  else if (w.sourceUrl.trim().isNotEmpty)
+                    w.sourceUrl.trim(),
+              ];
+              if (postSources.isNotEmpty) {
+                unawaited(
+                  resolveArtistIdentity(
+                    artistId,
+                    postSources: postSources,
+                    fetchRemote: false,
+                  ),
+                );
+              }
+              return;
+            }
+          } catch (_) {
+            // Fall through to direct Rust RPC fallback below.
+          }
         }
         final resp = await _safeCall(
           () => creator != null
@@ -263,19 +308,24 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
             : null;
         final rawItems = rawData is Map ? rawData['items'] : null;
         if (rawItems is List && _isCurrentBubbleLoad(artistId, request)) {
-          final summaries = rawItems
-              .whereType<Map>()
-              .map(
-                (m) =>
-                    PtiloIllustSummary.fromJson(Map<String, Object?>.from(m)),
-              )
+          final works = mapPtiloRustExternalItems(
+            sourceRegistry,
+            rawItems,
+            fallbackSourceId: sourceId,
+            fallbackDisplayName: source?.descriptor.displayName ?? sourceId,
+          );
+          artistIllustsCache[artistId] = works
+              .map(externalWorkToArtworkItem)
               .toList(growable: false);
-          artistIllustsCache[artistId] = _mapSummaries(summaries);
+          artistIllustsNextCursorCache[artistId] =
+              (rawData is Map && rawData['hasNextPage'] == true) ? '2' : null;
           _notifyWorkspaceListeners();
           final postSources = <String>[
             for (final m in rawItems.whereType<Map>())
-              if ('${m['source'] ?? m['sourceUrl'] ?? ''}'.trim().isNotEmpty)
-                '${m['source'] ?? m['sourceUrl']}',
+              if ('${m['originUrl'] ?? m['source'] ?? m['sourceUrl'] ?? ''}'
+                  .trim()
+                  .isNotEmpty)
+                '${m['originUrl'] ?? m['source'] ?? m['sourceUrl']}',
           ];
           if (postSources.isNotEmpty) {
             unawaited(
@@ -327,6 +377,7 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
             artistIllustsNextCursorCache[artistId] = _nonEmptyCursor(
               illustsMap['nextCursor'],
             );
+            syncPixivIllustsIntoActiveMix(artistId);
           }
         }
         final rawArtistTags = bundle['artistTags'];
@@ -375,6 +426,7 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
             artistIllustsNextCursorCache[artistId] = _nonEmptyCursor(
               illusts.nextCursor,
             );
+            syncPixivIllustsIntoActiveMix(artistId);
           },
         ),
       ]);
@@ -394,10 +446,65 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
 
   Future<void> loadMoreArtistIllustrations(String artistId) async {
     if (!isLiveBackend || isArtistLoading(artistId)) return;
+    final cursor = artistIllustsNextCursorCache[artistId];
+    if (cursor == null || cursor.isEmpty) return;
+
+    if (artistId.startsWith('booru:')) {
+      final nextPage = int.tryParse(cursor);
+      if (nextPage == null || nextPage < 2) return;
+      final parts = artistId.split(':');
+      final rawSourceId = parts.length >= 2 && parts[1].isNotEmpty
+          ? parts[1]
+          : 'danbooru';
+      final sourceId = ptiloCanonicalSiteKey(rawSourceId);
+      final engine =
+          PtiloExternalSourcesMixin.resolveRustEngineForSource(sourceId) ??
+          sourceId;
+      if (_pawchiveCreatorHandle(engine, parts) != null) return;
+      final artistTag = parts.length >= 3
+          ? parts.sublist(2).join(':').trim()
+          : artistId.replaceFirst('booru:', '').trim();
+      if (artistTag.isEmpty) return;
+
+      final request = _beginBubbleLoad(artistId);
+      _notifyWorkspaceListeners();
+      try {
+        final pageResult = await readExternalPage(
+          sourceId: sourceId,
+          page: nextPage,
+          isCurrent: () => _isCurrentBubbleLoad(artistId, request),
+          ratings: searchHideR18 ? const ['safe'] : const <String>[],
+          query: artistTag,
+        );
+        if (pageResult == null || !_isCurrentBubbleLoad(artistId, request)) {
+          return;
+        }
+        final existing = artistIllustsCache[artistId] ?? const [];
+        final ids = existing.map((item) => '${item.sourceId}:${item.id}').toSet();
+        final nextItems = pageResult.items.map(externalWorkToArtworkItem);
+        artistIllustsCache[artistId] = [
+          ...existing,
+          for (final item in nextItems)
+            if (ids.add('${item.sourceId}:${item.id}')) item,
+        ];
+        artistIllustsNextCursorCache[artistId] = pageResult.hasNextPage
+            ? '${nextPage + 1}'
+            : null;
+      } catch (_) {
+        artistIllustsNextCursorCache[artistId] = null;
+      } finally {
+        _finishBubbleLoad(artistId, request.token);
+        if (!_disposed) {
+          _reportBubbleUsage(artistId);
+          _notifyWorkspaceListeners();
+        }
+      }
+      return;
+    }
+
     final raw = artistId.replaceFirst(RegExp(r'^artist:'), '');
     final uid = int.tryParse(raw);
-    final cursor = artistIllustsNextCursorCache[artistId];
-    if (uid == null || uid <= 0 || cursor == null || cursor.isEmpty) return;
+    if (uid == null || uid <= 0) return;
 
     final request = _beginBubbleLoad(artistId);
     _notifyWorkspaceListeners();

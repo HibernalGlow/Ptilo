@@ -430,52 +430,139 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
       );
     }
 
+    final langLabel = switch (langCode) {
+      'en' => 'English',
+      'ja' => '日本語',
+      _ => '简体中文',
+    };
+    final motionLabel = switch (motionTier) {
+      VenireMotionTier.off => translations.ptilo.motion_tier_off,
+      VenireMotionTier.reduced => translations.ptilo.motion_tier_reduced,
+      VenireMotionTier.standard => translations.ptilo.motion_tier_standard,
+      VenireMotionTier.rich => translations.ptilo.motion_tier_rich,
+    };
+
     final stageCanvas = Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            VenirePreviewTarget(
-              id: 'language',
-              child: VenireStageStatusChip(
-                label: switch (langCode) {
-                  'en' => 'English',
-                  'ja' => '日本語',
-                  _ => '简体中文',
-                },
-                icon: Icons.translate_rounded,
-                emphasized: true,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: ShapeDecoration(
+            color: scheme.surfaceContainerLow,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.4),
               ),
             ),
-            VenirePreviewTarget(
-              id: 'motion',
-              child: VenireStageStatusChip(
-                label: switch (motionTier) {
-                  VenireMotionTier.off => translations.ptilo.motion_tier_off,
-                  VenireMotionTier.reduced =>
-                    translations.ptilo.motion_tier_reduced,
-                  VenireMotionTier.standard =>
-                    translations.ptilo.motion_tier_standard,
-                  VenireMotionTier.rich => translations.ptilo.motion_tier_rich,
-                },
-                icon: Icons.animation_rounded,
+          ),
+          child: Row(
+            children: [
+              VenirePreviewTarget(
+                id: 'language',
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.translate_rounded,
+                      size: 13,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      langLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            VenirePreviewTarget(
-              id: 'performance',
-              child: VenireStageStatusChip(
-                label: '$effectiveHz Hz',
-                icon: effectiveEfficient
-                    ? Icons.eco_rounded
-                    : Icons.speed_rounded,
+              const SizedBox(width: 8),
+              Container(
+                width: 1,
+                height: 12,
+                color: scheme.outlineVariant.withValues(alpha: 0.5),
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              VenirePreviewTarget(
+                id: 'motion',
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: motionTier == VenireMotionTier.off
+                            ? scheme.outline
+                            : scheme.tertiary,
+                        borderRadius: BorderRadius.circular(
+                          shapeMorph ? 2 : 999,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      motionLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              VenirePreviewTarget(
+                id: 'performance',
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: effectiveEfficient
+                        ? scheme.secondaryContainer
+                        : scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        effectiveEfficient
+                            ? Icons.eco_rounded
+                            : Icons.speed_rounded,
+                        size: 11,
+                        color: effectiveEfficient
+                            ? scheme.onSecondaryContainer
+                            : scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '$effectiveHz Hz',
+                        style: tt.labelSmall?.copyWith(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: effectiveEfficient
+                              ? scheme.onSecondaryContainer
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         previewFrame,
       ],
     );

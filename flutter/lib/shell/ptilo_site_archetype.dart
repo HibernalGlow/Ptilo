@@ -30,6 +30,14 @@ enum PtiloSiteArchetype {
     subtitle: '标签帖子流',
     defaultHomeTabName: 'SEARCH',
   ),
+  comic(
+    id: 'comic',
+    categoryId: 'comic',
+    label: '漫画插件',
+    shortBadge: 'Breeze',
+    subtitle: 'Rossi · Breeze 漫画插件',
+    defaultHomeTabName: 'RECOMMEND',
+  ),
   messaging(
     id: 'messaging',
     categoryId: 'social',
@@ -99,6 +107,10 @@ enum PtiloSiteArchetype {
             (allowDiscoverForLegacy && upper == 'DISCOVER'),
       PtiloSiteArchetype.booru =>
         upper == 'SEARCH' || (allowDiscoverForLegacy && upper == 'DISCOVER'),
+      PtiloSiteArchetype.comic =>
+        upper == 'RECOMMEND' ||
+            upper == 'SEARCH' ||
+            (allowDiscoverForLegacy && upper == 'DISCOVER'),
     };
   }
 
@@ -108,6 +120,7 @@ enum PtiloSiteArchetype {
       (PtiloSiteArchetype.creatorArchive, PtiloTab.following) => '关注创作者',
       (PtiloSiteArchetype.creatorArchive, PtiloTab.search) => '搜索',
       (PtiloSiteArchetype.booru, PtiloTab.search) => '搜索',
+      (PtiloSiteArchetype.comic, PtiloTab.search) => '搜索',
       _ => tab.labelT,
     };
   }
@@ -121,6 +134,8 @@ enum PtiloSiteArchetype {
       tab == PtiloTab.following || tab == PtiloTab.search,
     PtiloSiteArchetype.booru =>
       tab == PtiloTab.search || tab == PtiloTab.discover,
+    PtiloSiteArchetype.comic =>
+      tab == PtiloTab.recommend || tab == PtiloTab.search,
   };
 }
 
@@ -129,6 +144,7 @@ PtiloSiteArchetype resolvePtiloSiteArchetypeForInstance(String instanceId) {
   final normalized = instanceId.trim().toLowerCase();
   if (normalized == 'telegram') return PtiloSiteArchetype.messaging;
   if (normalized == 'x') return PtiloSiteArchetype.social;
+  if (normalized.startsWith('breeze.')) return PtiloSiteArchetype.comic;
   if (normalized.isEmpty || normalized == 'pixiv') {
     return PtiloSiteArchetype.pixiv;
   }
@@ -170,6 +186,7 @@ const List<String> kPtiloSiteCategoryOrder = [
   'pixiv',
   'creator_archive',
   'booru',
+  'comic',
   'social',
   'custom_multi',
 ];
@@ -178,6 +195,7 @@ String ptiloSiteCategoryLabel(String categoryId) => switch (categoryId) {
   'pixiv' => 'Pixiv',
   'creator_archive' => '创作者归档',
   'booru' => 'Booru',
+  'comic' => '漫画 / Breeze',
   'social' => '社交',
   'custom_multi' => '多源聚合',
   _ => categoryId,

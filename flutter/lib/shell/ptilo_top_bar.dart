@@ -660,6 +660,25 @@ class PtiloUnifiedControlRow<T> extends StatelessWidget {
           )
         : null;
 
+    if (leading == null &&
+        trailing == null &&
+        config.mergeHeaderRows &&
+        tabWidget != null &&
+        actionWidget != null) {
+      return Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: tabWidget,
+            ),
+          ),
+          SizedBox(width: spacing),
+          actionWidget,
+        ],
+      );
+    }
+
     return VenireAdaptiveMergeBar(
       leading: leading == null
           ? null

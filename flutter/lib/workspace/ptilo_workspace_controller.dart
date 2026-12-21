@@ -381,12 +381,19 @@ final class PtiloWorkspaceController extends ChangeNotifier
   @override
   List<String> mutedTags = [];
   final _siteTags = <String, Map<String, Set<String>>>{};
+  final List<String> _tagHistorySites = [];
+  final List<String> _defaultTagSyncTargets = [];
   int _tagGeneration = 0;
   Future<void> _tagWrites = Future.value();
 
+  List<String> get tagHistorySites =>
+      List.unmodifiable(workspace._tagHistorySites);
+  List<String> get defaultTagSyncTargets =>
+      List.unmodifiable(workspace._defaultTagSyncTargets);
+
   @override
   List<String> externalMutedTags(String source) =>
-      tagsForSite(source, muted: true).toList();
+      effectiveTagsForSite(source, muted: true).toList();
   late final Set<int> mutedUserIds = _owner?.mutedUserIds ?? {};
   late final Set<int> mutedWorkIds = _owner?.mutedWorkIds ?? {};
   List<PtiloLocalPoolSummary> localPools = [];

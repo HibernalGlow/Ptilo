@@ -74,44 +74,58 @@ class _PtiloReaderLiveStageState extends State<PtiloReaderLiveStage> {
       true,
     );
 
-    final stageCanvas = Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    final viewerLabel = switch (defaultViewer) {
+      'NATIVE' => t.ptilo.stage_viewer_native,
+      'AUTO_COMIC_FOR_MULTI_PAGE' => t.ptilo.stage_viewer_auto_v3,
+      _ => t.ptilo.stage_viewer_comic_v3,
+    };
+
+    final stageCanvas = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            VenirePreviewTarget(
-              id: 'default_viewer',
-              child: VenireStageStatusChip(
-                label: switch (defaultViewer) {
-                  'NATIVE' => t.ptilo.stage_viewer_native,
-                  'AUTO_COMIC_FOR_MULTI_PAGE' => t.ptilo.stage_viewer_auto_v3,
-                  _ => t.ptilo.stage_viewer_comic_v3,
-                },
-                icon: Icons.auto_stories_rounded,
-                emphasized: true,
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              VenirePreviewTarget(
+                id: 'default_viewer',
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  margin: const EdgeInsets.only(bottom: 6),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.auto_stories_rounded,
+                        size: 12,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          viewerLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.labelSmall?.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            VenirePreviewTarget(
-              id: 'auto_restore',
-              child: VenireStageStatusChip(
-                label: autoRestore
-                    ? ptiloL10n(context, '静默恢复进度', 'Auto-restore On')
-                    : ptiloL10n(context, '不恢复进度', 'Auto-restore Off'),
-                icon: Icons.history_rounded,
-                emphasized: autoRestore,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: VenirePreviewTarget(
+              VenirePreviewTarget(
                 id: 'comic_flow',
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -130,7 +144,7 @@ class _PtiloReaderLiveStageState extends State<PtiloReaderLiveStage> {
                             metaBadge: '1P',
                             maxWidth: 128,
                             minWidth: 74,
-                            height: 146,
+                            height: 132,
                             centered: false,
                           ),
                         ),
@@ -145,13 +159,13 @@ class _PtiloReaderLiveStageState extends State<PtiloReaderLiveStage> {
                             metaBadge: '2P',
                             maxWidth: 128,
                             minWidth: 74,
-                            height: 146,
+                            height: 132,
                             centered: false,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     Text(
                       '${viewerMode == 'PAGED' ? ptiloL10n(context, '分页', 'Paged') : ptiloL10n(context, '自适应', 'Adaptive')} · $direction',
                       maxLines: 1,
@@ -164,55 +178,114 @@ class _PtiloReaderLiveStageState extends State<PtiloReaderLiveStage> {
                   ],
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: VenirePreviewTarget(
-                id: 'novel_typo',
-                child: Container(
-                  height: 168,
-                  padding: const EdgeInsets.all(12),
-                  decoration: ShapeDecoration(
-                    color: scheme.surfaceContainerLowest,
-                    shape: RoundedSuperellipseBorder(
-                      borderRadius: BorderRadius.circular(18),
-                      side: BorderSide(
-                        color: scheme.outlineVariant.withValues(alpha: 0.45),
-                      ),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${novelFont}sp · ${novelLine.toStringAsFixed(1)}x',
-                        style: tt.labelSmall?.copyWith(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Expanded(
-                        child: Text(
-                          ptiloL10n(
-                            context,
-                            '夜风拂过画廊长廊，光影在纸页间缓缓流动。',
-                            'Night breeze through the gallery, soft light drifting across the page.',
-                          ),
-                          maxLines: 5,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.bodySmall?.copyWith(
-                            fontSize: (novelFont * 0.72).clamp(10, 18),
-                            height: novelLine.clamp(1.2, 2.2),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Container(
+            height: 184,
+            padding: const EdgeInsets.all(12),
+            decoration: ShapeDecoration(
+              color: scheme.surfaceContainerLowest,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.45),
                 ),
               ),
             ),
-          ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: VenirePreviewTarget(
+                    id: 'novel_typo',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${novelFont}sp · ${novelLine.toStringAsFixed(1)}x',
+                          style: tt.labelSmall?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Expanded(
+                          child: Text(
+                            ptiloL10n(
+                              context,
+                              '夜风拂过画廊长廊，光影在纸页间缓缓流动。',
+                              'Night breeze through the gallery, soft light drifting across the page.',
+                            ),
+                            maxLines: 5,
+                            overflow: TextOverflow.ellipsis,
+                            style: tt.bodySmall?.copyWith(
+                              fontSize: (novelFont * 0.72).clamp(10, 18),
+                              height: novelLine.clamp(1.2, 2.2),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                VenirePreviewTarget(
+                  id: 'auto_restore',
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: autoRestore
+                          ? scheme.tertiaryContainer.withValues(alpha: 0.65)
+                          : scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.history_rounded,
+                          size: 11,
+                          color: autoRestore
+                              ? scheme.onTertiaryContainer
+                              : scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            autoRestore
+                                ? ptiloL10n(
+                                    context,
+                                    '续读 · 42%',
+                                    'Resume · 42%',
+                                  )
+                                : ptiloL10n(
+                                    context,
+                                    '不恢复进度',
+                                    'No restore',
+                                  ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tt.labelSmall?.copyWith(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: autoRestore
+                                  ? scheme.onTertiaryContainer
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );

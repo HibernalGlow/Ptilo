@@ -191,12 +191,27 @@ extension PtiloWorkspacePresetActions on PtiloWorkspaceController {
     String presetId, {
     String? sort,
     String? keyword,
+    bool forceRefresh = false,
   }) async {
+    final samePresetLoaded =
+        !forceRefresh &&
+        _rankingPages.presetId == presetId &&
+        localRankingItems.isNotEmpty &&
+        !_rankingPages.failed &&
+        (sort == null || sort == localRankingSort) &&
+        (keyword == null || keyword == localRankingKeyword);
     if (_rankingPages.presetId != presetId) localRankingRun = null;
     activeSearchPresetId = presetId;
     if (sort != null) localRankingSort = sort;
     if (keyword != null) localRankingKeyword = keyword;
     lastLocalRankingError = null;
+    if (samePresetLoaded) {
+      if (isLiveBackend) {
+        unawaited(refreshLocalRankingRun(presetId, resumePending: false));
+      }
+      _notifyWorkspaceListeners();
+      return;
+    }
 
     if (!isLiveBackend) {
       _resetLocalRankingPages();

@@ -32,6 +32,11 @@ Future<void> showPtiloCardCustomizeDialog(
         final isSocial = controller.layoutMode == PtiloFeedLayoutMode.stream;
         final opacity = store.doubleValue('cards.cardOverlayOpacity', 0.62);
         final showTitle = store.boolValue('cards.cardShowTitle', true);
+        final booruTitleMode = PtiloBooruTitleMode.fromStore(store);
+        final preferSampleThumbnail = store.boolValue(
+          'cards.preferSampleThumbnail',
+          false,
+        );
         final titleMaxLines = store.intValue('cards.cardTitleMaxLines', 2);
         final tagDisplayMode = PtiloCardTagDisplayMode.fromStore(store);
         final showAuthor = store.boolValue('cards.cardShowAuthor', true);
@@ -63,6 +68,11 @@ Future<void> showPtiloCardCustomizeDialog(
                   controller.setLayoutMode(PtiloFeedLayoutMode.masonry);
                   store.setValue('cards.cardOverlayOpacity', 0.62);
                   store.setValue('cards.cardShowTitle', true);
+                  store.setValue(
+                    'cards.booruTitleMode',
+                    PtiloBooruTitleMode.semantic.storageValue,
+                  );
+                  store.setValue('cards.preferSampleThumbnail', false);
                   store.setValue('cards.cardTitleMaxLines', 2);
                   savePtiloCardTagDisplayMode(
                     store,
@@ -173,14 +183,89 @@ Future<void> showPtiloCardCustomizeDialog(
               const SizedBox(height: 8),
               PtiloSegmentedSwitchTile(
                 index: 0,
-                count: 6,
+                count: 8,
                 title: ptiloL10n(context, '作品标题', 'Artwork Title'),
                 value: showTitle,
                 onChanged: (v) => store.setValue('cards.cardShowTitle', v),
               ),
               PtiloSegmentedTile(
                 index: 1,
-                count: 6,
+                count: 8,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        ptiloL10n(context, 'Booru 标题', 'Booru Title'),
+                        style: tt.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    for (final opt in [
+                      (
+                        mode: PtiloBooruTitleMode.semantic,
+                        key: const ValueKey('dlg_booru_title_semantic'),
+                        label: ptiloL10n(context, '角色 / 原作', 'Character'),
+                      ),
+                      (
+                        mode: PtiloBooruTitleMode.hidden,
+                        key: const ValueKey('dlg_booru_title_hidden'),
+                        label: ptiloL10n(context, '不显示', 'Hide'),
+                      ),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: InkWell(
+                          key: opt.key,
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => store.setValue(
+                            'cards.booruTitleMode',
+                            opt.mode.storageValue,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: booruTitleMode == opt.mode
+                                  ? scheme.primaryContainer
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              opt.label,
+                              style: tt.labelMedium?.copyWith(
+                                fontWeight: booruTitleMode == opt.mode
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: booruTitleMode == opt.mode
+                                    ? scheme.onPrimaryContainer
+                                    : scheme.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              PtiloSegmentedSwitchTile(
+                index: 2,
+                count: 8,
+                title: ptiloL10n(context, '高清缩略图 (Sample)', 'HD Thumbnails (Sample)'),
+                subtitle: ptiloL10n(
+                  context,
+                  '默认加载轻量预览图（Danbooru 自动取 720p WebP）；开启后优先加载 Sample 大图',
+                  'Defaults to fast previews (720p WebP on Danbooru); enable for larger Sample thumbnails',
+                ),
+                value: preferSampleThumbnail,
+                onChanged: (v) =>
+                    store.setValue('cards.preferSampleThumbnail', v),
+              ),
+              PtiloSegmentedTile(
+                index: 3,
+                count: 8,
                 child: Row(
                   children: [
                     Expanded(
@@ -227,8 +312,8 @@ Future<void> showPtiloCardCustomizeDialog(
                 ),
               ),
               PtiloSegmentedTile(
-                index: 2,
-                count: 6,
+                index: 4,
+                count: 8,
                 child: Row(
                   children: [
                     Expanded(
@@ -288,15 +373,15 @@ Future<void> showPtiloCardCustomizeDialog(
                 ),
               ),
               PtiloSegmentedSwitchTile(
-                index: 3,
-                count: 6,
+                index: 5,
+                count: 8,
                 title: ptiloL10n(context, '画师名称', 'Artist Name'),
                 value: showAuthor,
                 onChanged: (v) => store.setValue('cards.cardShowAuthor', v),
               ),
               PtiloSegmentedSwitchTile(
-                index: 4,
-                count: 6,
+                index: 6,
+                count: 8,
                 title: ptiloL10n(context, '角标与收藏数', 'Badges & Bookmarks'),
                 value: showBadges && showBookmarks,
                 onChanged: (v) {
@@ -305,8 +390,8 @@ Future<void> showPtiloCardCustomizeDialog(
                 },
               ),
               PtiloSegmentedSwitchTile(
-                index: 5,
-                count: 6,
+                index: 7,
+                count: 8,
                 title: ptiloL10n(
                   context,
                   isSocial ? '信息流横向翻页模式' : '瀑布流横向翻页模式',

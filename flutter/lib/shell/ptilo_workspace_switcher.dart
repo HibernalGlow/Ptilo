@@ -18,7 +18,9 @@ import 'package:ptilo_flutter/shell/ptilo_site_logo.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_editor_dialog.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 import 'package:ptilo_flutter/shell/ptilo_window_startup_scheduler.dart';
+import 'package:ptilo_flutter/workspace/ptilo_breeze_site_adapter.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 export 'package:ptilo_flutter/shell/ptilo_host_module_switcher.dart';
 export 'package:ptilo_flutter/shell/ptilo_workspace_editor_dialog.dart'
@@ -531,6 +533,45 @@ class PtiloWorkspaceTitleAnchor extends StatelessWidget {
   }
 }
 
+class _RossiBreezeSitesToggleTile extends StatelessWidget {
+  const _RossiBreezeSitesToggleTile({required this.settingsStore});
+
+  final PtiloSettingsStore settingsStore;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final enabled = isPtiloRossiBreezeSitesEnabled(settingsStore);
+    final bridgeReady = VenireBreezePluginBridgeRegistry.instance.isAvailable;
+    return Material(
+      key: const ValueKey('ptilo_settings_rossi_breeze_toggle_card'),
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: SwitchListTile(
+        key: const ValueKey('ptilo_settings_rossi_breeze_toggle'),
+        value: enabled,
+        onChanged: (next) => settingsStore.setValue(
+          kPtiloEnableRossiBreezeSitesKey,
+          next,
+        ),
+        secondary: const Icon(Icons.extension_outlined),
+        title: Text(
+          '读取 Rossi · Breeze 插件作为站点',
+          style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          bridgeReady
+              ? '开启后将 Rossi 已启用的 Breeze 漫画插件映射为 Ptilo 原生站点，并复用 Rossi 取图与反混淆'
+              : '开启后可在集成 Rossi 运行时时读取已启用的 Breeze 漫画插件（当前未连接 Rossi 桥接器）',
+          style: tt.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ),
+    );
+  }
+}
+
 /// Workspace controls expanded from Navigation settings.
 class PtiloSettingsWorkspaceCard extends StatelessWidget {
   const PtiloSettingsWorkspaceCard({super.key});
@@ -540,8 +581,12 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
     final scope = PtiloWorkspaceSwitcherScope.maybeOf(context);
     if (scope == null) return const SizedBox.shrink();
     final registry = scope.registry;
+    final settingsStore = scope.settingsStore;
+    final listenable = settingsStore == null
+        ? registry
+        : Listenable.merge([registry, settingsStore]);
     return ListenableBuilder(
-      listenable: registry,
+      listenable: listenable,
       builder: (context, _) {
         final ordered = registry.orderedWorkspaces.isNotEmpty
             ? registry.orderedWorkspaces
@@ -551,6 +596,8 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: [
+            if (settingsStore != null)
+              _RossiBreezeSitesToggleTile(settingsStore: settingsStore),
             LayoutBuilder(
               builder: (context, box) {
                 final paired =

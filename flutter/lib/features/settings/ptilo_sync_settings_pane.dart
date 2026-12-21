@@ -108,10 +108,34 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
   bool _configLoaded = false;
 
   bool _busy = false;
+  double? _progress;
   String? _statusMessage;
   bool _statusIsError = false;
 
   void _updateState(VoidCallback update) => setState(update);
+
+  void _setProgress({
+    required int step,
+    required int total,
+    required String message,
+    bool isError = false,
+  }) {
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _progress = total > 0 ? (step / total).clamp(0.0, 1.0) : null;
+      _statusMessage = message;
+      _statusIsError = isError;
+    });
+  }
+
+  void _clearBusy() {
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _progress = null;
+    });
+  }
 
   static const _providers = ['NONE', 'WEBDAV', 'GITHUB'];
 
@@ -352,22 +376,85 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                   ),
                 ],
               ),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
+              Row(
                 children: [
-                  VenirePreviewTarget(
-                    id: 'backup.import',
-                    child: VenireStageStatusChip(
-                      icon: Icons.unarchive_rounded,
-                      label: t.ptilo.s_import,
+                  Expanded(
+                    child: VenirePreviewTarget(
+                      id: 'backup.import',
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: scheme.outlineVariant.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.unarchive_rounded,
+                              size: 16,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                t.ptilo.s_import,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                  VenirePreviewTarget(
-                    id: 'backup.json',
-                    child: const VenireStageStatusChip(
-                      icon: Icons.data_object_rounded,
-                      label: 'JSON',
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: VenirePreviewTarget(
+                      id: 'backup.json',
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: scheme.outlineVariant.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.data_object_rounded,
+                              size: 16,
+                              color: scheme.tertiary,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'JSON · v2',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -636,6 +723,35 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                             label: Text(
                               _busy ? t.ptilo.syncing : t.ptilo.sync_now,
                             ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (_busy && _progress != null) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                key: const ValueKey('sync_progress_bar'),
+                                value: _progress,
+                                minHeight: 6,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${(_progress! * 100).round()}%',
+                            key: const ValueKey('sync_progress_label'),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                  color: scheme.onSurfaceVariant,
+                                ),
                           ),
                         ],
                       ),

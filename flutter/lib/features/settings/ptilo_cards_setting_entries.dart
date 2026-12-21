@@ -214,6 +214,12 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
   final sectionLabel = ptiloL10n(context, '画框与卡片', 'Cards');
 
   final showTitle = store.boolValue('cards.cardShowTitle', true);
+  final booruTitleMode = PtiloBooruTitleMode.fromStore(store);
+  final hideBooruTitle = booruTitleMode == PtiloBooruTitleMode.hidden;
+  final preferSampleThumbnail = store.boolValue(
+    'cards.preferSampleThumbnail',
+    false,
+  );
   final contentStrings = ptiloContentStrings(context);
   final followCheck = store.boolValue('cards.followCheck', true);
   final followTint = store.boolValue('cards.followTint', true);
@@ -406,6 +412,8 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       id: 'cards.title',
       keys: const [
         'cards.cardShowTitle',
+        'cards.booruTitleMode',
+        'cards.preferSampleThumbnail',
         'cards.cardShowBookmarks',
         'cards.cardCompactBookmarkCount',
       ],
@@ -431,6 +439,48 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
                 color: showTitle ? scheme.primary : scheme.onSurfaceVariant,
               ),
               onTap: () => setBool('cards.cardShowTitle', !showTitle),
+            ),
+            PtiloExpressiveToggleChip(
+              key: const ValueKey('ptilo_booru_hide_title_chip'),
+              label: ptiloL10n(context, 'Booru 隐藏标题', 'Hide Booru Title'),
+              selected: hideBooruTitle,
+              activeColor: scheme.secondary,
+              leading: Icon(
+                hideBooruTitle
+                    ? Icons.visibility_off_rounded
+                    : Icons.auto_awesome_rounded,
+                size: 12,
+                color: hideBooruTitle
+                    ? scheme.secondary
+                    : scheme.onSurfaceVariant,
+              ),
+              onTap: () => unawaited(
+                store.setValue(
+                  'cards.booruTitleMode',
+                  hideBooruTitle
+                      ? PtiloBooruTitleMode.semantic.storageValue
+                      : PtiloBooruTitleMode.hidden.storageValue,
+                ),
+              ),
+            ),
+            PtiloExpressiveToggleChip(
+              key: const ValueKey('ptilo_prefer_sample_thumb_chip'),
+              label: ptiloL10n(context, '高清缩略图 (Sample)', 'HD Thumbs (Sample)'),
+              selected: preferSampleThumbnail,
+              activeColor: scheme.tertiary,
+              leading: Icon(
+                preferSampleThumbnail
+                    ? Icons.hd_rounded
+                    : Icons.speed_rounded,
+                size: 12,
+                color: preferSampleThumbnail
+                    ? scheme.tertiary
+                    : scheme.onSurfaceVariant,
+              ),
+              onTap: () => setBool(
+                'cards.preferSampleThumbnail',
+                !preferSampleThumbnail,
+              ),
             ),
             PtiloExpressiveToggleChip(
               label: ptiloL10n(context, '收藏数', 'Bookmarks'),

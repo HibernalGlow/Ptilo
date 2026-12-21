@@ -61,19 +61,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Android 权限状态总览（已授予 3/5）'), findsOneWidget);
-    final storage = find.byKey(
-      const ValueKey('ptilo_stage_node_permissions.storage'),
-    );
-    await tester.ensureVisible(storage);
-    await tester.tap(
-      find.descendant(of: storage, matching: find.byType(ListTile)).first,
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('ptilo_stage_detail_permissions.storage')),
-      findsOneWidget,
-    );
+    // 权限明细直接可视化展示，不再需要点击折叠节点展开底部抽屉
     expect(find.text('所有文件访问权限 (All Files Access)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ptilo_stage_detail_permissions.storage')), findsNothing);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
   });

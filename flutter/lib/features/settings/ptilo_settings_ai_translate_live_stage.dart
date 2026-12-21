@@ -7,6 +7,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_ai_translate_stage_canvas.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -369,82 +370,18 @@ class _PtiloAiTranslateLiveStageState extends State<PtiloAiTranslateLiveStage> {
       initialBookmarked: true,
     );
 
-    final stageCanvas = Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            VenirePreviewTarget(
-              id: 'cloud_engine',
-              child: VenireStageStatusChip(
-                label: cloudEngine,
-                icon: Icons.translate_rounded,
-                emphasized: true,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'translation_routes',
-              child: VenireStageStatusChip(
-                label: strings.routeOrder,
-                icon: Icons.format_list_numbered_rounded,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'model_mirror',
-              child: VenireStageStatusChip(
-                label: switch (modelMirror) {
-                  'GH_PROXY' => 'gh-proxy',
-                  'GHFAST' => 'ghfast',
-                  _ => ptiloL10n(context, '直连 GitHub', 'Direct GitHub'),
-                },
-                icon: Icons.hub_outlined,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'hide_ai',
-              child: VenireStageStatusChip(
-                label: excludeAi
-                    ? ptiloL10n(context, '已过滤 AI', 'AI Hidden')
-                    : ptiloL10n(context, '显示 AI', 'Show AI'),
-                icon: Icons.auto_awesome_outlined,
-                emphasized: excludeAi,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'offline_models',
-              child: VenireStageStatusChip(
-                label: ptiloL10n(context, '离线模型 6/8', 'Models 6/8'),
-                icon: Icons.memory_rounded,
-                emphasized: true,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'tag_dictionary',
-              child: VenireStageStatusChip(
-                label: dictChipLabel,
-                icon: Icons.menu_book_rounded,
-                emphasized: updatesAvailable > 0 || installedCount > 0,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        VenirePreviewTarget(
-          id: 'bilingual_style',
-          child: PtiloRealArtworkPreviewCard(
-            store: _store,
-            infoStyle: PtiloCardInfoStyle.below,
-            aspectMode: PtiloCardAspectMode.landscape,
-            artwork: translatedPreviewArtwork,
-            metaBadge: translation.label(context),
-            maxWidth: 276,
-            height: 146,
-          ),
-        ),
-      ],
+    final stageCanvas = PtiloAiTranslateStageCanvas(
+      translation: translation,
+      cloudEngine: cloudEngine,
+      modelMirror: modelMirror,
+      excludeAi: excludeAi,
+      transEnabled: transEnabled,
+      dictChipLabel: dictChipLabel,
+      totalPresets: totalPresets,
+      updatesAvailable: updatesAvailable,
+      topColor: translatedPreviewArtwork.topColor,
+      bottomColor: translatedPreviewArtwork.bottomColor,
+      offlineModels: _kOfflineModels,
     );
 
     final recommendedPresets = _dictPresets

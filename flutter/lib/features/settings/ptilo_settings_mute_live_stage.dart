@@ -75,34 +75,8 @@ class _PtiloMuteLiveStageState extends State<PtiloMuteLiveStage> {
     void setBool(String key, bool v) => unawaited(_store.setValue(key, v));
 
     final stageCanvas = Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            VenirePreviewTarget(
-              id: 'mute_master',
-              child: VenireStageStatusChip(
-                label: masterEnabled
-                    ? ptiloL10n(context, '屏蔽过滤开启', 'Mute Filter On')
-                    : ptiloL10n(context, '屏蔽过滤关闭', 'Mute Filter Off'),
-                icon: Icons.block_rounded,
-                emphasized: masterEnabled,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'mute_contexts',
-              child: VenireStageStatusChip(
-                label:
-                    '${ptiloL10n(context, '已屏蔽标签', 'Muted Tags')}: $mutedCount',
-                icon: Icons.label_off_outlined,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -117,7 +91,7 @@ class _PtiloMuteLiveStageState extends State<PtiloMuteLiveStage> {
                     artwork: ptiloSamplePreviewArtwork,
                     maxWidth: 146,
                     minWidth: 116,
-                    height: 116,
+                    height: 120,
                     centered: false,
                   ),
                 ),
@@ -126,64 +100,113 @@ class _PtiloMuteLiveStageState extends State<PtiloMuteLiveStage> {
             const SizedBox(width: 10),
             Expanded(
               child: Center(
-                child: SizedBox(
-                  width: 146,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      AnimatedOpacity(
-                        opacity: intercepted ? 0.34 : 1.0,
-                        duration: context
-                            .venireMotionRole(VenireMotionRole.surfaceBento)
-                            .duration,
-                        child: PtiloRealArtworkPreviewCard(
-                          store: _store,
-                          infoStyle: PtiloCardInfoStyle.overlay,
-                          aspectMode: PtiloCardAspectMode.landscape,
-                          artwork: ptiloSamplePreviewArtworkAlt,
-                          blockedTags: blockedPreviewTags,
-                          bookmarked: false,
-                          maxWidth: 146,
-                          minWidth: 116,
-                          height: 116,
-                          centered: false,
-                        ),
-                      ),
-                  if (intercepted)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.errorContainer,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.visibility_off_rounded,
-                            size: 13,
-                            color: scheme.onErrorContainer,
+                child: VenirePreviewTarget(
+                  id: 'mute_master',
+                  child: SizedBox(
+                    width: 146,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        AnimatedOpacity(
+                          opacity: intercepted ? 0.34 : 1.0,
+                          duration: context
+                              .venireMotionRole(VenireMotionRole.surfaceBento)
+                              .duration,
+                          child: PtiloRealArtworkPreviewCard(
+                            store: _store,
+                            infoStyle: PtiloCardInfoStyle.overlay,
+                            aspectMode: PtiloCardAspectMode.landscape,
+                            artwork: ptiloSamplePreviewArtworkAlt,
+                            blockedTags: blockedPreviewTags,
+                            bookmarked: false,
+                            maxWidth: 146,
+                            minWidth: 116,
+                            height: 120,
+                            centered: false,
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            ptiloL10n(context, '已拦截', 'Muted'),
-                            style: tt.labelSmall?.copyWith(
-                              color: scheme.onErrorContainer,
-                              fontWeight: FontWeight.w800,
+                        ),
+                        if (intercepted)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.errorContainer,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.visibility_off_rounded,
+                                  size: 13,
+                                  color: scheme.onErrorContainer,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  ptiloL10n(context, '已拦截', 'Muted'),
+                                  style: tt.labelSmall?.copyWith(
+                                    color: scheme.onErrorContainer,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
-                    ],
                   ),
                 ),
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        VenirePreviewTarget(
+          id: 'mute_contexts',
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: ShapeDecoration(
+              color: scheme.surfaceContainerLow,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.4),
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.label_off_outlined,
+                  size: 13,
+                  color: scheme.error,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    blockedPreviewTags.take(3).map((t) => '#$t').join(' '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tt.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                PtiloMiniBadgePill(
+                  text: ptiloL10n(
+                    context,
+                    '$mutedCount 条屏蔽',
+                    '$mutedCount muted',
+                  ),
+                  bg: scheme.errorContainer,
+                  fg: scheme.onErrorContainer,
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );

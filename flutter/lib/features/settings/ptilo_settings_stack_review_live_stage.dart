@@ -75,80 +75,126 @@ class _PtiloStackReviewLiveStageState extends State<PtiloStackReviewLiveStage> {
         .doubleValue('stackReview.expandThresholdFraction', 0.38)
         .clamp(0.25, 0.60);
 
-    final stageCanvas = Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            VenirePreviewTarget(
-              id: 'switch_threshold',
-              child: VenireStageStatusChip(
-                label:
-                    '${ptiloL10n(context, '切卡', 'Switch')} ${(switchThreshold * 100).round()}%',
-                icon: Icons.swipe_rounded,
-                emphasized: true,
-              ),
-            ),
-            VenirePreviewTarget(
-              id: 'expand_threshold',
-              child: VenireStageStatusChip(
-                label:
-                    '${ptiloL10n(context, '展开', 'Expand')} ${(expandThreshold * 100).round()}%',
-                icon: Icons.open_in_full_rounded,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        VenirePreviewTarget(
-          id: 'stack_enabled',
-          child: SizedBox(
-            height: 184,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Transform.translate(
-                  offset: const Offset(20, 8),
-                  child: Transform.rotate(
-                    angle: 0.055,
-                    child: Opacity(
-                      opacity: 0.68,
-                      child: PtiloRealArtworkPreviewCard(
-                        store: _store,
-                        infoStyle: PtiloCardInfoStyle.minimal,
-                        aspectMode: PtiloCardAspectMode.landscape,
-                        artwork: ptiloSamplePreviewArtworkAlt,
-                        bookmarked: false,
-                        maxWidth: 224,
-                        minWidth: 150,
-                        height: 154,
-                      ),
-                    ),
-                  ),
+    final stageCanvas = SizedBox(
+      height: 196,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Transform.translate(
+            offset: const Offset(20, 8),
+            child: Transform.rotate(
+              angle: 0.055,
+              child: Opacity(
+                opacity: 0.68,
+                child: PtiloRealArtworkPreviewCard(
+                  store: _store,
+                  infoStyle: PtiloCardInfoStyle.minimal,
+                  aspectMode: PtiloCardAspectMode.landscape,
+                  artwork: ptiloSamplePreviewArtworkAlt,
+                  bookmarked: false,
+                  maxWidth: 224,
+                  minWidth: 150,
+                  height: 154,
                 ),
-                Transform.translate(
-                  offset: const Offset(-6, -2),
-                  child: PtiloRealArtworkPreviewCard(
-                    store: _store,
-                    infoStyle: PtiloCardInfoStyle.overlay,
-                    aspectMode: PtiloCardAspectMode.landscape,
-                    artwork: ptiloSamplePreviewArtwork,
-                    metaBadge: enabled
-                        ? ptiloL10n(context, '卡片栈已启用', 'Stack Active')
-                        : ptiloL10n(context, '默认瀑布流', 'Masonry Default'),
-                    maxWidth: 240,
-                    minWidth: 160,
-                    height: 164,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ],
+          VenirePreviewTarget(
+            id: 'stack_enabled',
+            child: Transform.translate(
+              offset: const Offset(-6, -2),
+              child: PtiloRealArtworkPreviewCard(
+                store: _store,
+                infoStyle: PtiloCardInfoStyle.overlay,
+                aspectMode: PtiloCardAspectMode.landscape,
+                artwork: ptiloSamplePreviewArtwork,
+                metaBadge: enabled
+                    ? ptiloL10n(context, '卡片栈已启用', 'Stack Active')
+                    : ptiloL10n(context, '默认瀑布流', 'Masonry Default'),
+                maxWidth: 240,
+                minWidth: 160,
+                height: 164,
+              ),
+            ),
+          ),
+          Positioned(
+            top: 8,
+            child: VenirePreviewTarget(
+              id: 'expand_threshold',
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: scheme.secondary.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.open_in_full_rounded,
+                      size: 11,
+                      color: scheme.onSecondaryContainer,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${ptiloL10n(context, '展开', 'Expand')} ${(expandThreshold * 100).round()}%',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: scheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: 8,
+            child: VenirePreviewTarget(
+              id: 'switch_threshold',
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer.withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: scheme.primary.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.swipe_rounded,
+                      size: 11,
+                      color: scheme.onPrimaryContainer,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${ptiloL10n(context, '切卡', 'Switch')} ${(switchThreshold * 100).round()}%',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
 
     return VenireSettingsLivePreview(

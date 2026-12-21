@@ -246,18 +246,15 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
   }
 
   Future<void> _handleTestConnection() async {
-    _updateState(() {
-      _busy = true;
-      _statusMessage = t.ptilo.saving_and_testing_connection;
-      _statusIsError = false;
-    });
+    _setProgress(
+      step: 1,
+      total: 2,
+      message: t.ptilo.saving_and_testing_connection,
+    );
     try {
       final message = await _verifyAndSave();
       if (!mounted) return;
-      _updateState(() {
-        _statusMessage = message;
-        _statusIsError = false;
-      });
+      _setProgress(step: 2, total: 2, message: message);
     } catch (e) {
       if (!mounted) return;
       _updateState(() {
@@ -267,25 +264,26 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
         _statusIsError = true;
       });
     } finally {
-      if (mounted) _updateState(() => _busy = false);
+      _clearBusy();
     }
   }
 
   Future<void> _handleSyncNow() async {
-    _updateState(() {
-      _busy = true;
-      _statusMessage = t.ptilo.running_two_way_sync;
-      _statusIsError = false;
-    });
+    _setProgress(step: 1, total: 4, message: t.ptilo.running_two_way_sync);
     try {
       await _verifyAndSave(test: false);
       if (!mounted) return;
+      _setProgress(step: 2, total: 4, message: t.ptilo.running_two_way_sync);
       await widget.controller.quickReview.pendingPersistence;
       await widget.settingsStore.flushSettingsWrites();
+      if (!mounted) return;
+      _setProgress(step: 3, total: 4, message: t.ptilo.running_two_way_sync);
       final res = await widget.controller.client.runCloudSyncNow(
         conflictPolicy: _conflictPolicy,
         githubToken: await _token(),
       );
+      if (!mounted) return;
+      _setProgress(step: 4, total: 4, message: t.ptilo.running_two_way_sync);
       if (res.ok) {
         final dir = res.direction.toUpperCase();
         if (dir == 'PULL' || dir == 'MERGE') {
@@ -314,16 +312,16 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
         _statusIsError = true;
       });
     } finally {
-      if (mounted) _updateState(() => _busy = false);
+      _clearBusy();
     }
   }
 
   Future<void> _handleCreateGithubRepo() async {
-    _updateState(() {
-      _busy = true;
-      _statusMessage = t.ptilo.creating_default_private_repo;
-      _statusIsError = false;
-    });
+    _setProgress(
+      step: 1,
+      total: 2,
+      message: t.ptilo.creating_default_private_repo,
+    );
     try {
       if (_form.currentState?.validate() == false) return;
       final target = _githubRepoCtrl.text.trim().isEmpty
@@ -334,12 +332,16 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
         githubToken: await _token(),
       );
       if (!mounted) return;
+      _setProgress(
+        step: 2,
+        total: 2,
+        message: _message(res.message),
+        isError: !res.ok,
+      );
       _updateState(() {
         if (res.fullName.isNotEmpty) {
           _githubRepoCtrl.text = res.fullName;
         }
-        _statusMessage = _message(res.message);
-        _statusIsError = !res.ok;
       });
       if (res.ok) await _verifyAndSave();
     } catch (e) {
@@ -349,7 +351,7 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
         _statusIsError = true;
       });
     } finally {
-      if (mounted) _updateState(() => _busy = false);
+      _clearBusy();
     }
   }
 

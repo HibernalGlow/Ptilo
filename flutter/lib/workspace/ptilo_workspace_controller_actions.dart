@@ -486,6 +486,20 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       } else if (task.mediaUrl.isNotEmpty) {
         final baseDir = await resolveDownloadDirectory();
         final pageSlotMatch = RegExp(r':(p\d+)$').firstMatch(task.taskId);
+        final matchedArt = knownArtworksPool
+            .where(
+              (a) =>
+                  a.sourceId == task.sourceId &&
+                  (a.id == task.nativeId ||
+                      (task.workId > 0 && a.numericId == task.workId)),
+            )
+            .firstOrNull;
+        final Map<String, String> headers =
+            matchedArt != null && matchedArt.mediaHeaders.isNotEmpty
+                ? matchedArt.mediaHeaders
+                : (matchedArt?.externalWork != null
+                      ? publicMediaHeaders(matchedArt!.externalWork!)
+                      : const <String, String>{});
         final res = await client.enqueueAndExecuteExternalDownload(
           sourceId: task.sourceId,
           nativeId: task.nativeId.isNotEmpty ? task.nativeId : '${task.workId}',
@@ -496,6 +510,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
               : null,
           title: task.title,
           mediaUrl: task.mediaUrl,
+          mediaHeaders: headers,
           rootDir: baseDir.isNotEmpty ? baseDir : null,
           destFilePath: task.outputPath.isNotEmpty ? task.outputPath : null,
           videoAttachment: task.taskId.startsWith(

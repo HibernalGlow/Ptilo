@@ -198,10 +198,19 @@ final class PtiloWorkspaceDef {
         PtiloWorkspaceFeatureIds.booruSiteManager,
         PtiloWorkspaceFeatureIds.booruPools,
       ],
+      PtiloSiteArchetype.comic => const [
+        PtiloWorkspaceFeatureIds.gallery,
+        PtiloWorkspaceFeatureIds.detail,
+        PtiloWorkspaceFeatureIds.search,
+        PtiloWorkspaceFeatureIds.collection,
+        PtiloWorkspaceFeatureIds.download,
+        PtiloWorkspaceFeatureIds.history,
+      ],
     },
     homeTabName:
         !tpl.archetype.isStandaloneSite &&
-            PtiloSiteProtocol.forSource(tpl.instanceId).home.isNotEmpty
+            (tpl.archetype == PtiloSiteArchetype.comic ||
+                PtiloSiteProtocol.forSource(tpl.instanceId).home.isNotEmpty)
         ? 'RECOMMEND'
         : tpl.archetype.defaultHomeTabName,
     defaultGalleryScope: PtiloWorkspaceGalleryScopes.single,
@@ -229,9 +238,10 @@ final class PtiloWorkspaceDef {
   bool get hasPluginHome =>
       !isStandaloneSite &&
       isSingleSite &&
-      PtiloSiteProtocol.forSource(resolveDefaultSearchInstanceId())
-          .home
-          .isNotEmpty;
+      (archetype == PtiloSiteArchetype.comic ||
+          PtiloSiteProtocol.forSource(
+            resolveDefaultSearchInstanceId(),
+          ).home.isNotEmpty);
 
   bool allowsTabName(String tabName) {
     final upper = tabName.toUpperCase();

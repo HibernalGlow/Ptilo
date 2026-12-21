@@ -177,23 +177,76 @@ class _PtiloPulseHubLiveStageState extends State<PtiloPulseHubLiveStage> {
             ],
           ),
         ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            VenirePreviewTarget(
-              id: 'pulse_hub',
-              child: VenireStageStatusChip(
-                label: pulseEnabled
-                    ? '${ptiloL10n(context, '脉搏中枢', 'Pulse Hub')} · ${interval}s'
-                    : ptiloL10n(context, '脉搏中枢关闭', 'Pulse Hub Off'),
-                icon: Icons.monitor_heart_rounded,
-                emphasized: pulseEnabled,
+        const SizedBox(height: 8),
+        VenirePreviewTarget(
+          id: 'pulse_hub',
+          child: Opacity(
+            opacity: pulseEnabled ? 1.0 : 0.48,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: ShapeDecoration(
+                color: scheme.surfaceContainerLow,
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(
+                    color: scheme.outlineVariant.withValues(alpha: 0.45),
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: pulseEnabled ? scheme.primary : scheme.outline,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      pulseEnabled
+                          ? ptiloL10n(
+                              context,
+                              '脉搏中枢 · ${autoCarousel ? '自动轮播' : '手动'}',
+                              'Pulse Hub · ${autoCarousel ? 'Auto' : 'Manual'}',
+                            )
+                          : ptiloL10n(context, '脉搏中枢已关闭', 'Pulse Hub Off'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < 3; i++)
+                        Container(
+                          width: i == 0 ? 12 : 4,
+                          height: 4,
+                          margin: const EdgeInsets.only(right: 3),
+                          decoration: BoxDecoration(
+                            color: i == 0
+                                ? scheme.primary
+                                : scheme.outlineVariant,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(width: 4),
+                  PtiloMiniBadgePill(
+                    text: '${interval}s',
+                    bg: scheme.primaryContainer,
+                    fg: scheme.onPrimaryContainer,
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ],
     );

@@ -1,5 +1,25 @@
 part of 'ptilo_workspace_controller.dart';
 
+const String kPtiloBooruSharedTagSource = 'booru';
+
+/// 共享 Danbooru/Booru 通用英文下划线标签词典的站点集合。
+const Set<String> kPtiloSharedBooruTagSites = {
+  'danbooru',
+  'aibooru',
+  'gelbooru',
+  'safebooru',
+  'yandere',
+  'konachan',
+  'sankaku',
+  'rule34',
+  'xbooru',
+  'realbooru',
+  'tbib',
+  'hypnohub',
+  'lolibooru',
+  'atfbooru',
+};
+
 String tagSourceKey(String source) {
   final id = source.trim().toLowerCase().replaceFirst(
     RegExp(r'^(booru|prisma)\.'),
@@ -10,6 +30,22 @@ String tagSourceKey(String source) {
     'pawarchive' => 'pawchive',
     _ => id,
   };
+}
+
+bool isSharedBooruTagSite(String source) {
+  final id = tagSourceKey(source);
+  return id == kPtiloBooruSharedTagSource ||
+      kPtiloSharedBooruTagSites.contains(id);
+}
+
+/// 在瀑布流 / 详情页直接收藏或屏蔽标签时的写入桶：
+/// Booru 同词典站点统一写入 `booru` 共享桶，一次收藏即可在所有 Booru 站点生效。
+String tagWriteSourceKey(String source) {
+  final id = tagSourceKey(source);
+  if (kPtiloSharedBooruTagSites.contains(id)) {
+    return kPtiloBooruSharedTagSource;
+  }
+  return id;
 }
 
 extension PtiloWorkspaceSiteTags on PtiloWorkspaceController {
@@ -35,11 +71,13 @@ extension PtiloWorkspaceSiteTags on PtiloWorkspaceController {
 
   Map<String, String> get tagSites => {
     'pixiv': 'Pixiv',
+    kPtiloBooruSharedTagSource: 'Booru 通用词典',
     for (final s in sourceRegistry.all)
       if (s.descriptor.id != 'all_prisma')
         tagSourceKey(s.descriptor.id): s.descriptor.displayName,
   };
 
+  /// 返回单个站点自身存储的标签集合（不含共享桶合并，供按站点管理面板精确展示）。
   Set<String> tagsForSite(String source, {bool muted = false}) {
     final id = tagSourceKey(source);
     final owner = workspace;
@@ -47,6 +85,18 @@ extension PtiloWorkspaceSiteTags on PtiloWorkspaceController {
       return muted ? owner.mutedTags.toSet() : owner.favoriteTags;
     }
     return owner._siteTags[id]?[muted ? 'muted' : 'favorites'] ?? const {};
+  }
+
+  /// 返回站点在瀑布流、搜索结果与详情页实际生效的收藏/屏蔽标签：
+  /// Booru 同词典站点自动合并 `booru` 共享桶与单站独立标签。
+  Set<String> effectiveTagsForSite(String source, {bool muted = false}) {
+    final id = tagSourceKey(source);
+    final own = tagsForSite(id, muted: muted);
+    if (!kPtiloSharedBooruTagSites.contains(id)) return own;
+    final shared = tagsForSite(kPtiloBooruSharedTagSource, muted: muted);
+    if (shared.isEmpty) return own;
+    if (own.isEmpty) return shared;
+    return {...shared, ...own};
   }
 
   Future<Map> _tagCall(String method, Map<String, Object?> params) async {
@@ -75,6 +125,16 @@ extension PtiloWorkspaceSiteTags on PtiloWorkspaceController {
                   .toSet(),
           },
       });
+    owner._tagHistorySites
+      ..clear()
+      ..addAll(
+        (data['historySites'] as List? ?? const []).whereType<String>(),
+      );
+    owner._defaultTagSyncTargets
+      ..clear()
+      ..addAll(
+        (data['defaultTargets'] as List? ?? const []).whereType<String>(),
+      );
     owner._notifyWorkspaceListeners();
   }
 
@@ -128,6 +188,60 @@ extension PtiloWorkspaceSiteTags on PtiloWorkspaceController {
     });
     await workspace._applySiteTags(target, kind, data);
   });
+
+  /// 按已有本地翻译词典，批量同步源站点标签到目标站点（默认同步有过搜索历史的站点，
+  /// 且 Booru 同词典站点自动合并写入 `booru` 共享桶）。
+  Future<Map<String, Object?>> syncAllSiteTags({
+    String source = 'pixiv',
+    bool muted = false,
+    List<String>? targets,
+    bool shareBooruDialect = true,
+    bool dryRun = false,
+    bool autoSelectFirst = false,
+  }) async {
+    Map<String, Object?>? response;
+    await _queueTagWrite(() async {
+      final raw = await _tagCall('tags.sites.sync_all', {
+        'sourceId': tagSourceKey(source),
+        'kind': muted ? 'muted' : 'favorites',
+        if (targets != null && targets.isNotEmpty) 'targets': targets,
+        'shareBooruDialect': shareBooruDialect,
+        'dryRun': dryRun,
+        'autoSelectFirst': autoSelectFirst,
+      });
+      response = raw.cast<String, Object?>();
+      if (!dryRun) {
+        await loadSiteTags();
+      }
+    });
+    return response ?? const {};
+  }
+
+  /// 导出所有站点收藏/屏蔽标签到本地 JSON 文件（默认 `~/.freya/projects/ptilo/site_favorite_tags.json`），
+  /// 便于直接手改或交给 Agent 编辑后再导入。
+  Future<Map<String, Object?>> exportSiteTagsFile({String? path}) async {
+    final raw = await _tagCall('tags.sites.export_file', {
+      if (path != null && path.trim().isNotEmpty) 'path': path.trim(),
+    });
+    return raw.cast<String, Object?>();
+  }
+
+  /// 从本地 JSON 文件导入站点收藏/屏蔽标签并刷新工作区状态。
+  Future<Map<String, Object?>> importSiteTagsFile({
+    String? path,
+    bool replace = false,
+  }) async {
+    Map<String, Object?>? response;
+    await _queueTagWrite(() async {
+      final raw = await _tagCall('tags.sites.import_file', {
+        if (path != null && path.trim().isNotEmpty) 'path': path.trim(),
+        'replace': replace,
+      });
+      response = raw.cast<String, Object?>();
+      await loadSiteTags();
+    });
+    return response ?? const {};
+  }
 
   Future<void> _applySiteTags(String id, String kind, Map data) async {
     if (_disposed) return;

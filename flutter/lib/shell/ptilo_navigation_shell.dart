@@ -536,15 +536,38 @@ class PtiloNavigationShell extends StatelessWidget {
             ],
           )
         : body;
-    final Widget rightPane = Padding(
-      padding: const EdgeInsets.only(right: 10, bottom: 10),
-      child: Material(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(24),
-        clipBehavior: Clip.antiAlias,
-        child: panelBody,
-      ),
+    final useMaterial = venireWindowMaterialSupported && _materialEnabled;
+    final shellMaterialTint = scheme.surfaceContainer.withValues(
+      alpha: _materialOpacity.clamp(0.0, 1.0).toDouble(),
     );
+    final isDark = scheme.brightness == Brightness.dark;
+    final topRimColor = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.08);
+    final Widget rightPane = useMaterial
+        ? DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(color: topRimColor, width: 0.5),
+              ),
+            ),
+            child: Material(
+              color: scheme.surface,
+              borderRadius: BorderRadius.zero,
+              clipBehavior: Clip.antiAlias,
+              child: panelBody,
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.only(right: 10, bottom: 10),
+            child: Material(
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(24),
+              clipBehavior: Clip.antiAlias,
+              child: panelBody,
+            ),
+          );
     final content = Row(
       children: [
         sidebar,
@@ -571,9 +594,10 @@ class PtiloNavigationShell extends StatelessWidget {
         ),
       ],
     );
+    final Widget topSpacer = VenireTrafficLightsSpacer(height: chromeTopInset);
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      backgroundColor: venireWindowMaterialSupported && _materialEnabled
+      backgroundColor: useMaterial
           ? Colors.transparent
           : scheme.surfaceContainer,
       body: (chromeTopInset <= 0 || fuseIntoSidebar)
@@ -581,7 +605,10 @@ class PtiloNavigationShell extends StatelessWidget {
           : Column(
               children: [
                 // 透明标题栏的独立顶栏拖拽区：红绿灯落在其左侧，双击遵循系统偏好。
-                VenireTrafficLightsSpacer(height: chromeTopInset),
+                if (useMaterial)
+                  ColoredBox(color: shellMaterialTint, child: topSpacer)
+                else
+                  topSpacer,
                 Expanded(child: content),
               ],
             ),

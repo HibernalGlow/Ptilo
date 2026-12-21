@@ -127,13 +127,6 @@ class _PtiloQuickReviewLiveStageState extends State<PtiloQuickReviewLiveStage> {
       legacy.savedAutoEnterReview ?? true,
     );
 
-    final layoutLabel = switch (layout) {
-      'grid' => t.ptilo.grid,
-      'social' => t.ptilo.feed,
-      'stack' => t.ptilo.card_stack,
-      _ => t.ptilo.waterfall,
-    };
-
     final Widget realFeedPreview = switch (layout) {
       'stack' => SizedBox(
         height: 178,
@@ -227,39 +220,55 @@ class _PtiloQuickReviewLiveStageState extends State<PtiloQuickReviewLiveStage> {
     };
 
     final stageCanvas = Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            VenirePreviewTarget(
-              id: 'layout',
-              child: VenireStageStatusChip(
-                label: layoutLabel,
-                icon: Icons.dashboard_rounded,
-                emphasized: true,
+        VenirePreviewTarget(
+          id: 'source',
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: ShapeDecoration(
+              color: scheme.surfaceContainerLow,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.4),
+                ),
               ),
             ),
-            VenirePreviewTarget(
-              id: 'source',
-              child: VenireStageStatusChip(
-                label: '${prefs.source.name} · ${prefs.media.name}',
-                icon: Icons.bolt_rounded,
-              ),
+            child: Row(
+              children: [
+                Icon(Icons.bolt_rounded, size: 13, color: scheme.primary),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    '${prefs.source.name} · ${prefs.media.name}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                PtiloMiniBadgePill(
+                  text: prefs.filterRead
+                      ? ptiloL10n(context, '仅未读', 'Unread Only')
+                      : ptiloL10n(context, '含已读', 'All Items'),
+                  bg: prefs.filterRead
+                      ? scheme.primaryContainer
+                      : scheme.surfaceContainerHighest,
+                  fg: prefs.filterRead
+                      ? scheme.onPrimaryContainer
+                      : scheme.onSurfaceVariant,
+                ),
+              ],
             ),
-            VenireStageStatusChip(
-              label: prefs.filterRead
-                  ? ptiloL10n(context, '仅未读', 'Unread Only')
-                  : ptiloL10n(context, '含已读', 'All Items'),
-              icon: Icons.check_circle_outline_rounded,
-              emphasized: prefs.filterRead,
-            ),
-          ],
+          ),
         ),
-        const SizedBox(height: 12),
-        realFeedPreview,
+        const SizedBox(height: 10),
+        VenirePreviewTarget(
+          id: 'layout',
+          child: realFeedPreview,
+        ),
       ],
     );
 

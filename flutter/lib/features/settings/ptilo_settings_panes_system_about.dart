@@ -76,6 +76,20 @@ extension _PtiloSystemDownloadAboutPanes
       ),
       KeyedSubtree(
         key: _jumpKeys[1],
+        child: VenireSettingsWideSlot(
+          child: PtiloDownloadStoragePanel(
+            coreClient: widget.controller.client,
+            settingsStore: store,
+            onActiveRootPathChanged: (path) {
+              if (_dirCtrl.text != path) {
+                _dirCtrl.text = path;
+              }
+            },
+          ),
+        ),
+      ),
+      KeyedSubtree(
+        key: _jumpKeys[2],
         child: PtiloSettingsSectionHeading(
           title: ptiloL10n(context, '插画文件同名时', 'On Filename Conflict'),
         ),
@@ -121,7 +135,7 @@ extension _PtiloSystemDownloadAboutPanes
         ],
       ),
       KeyedSubtree(
-        key: _jumpKeys[2],
+        key: _jumpKeys[3],
         child: PtiloSettingsGroupCard(
           title: t.ptilo.concurrent_threads_animated_format_category_routing,
           child: Column(
@@ -158,7 +172,7 @@ extension _PtiloSystemDownloadAboutPanes
         ),
       ),
       KeyedSubtree(
-        key: _jumpKeys[3],
+        key: _jumpKeys[4],
         child: VenireSettingsWideSlot(
           child: PtiloDownloadPathPlannerCard(
             template: store.stringValue(

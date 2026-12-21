@@ -260,41 +260,48 @@ class _PtiloVirtualTopBarSettingsPageState
                     color: scheme.surfaceContainer,
                     borderRadius: BorderRadius.circular(20),
                     clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: [
-                        VenireSwitchListTile(
-                          title: const Text('顶栏嵌入搜索框'),
-                          subtitle: const Text('在右上角功能区左侧展示 Material 3 搜索栏'),
-                          value: cfg.showSearchBox,
-                          onChanged: (v) => _updateDefaultConfig(
-                            (c) => c.copyWith(showSearchBox: v),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              PtiloCompactToggleTag(
+                                icon: const GlyphIcon(
+                                  AppGlyphs.search,
+                                  size: 15,
+                                ),
+                                label: '顶栏嵌入搜索框',
+                                selected: cfg.showSearchBox,
+                                onTap: () => _updateDefaultConfig(
+                                  (c) => c.copyWith(
+                                    showSearchBox: !c.showSearchBox,
+                                  ),
+                                ),
+                              ),
+                              PtiloCompactToggleTag(
+                                icon: const VenireAutoGlyphIcon.fromIconData(
+                                  Icons.view_stream_rounded,
+                                  size: 15,
+                                ),
+                                label: '合并为单行',
+                                selected: cfg.mergeHeaderRows,
+                                onTap: () => _updateDefaultConfig(
+                                  (c) => c.copyWith(
+                                    mergeHeaderRows: !c.mergeHeaderRows,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        VenireDivider(
-                          height: 1,
-                          indent: 16,
-                          endIndent: 16,
-                          color: scheme.outlineVariant.withValues(alpha: 0.25),
-                        ),
-                        VenireSwitchListTile(
-                          title: const Text('合并功能区为单行'),
-                          subtitle: const Text('将分段 Tab 与页面连续按钮组紧凑排布在同一行'),
-                          value: cfg.mergeHeaderRows,
-                          onChanged: (v) => _updateDefaultConfig(
-                            (c) => c.copyWith(mergeHeaderRows: v),
-                          ),
-                        ),
-                        VenireDivider(
-                          height: 1,
-                          indent: 16,
-                          endIndent: 16,
-                          color: scheme.outlineVariant.withValues(alpha: 0.25),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                          child: VenireAdaptiveLabeledControlRow(
+                          const SizedBox(height: 12),
+                          VenireAdaptiveLabeledControlRow(
+                            breakpoint: 340,
                             label: Text(
-                              'Tab 展开样式',
+                              'Tab 样式',
                               style: textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w600,
                               ),
@@ -304,7 +311,7 @@ class _PtiloVirtualTopBarSettingsPageState
                                   PtiloTopBarTabMode
                                 >(
                                   size: ConnectedButtonSize.xs,
-                                  height: 32,
+                                  height: 30,
                                   selected: cfg.tabDisplayMode,
                                   options: [
                                     for (final m in PtiloTopBarTabMode.values)
@@ -318,66 +325,66 @@ class _PtiloVirtualTopBarSettingsPageState
                                   ),
                                 ),
                           ),
-                        ),
-                        VenireDivider(
-                          height: 1,
-                          indent: 16,
-                          endIndent: 16,
-                          color: scheme.outlineVariant.withValues(alpha: 0.25),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                          child: VenireAdaptiveLabeledControlRow(
-                            label: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '工作区气泡摆位',
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  '选择「嵌入顶栏」时将占用下方气泡虚位',
-                                  style: textTheme.labelSmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
+                          const SizedBox(height: 10),
+                          VenireAdaptiveLabeledControlRow(
+                            breakpoint: 340,
+                            label: Text(
+                              '气泡摆位',
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             control:
                                 ConnectedButtonGroup.singleSelect<
                                   MobileBubblePlacement
                                 >(
                                   size: ConnectedButtonSize.xs,
-                                  height: 32,
+                                  height: 30,
                                   selected: bubblePlacement,
                                   options: const [
                                     ConnectedButtonOption(
                                       value: MobileBubblePlacement.inTopBar,
-                                      label: Text('嵌入顶栏'),
+                                      label: Text('顶栏'),
                                     ),
                                     ConnectedButtonOption(
                                       value: MobileBubblePlacement.inBottomDock,
-                                      label: Text('嵌入底栏'),
+                                      label: Text('底栏'),
                                     ),
                                     ConnectedButtonOption(
                                       value: MobileBubblePlacement
                                           .floatingAboveDock,
-                                      label: Text('悬浮上方'),
+                                      label: Text('悬浮'),
                                     ),
                                   ],
                                   onChanged: _setBubblePlacement,
                                 ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 18),
                   _SubPageSectionHeader(
                     title: '默认右上角顶栏按钮组',
-                    subtitle: '控制全局默认的右上角按钮顺序、气泡虚位以及「显示 / 更多 / 隐藏」',
+                    subtitle: '控制全局默认的右上角按钮顺序、形状与「显示 / 更多 / 隐藏」',
+                  ),
+                  const SizedBox(height: 8),
+                  PtiloTopBarShapeToggleStrip(
+                    specs: topBarSpecs,
+                    rules: topRules,
+                    onChanged: (id, shaped) => setRules(
+                      isTopBar: true,
+                      next: [
+                        for (final r in topRules)
+                          r.id == id ? r.copyWith(shaped: shaped) : r,
+                      ],
+                    ),
+                    onSetAll: (shaped) => setRules(
+                      isTopBar: true,
+                      next: [
+                        for (final r in topRules) r.copyWith(shaped: shaped),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 8),
                   PtiloActionRuleEditor(
@@ -391,7 +398,25 @@ class _PtiloVirtualTopBarSettingsPageState
                   const SizedBox(height: 18),
                   _SubPageSectionHeader(
                     title: '默认页面按钮组',
-                    subtitle: '控制各页面下方连续按钮组的默认排序与显隐（页面仅显示自身支持的按钮）',
+                    subtitle: '控制各页面下方连续按钮组的默认排序、形状与显隐',
+                  ),
+                  const SizedBox(height: 8),
+                  PtiloTopBarShapeToggleStrip(
+                    specs: pageSpecs,
+                    rules: pageRules,
+                    onChanged: (id, shaped) => setRules(
+                      isTopBar: false,
+                      next: [
+                        for (final r in pageRules)
+                          r.id == id ? r.copyWith(shaped: shaped) : r,
+                      ],
+                    ),
+                    onSetAll: (shaped) => setRules(
+                      isTopBar: false,
+                      next: [
+                        for (final r in pageRules) r.copyWith(shaped: shaped),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 8),
                   PtiloActionRuleEditor(

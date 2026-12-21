@@ -79,6 +79,7 @@ import 'package:ptilo_flutter/core/ptilo_ui_strings_scope.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_utility_views.dart'
     show PtiloDownloadsView, PtiloStatsView;
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/workspace/ptilo_breeze_site_adapter.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_qjs_site_bridge.dart';
 import 'package:ptilo_flutter/workspace/ptilo_novel_body_loader.dart';
@@ -142,6 +143,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   }
 
   late final PtiloSettingsStore _settingsStore;
+  late final PtiloBreezeSiteSyncService _breezeSiteSync;
   late final PtiloWorkspaceRegistryController _workspaceRegistry;
   late final PtiloFeedNavigationCoordinator _mobileRecommendNav;
   List<PtiloArtworkItem> _mobileRecommendWorks = const [];
@@ -225,6 +227,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   int get _mobileSegmentIndex => _mobileSegment.value;
   set _mobileSegmentIndex(int value) => _mobileSegment.value = value;
   final _tabDetails = <PtiloTab, _PtiloTabDetailStack>{};
+  final _tabDetailHostKeys = <PtiloTab, GlobalKey>{};
   PtiloArtworkItem? get _selectedDetail =>
       _tabDetails[_activeTab]?.active.artwork;
   bool _detailSidebarPlaceholderClosed = false;
@@ -444,6 +447,10 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
         widget.settingsStore ?? PtiloSettingsStore(client: _controller.client);
     _controller.saveWhileReadingSettingsStore = _settingsStore;
     PtiloQjsSiteBridge.attachNetworkSettingsStore(_settingsStore, owner: this);
+    _breezeSiteSync = PtiloBreezeSiteSyncService(
+      settingsStore: _settingsStore,
+      sourceRegistry: _controller.sourceRegistry,
+    )..attach();
     _mobileRecommendNav = PtiloFeedNavigationCoordinator(
       workspaceController: _controller,
       streamKey: 'recommend:all',
@@ -579,6 +586,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   @override
   void dispose() {
     PtiloWindowStartupScheduler.instance.cancelOwner(this);
+    _breezeSiteSync.dispose();
     PtiloQjsSiteBridge.detachNetworkSettingsStore(_settingsStore, owner: this);
     WidgetsBinding.instance.removeObserver(this);
     _controller.beforeCloudSyncFlush = null;
@@ -647,6 +655,42 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     OpenMediaRequest? requestOverride,
   }) async {
     unawaited(_controller.recordBrowseHistory(art));
+    var effectiveOverride = requestOverride;
+    if (effectiveOverride == null && isVenireBreezeSourceId(art.sourceId)) {
+      final detailed = _controller.detailedArtwork(art);
+      var work = detailed.externalWork;
+      if (work == null || work.chapters.isEmpty) {
+        final source = _controller.sourceRegistry.byId(art.sourceId);
+        if (source != null) {
+          try {
+            work = await source.fetchWorkDetail(art.id);
+          } catch (_) {}
+        }
+      }
+      if (work != null && work.chapters.isNotEmpty) {
+        try {
+          effectiveOverride = await buildPtiloBreezeChapterReadRequest(
+            art: detailed,
+            work: work,
+            chapterIndex: page,
+            controller: _controller,
+            onOpenTag: _openTagSearch,
+          );
+        } catch (e) {
+          if (mounted) {
+            VenireToast.show(
+              context,
+              e is BreezePluginAuthRequiredException
+                  ? e.message
+                  : '加载章节失败：$e',
+              tone: VenireTone.warning,
+            );
+          }
+          return null;
+        }
+      }
+      if (!mounted) return null;
+    }
     final result = await handoffIllustToRossi(
       context: context,
       dispatcher: widget.dispatcher,
@@ -656,8 +700,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       detail: detail ?? _controller.detailCache[art.detailCacheKey],
       client: _controller.client,
       collection: collection,
-      page: page,
-      requestOverride: requestOverride,
+      page: effectiveOverride != null ? 0 : page,
+      requestOverride: effectiveOverride,
       // 视频也交给同一条阅读器泳道；详情接口拿到的附件可能比列表更全。
       videoUrls:
           _controller

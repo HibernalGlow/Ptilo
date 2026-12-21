@@ -380,6 +380,7 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
         children: [
           PtiloSettingsControlStage(
             name: 'permissions',
+            expandInline: true,
             actions: {
               'permissions.storage': Wrap(
                 spacing: 4,
@@ -476,25 +477,98 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
                         ),
                       ],
                     ),
-                    Wrap(
-                      spacing: 6,
+                    const SizedBox(height: 10),
+                    Row(
                       children: [
-                        VenirePreviewTarget(
-                          id: 'permissions.storage',
-                          child: VenireStageStatusChip(
-                            icon: Icons.folder_rounded,
-                            label: countGranted([allFiles, storage]),
+                        Expanded(
+                          child: VenirePreviewTarget(
+                            id: 'permissions.storage',
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHighest
+                                    .withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.folder_rounded,
+                                    size: 16,
+                                    color: scheme.primary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      s.settings_storage,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: tt.labelMedium?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    countGranted([allFiles, storage]),
+                                    style: tt.labelSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
-                        VenirePreviewTarget(
-                          id: 'permissions.background',
-                          child: VenireStageStatusChip(
-                            icon: Icons.notifications_rounded,
-                            label: countGranted([
-                              notifications,
-                              battery,
-                              installPackages,
-                            ]),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: VenirePreviewTarget(
+                            id: 'permissions.background',
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHighest
+                                    .withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.notifications_rounded,
+                                    size: 16,
+                                    color: scheme.secondary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      s.settings_background,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: tt.labelMedium?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    countGranted([
+                                      notifications,
+                                      battery,
+                                      installPackages,
+                                    ]),
+                                    style: tt.labelSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: scheme.secondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ],

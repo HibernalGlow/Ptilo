@@ -53,7 +53,7 @@ class _PtiloFloatingBottomDock extends StatelessWidget {
       PtiloTab.library,
       PtiloTab.me,
     ],
-    PtiloSiteArchetype.booru => const [
+    PtiloSiteArchetype.booru || PtiloSiteArchetype.comic => const [
       PtiloTab.recommend,
       PtiloTab.search,
       PtiloTab.library,

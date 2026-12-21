@@ -410,6 +410,16 @@ void main() {
 
         final searchBtn = find.byKey(const ValueKey('site_home_search'));
         expect(searchBtn, findsOneWidget, reason: 'size=$size');
+        final latestTab = find.byKey(const ValueKey('site_home_latest'));
+        if (latestTab.evaluate().isNotEmpty) {
+          final latestDy = tester.getCenter(latestTab).dy;
+          final searchDy = tester.getCenter(searchBtn).dy;
+          expect(
+            (latestDy - searchDy).abs(),
+            lessThan(2.0),
+            reason: 'top workspace bar wrapped at size=$size ($latestDy vs $searchDy)',
+          );
+        }
         await tester.tap(searchBtn);
         await tester.pump();
         expect(searchOpened, isTrue, reason: 'size=$size');

@@ -380,6 +380,23 @@ List<VenireSettingSectionSpec> ptiloSettingSubsectionsFor(
         keywords: const ['下载目录', '命名模板', '并发', 'download', 'template', 'path'],
       ),
       VenireSettingSectionSpec(
+        id: 'download.storage_roots',
+        title: ptiloL10n(context, '可见目录、迁移与相册', 'Storage, Migration & Gallery'),
+        icon: Icons.folder_special_rounded,
+        keywords: const [
+          '可见下载',
+          '目录切换',
+          '交付模式',
+          '一键迁移',
+          '相册可见性',
+          'nomedia',
+          'SAF',
+          'MediaStore',
+          'migration',
+          'gallery',
+        ],
+      ),
+      VenireSettingSectionSpec(
         id: 'download.conflict',
         title: ptiloL10n(context, '同名与页码', 'Conflict & Page Index'),
         icon: Icons.checklist_rounded,

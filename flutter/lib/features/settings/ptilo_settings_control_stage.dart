@@ -11,8 +11,11 @@ typedef PtiloStagePanel = ({
   Widget child,
 });
 
-/// Use the actual settings panels as board items. Only the summary is built
-/// twice in layer view, so forms and platform hosts keep a single owner.
+/// Visual live-preview stage for settings sections.
+///
+/// Renders every panel directly as an always-visible Expressive Bento card
+/// connected to the live preview stage — never behind a collapsed chevron or
+/// bottom drawer.
 class PtiloSettingsControlStage extends StatefulWidget {
   const PtiloSettingsControlStage({
     super.key,
@@ -21,14 +24,24 @@ class PtiloSettingsControlStage extends StatefulWidget {
     this.preview,
     this.actions = const {},
     this.inline = const {},
+    this.expandInline = false,
   });
 
   final String name;
   final List<PtiloStagePanel> panels;
   final Widget? preview;
 
+  /// Compact always-visible interactive controls placed inside each Bento card.
   final Map<String, Widget> actions;
+
+  /// Panel IDs whose [PtiloStagePanel.child] should render directly inside the
+  /// Bento card slot (self-framed) instead of using the standard Bento chrome.
   final Set<String> inline;
+
+  /// When true, panels that are not in [inline] also render their full
+  /// [PtiloStagePanel.child] directly below the stage in natural flow (always
+  /// visible, zero expand/collapse drawers).
+  final bool expandInline;
 
   @override
   State<PtiloSettingsControlStage> createState() =>
@@ -36,9 +49,10 @@ class PtiloSettingsControlStage extends StatefulWidget {
 }
 
 class _PtiloSettingsControlStageState extends State<PtiloSettingsControlStage> {
-  String? _active;
-  final _detail = GlobalKey();
-  final _board = GlobalKey();
+  final Map<String, GlobalKey> _sectionKeys = {};
+
+  GlobalKey _keyFor(String id) =>
+      _sectionKeys.putIfAbsent(id, () => GlobalKey());
 
   @override
   void initState() {
@@ -54,19 +68,52 @@ class _PtiloSettingsControlStageState extends State<PtiloSettingsControlStage> {
 
   void _jump() {
     final request = venireSettingSectionJumpRequest.value;
-    if (request?.pageId == widget.name &&
-        widget.panels.any((p) => p.id == request!.sectionId)) {
-      _open(request!.sectionId);
-    }
-  }
-
-  void _open(String? id) {
-    setState(() => _active = id);
+    if (request?.pageId != widget.name) return;
+    final id = request!.sectionId;
+    if (!widget.panels.any((p) => p.id == id)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final target = (id == null ? _board : _detail).currentContext;
+      final target = _sectionKeys[id]?.currentContext;
       if (target != null) Scrollable.ensureVisible(target, alignment: 0.06);
     });
+  }
+
+  Widget _buildBentoBody(BuildContext context, PtiloStagePanel panel) {
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final controls = widget.actions[panel.id];
+    final hasValue = panel.value.trim().isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          if (hasValue)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  panel.value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.labelSmall?.copyWith(
+                    color: scheme.onSecondaryContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          if (controls != null) controls else panel.child,
+        ],
+      ),
+    );
   }
 
   @override
@@ -74,13 +121,19 @@ class _PtiloSettingsControlStageState extends State<PtiloSettingsControlStage> {
     final name = widget.name;
     final panels = widget.panels;
     final preview = widget.preview;
-    final selected = panels.where((p) => p.id == _active).firstOrNull;
-    final scheme = Theme.of(context).colorScheme;
     final s = ptiloSettingTranslations(context).ptilo;
+    final extraSections = widget.expandInline
+        ? [
+            for (final panel in panels)
+              if (!widget.inline.contains(panel.id) &&
+                  widget.actions.containsKey(panel.id))
+                panel,
+          ]
+        : const <PtiloStagePanel>[];
+
     return Column(
-      key: _board,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
+      spacing: 12,
       children: [
         VenireSettingsLivePreview(
           key: ValueKey('${name}_live_preview'),
@@ -106,24 +159,13 @@ class _PtiloSettingsControlStageState extends State<PtiloSettingsControlStage> {
             for (final panel in panels)
               VenireLivePreviewItem(
                 id: panel.id,
+                icon: panel.icon,
                 label: panel.title,
                 visible: true,
-                selfFramed: true,
-                onOpenEditor: widget.inline.contains(panel.id)
-                    ? null
-                    : () => _open(panel.id),
-                editorBuilder: (_) => widget.inline.contains(panel.id)
-                    ? panel.child
-                    : VenireSettingsActionNode(
-                        key: ValueKey('ptilo_stage_node_${panel.id}'),
-                        title: panel.title,
-                        icon: panel.icon,
-                        value: panel.value,
-                        selected: _active == panel.id,
-                        controls: widget.actions[panel.id],
-                        onOpen: () =>
-                            _open(_active == panel.id ? null : panel.id),
-                      ),
+                selfFramed: widget.inline.contains(panel.id),
+                editorBuilder: widget.inline.contains(panel.id)
+                    ? (_) => panel.child
+                    : (ctx) => _buildBentoBody(ctx, panel),
               ),
           ],
           stageBuilder: (context) =>
@@ -139,31 +181,12 @@ class _PtiloSettingsControlStageState extends State<PtiloSettingsControlStage> {
                 ],
               ),
         ),
-        if (selected != null)
-          Center(
-            child: ConstrainedBox(
-              key: _detail,
-              constraints: const BoxConstraints(maxWidth: 840),
-              child: Column(
-                key: ValueKey('ptilo_stage_detail_${selected.id}'),
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ListTile(
-                    leading: Icon(selected.icon, color: scheme.primary),
-                    title: Text(
-                      selected.title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    trailing: IconButton.filledTonal(
-                      tooltip: s.close,
-                      onPressed: () => _open(null),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ),
-                  selected.child,
-                ],
-              ),
-            ),
+        for (final panel in extraSections)
+          Column(
+            key: _keyFor(panel.id),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [panel.child],
           ),
       ],
     );

@@ -119,7 +119,7 @@ List<String> _defaultMobileTabIdsForWorkspace(PtiloWorkspaceDef? workspace) {
       hasPluginHome
           ? const ['recommend', 'following', 'search', 'library', 'me']
           : const ['following', 'search', 'library', 'downloads', 'me'],
-    PtiloSiteArchetype.booru =>
+    PtiloSiteArchetype.booru || PtiloSiteArchetype.comic =>
       hasPluginHome
           ? const ['recommend', 'search', 'library', 'downloads', 'me']
           : (workspace?.allowsTabName('DISCOVER') ?? false)

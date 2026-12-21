@@ -197,8 +197,12 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
       if (running() && visible()) lastLocalRankingError = '$e';
     } finally {
       // The collection response is only a preview in default order.
+      // Refresh in place so the existing waterfall & scroll position are never destroyed.
       if (collected && !_disposed && activeAccountId == account && visible()) {
-        await _requestLocalRankingPage(presetId);
+        await _requestLocalRankingPage(
+          presetId,
+          refreshInPlace: localRankingItems.isNotEmpty,
+        );
         if (!_disposed && visible()) {
           syncSpecialPanelAvatar(SpecialPanelKind.localRanking);
         }

@@ -269,7 +269,7 @@ class _PtiloSettingsDetailScrollScaffoldState
     if (hasLiveStage) {
       final remainingBuckets = [
         for (final b in partitioned.buckets)
-          if (usePanelStage ? b.id == schemaId : b.id != schemaId) b,
+          if (b.id != schemaId) b,
       ];
       return VenireSettingScrollSpyScope(
         pageId: widget.section.name,

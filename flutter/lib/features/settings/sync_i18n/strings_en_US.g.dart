@@ -42,7 +42,11 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	@override String get githubHelp => 'Create a fine-grained token for the private ptilo-sync-backup repository with read and write access to Contents. Paste it below to verify and save on this device.';
 	@override String get createToken => 'Create token on GitHub';
 	@override String get token => 'GitHub personal access token';
-	@override String get cli => 'Use GitHub CLI signed in on this Mac';
+	@override String get cli => 'GitHub transport';
+	@override String get cliModeHost => 'Host CLI';
+	@override String get cliModeBuiltin => 'Built-in CLI';
+	@override String get cliModeHostHelp => 'Uses the GitHub CLI (gh) already signed in on this Mac without storing a token.';
+	@override String get cliModeBuiltinHelp => 'Matches mobile by syncing with a GitHub personal access token stored in this device\'s secure vault.';
 	@override String get repo => 'Private repository name or owner/repo';
 	@override String get quota => 'WebDAV upload failed (403). Upload quota exhausted. Wait for it to reset or switch providers.';
 	@override String get readOnly => 'This checks access only. Upload quota is checked during sync.';

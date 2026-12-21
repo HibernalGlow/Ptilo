@@ -207,7 +207,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
                   'width': art.width,
                   'height': art.height,
                   'pageCount': art.pageCount,
-                  'previewUrl': art.previewUrl,
+                  'previewUrl': art.previewUrl.isNotEmpty ? art.previewUrl : art.cardThumbnailUrl,
                   'pageUrls': art.resolvedMediaUrls,
                   'tags': art.tags,
                   'rating': art.isR18 ? 'e' : 's',
@@ -245,7 +245,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
             width: art.width,
             height: art.height,
             pageCount: art.pageCount,
-            previewUrl: art.previewUrl,
+            previewUrl: art.previewUrl.isNotEmpty ? art.previewUrl : art.cardThumbnailUrl,
             pageUrls: art.resolvedMediaUrls,
             tags: art.tags,
             rating: art.isR18 ? 'e' : 's',
@@ -429,9 +429,60 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
         : artistId;
     final uid = int.tryParse(raw);
     if (uid != null && uid > 0) {
-      await _safeCall(
-        () => wasFollowed ? client.unfollowUser(uid) : client.followUser(uid),
-      );
+      final targetFollowed = !wasFollowed;
+      try {
+        if (wasFollowed) {
+          await client.unfollowUser(uid);
+        } else {
+          await client.followUser(uid);
+        }
+        if (!_disposed) {
+          final cachedProfile = artistProfileCache[artistId];
+          if (cachedProfile != null &&
+              cachedProfile.isFollowed != targetFollowed) {
+            artistProfileCache[artistId] = PtiloUserDetail(
+              id: cachedProfile.id,
+              name: cachedProfile.name,
+              account: cachedProfile.account,
+              avatarUrl: cachedProfile.avatarUrl,
+              comment: cachedProfile.comment,
+              isFollowed: targetFollowed,
+              totalIllusts: cachedProfile.totalIllusts,
+              totalManga: cachedProfile.totalManga,
+              totalNovels: cachedProfile.totalNovels,
+              totalFollowUsers: cachedProfile.totalFollowUsers,
+              totalIllustBookmarksPublic:
+                  cachedProfile.totalIllustBookmarksPublic,
+              backgroundImageUrl: cachedProfile.backgroundImageUrl,
+              region: cachedProfile.region,
+              webpage: cachedProfile.webpage,
+              twitterAccount: cachedProfile.twitterAccount,
+              isPremium: cachedProfile.isPremium,
+            );
+            _notifyWorkspaceListeners();
+            _owner?._notifyWorkspaceListeners();
+          }
+        }
+      } catch (e) {
+        if (!_disposed) {
+          lastBackendError = '$e';
+          _updateArtistFollow(artistId, wasFollowed);
+          if (stateStore.revision > 0) {
+            unawaited(
+              _safeCall(
+                () => stateStore.setArtistFollow(
+                  sourceId: 'pixiv',
+                  artistId: artistId,
+                  following: wasFollowed,
+                ),
+              ),
+            );
+          }
+          _notifyWorkspaceListeners();
+          _owner?._notifyWorkspaceListeners();
+          onFollowFailure?.call();
+        }
+      }
       return;
     }
     if (isLiveBackend && artistId.startsWith('booru:')) {
@@ -694,6 +745,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
     final height = (row['height'] as num?)?.toInt() ?? 0;
     final pageCount = (row['pageCount'] as num?)?.toInt() ?? 1;
     final previewUrl = (row['previewUrl'] as String?)?.trim() ?? '';
+    final sampleUrl = (row['sampleUrl'] as String?)?.trim() ?? '';
     final pageUrls = (row['pageUrls'] as List<Object?>? ?? const [])
         .whereType<String>()
         .where((u) => u.trim().isNotEmpty)
@@ -748,6 +800,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
       isR18: isR18,
       mediaType: mediaType,
       previewUrl: previewUrl,
+      sampleUrl: sampleUrl,
       pageUrls: pageUrls,
       sourceId: sourceId,
       mediaHeaders: mediaHeaders,

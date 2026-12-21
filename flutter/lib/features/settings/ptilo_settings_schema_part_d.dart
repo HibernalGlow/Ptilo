@@ -141,7 +141,7 @@ const List<PtiloSettingFieldSpec> kPtiloSettingsSchemaPartD = [
     label: 'Search In Bubble',
     ktType: 'Boolean',
     kind: PtiloSettingFieldKind.toggle,
-    defaultValue: 'true',
+    defaultValue: 'false',
   ),
   PtiloSettingFieldSpec(
     key: 'navigation.settingsInBubble',

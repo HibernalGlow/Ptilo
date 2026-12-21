@@ -149,15 +149,63 @@ extension _SyncLogin on _PtiloSyncSettingsPaneState {
               decoration: InputDecoration(labelText: t.ptilo.remote_file_path),
             ),
           ] else ...[
-            if (Platform.isMacOS)
-              SwitchListTile.adaptive(
-                value: _useCli,
-                title: Text(_labels.cli),
-                onChanged: (v) => _updateState(() {
-                  _useCli = v;
-                  _githubTokenCtrl.clear();
-                }),
+            if (Platform.isMacOS) ...[
+              Text(
+                _labels.cli,
+                style: Theme.of(context).textTheme.labelLarge,
               ),
+              const SizedBox(height: 8),
+              ConnectedButtonGroup.singleSelect<bool>(
+                size: ConnectedButtonSize.s,
+                selected: _useCli,
+                options: [
+                  ConnectedButtonOption(
+                    value: false,
+                    label: Text(
+                      _labels.cliModeBuiltin,
+                      key: const ValueKey('sync_github_mode_builtin'),
+                    ),
+                  ),
+                  ConnectedButtonOption(
+                    value: true,
+                    label: Text(
+                      _labels.cliModeHost,
+                      key: const ValueKey('sync_github_mode_host_cli'),
+                    ),
+                  ),
+                ],
+                onChanged: (useCli) {
+                  if (_busy || useCli == _useCli) return;
+                  _updateState(() {
+                    _useCli = useCli;
+                    _githubTokenCtrl.clear();
+                  });
+                  if (!useCli && !_hasGithubToken) {
+                    unawaited(() async {
+                      final savedToken = await widget.controller.syncVault.read(
+                        PtiloWorkspaceSyncActions.tokenKey,
+                      );
+                      if (!mounted || _useCli) return;
+                      if (savedToken != null && savedToken.isNotEmpty) {
+                        _updateState(() {
+                          _useVault = true;
+                          _hasGithubToken = true;
+                        });
+                      }
+                    }());
+                  }
+                },
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _useCli ? _labels.cliModeHostHelp : _labels.cliModeBuiltinHelp,
+                key: const ValueKey('sync_github_mode_help'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             if (!_useCli) ...[
               Text(_labels.githubHelp),
               TextButton.icon(
