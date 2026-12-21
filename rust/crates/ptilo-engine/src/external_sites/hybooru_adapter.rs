@@ -75,6 +75,7 @@ pub fn parse_hybooru_post_json(
             .unwrap_or(hash)
             .to_string(),
         preview_url,
+        sample_url: String::new(),
         file_url: file_url.clone(),
         page_urls: if file_url.is_empty() {
             vec![]

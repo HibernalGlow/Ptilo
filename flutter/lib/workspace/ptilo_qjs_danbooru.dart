@@ -16,6 +16,30 @@ function booruPostId(id) {
 function booruArtist(tags2) {
   return tags2.map((tag) => tag.trim()).find((tag) => tag && !/^(?:unknown|artist_request|anonymous_artist)$/i.test(tag)) ?? "";
 }
+function booruSemanticTitle(characters, copyrights) {
+  const clean = (raw) => raw.trim().replace(/_/g, " ");
+  const dedupe = (list2) => {
+    const out = [];
+    for (const raw of list2) {
+      const name = clean(raw);
+      if (name && !out.some((v) => v.toLowerCase() === name.toLowerCase())) {
+        out.push(name);
+        if (out.length === 2) break;
+      }
+    }
+    return out;
+  };
+  const chars = dedupe(characters);
+  const works = dedupe(copyrights);
+  if (chars.length > 0) {
+    const charPart = chars.join(", ");
+    if (works.length > 0 && !charPart.toLowerCase().includes(works[0].toLowerCase())) {
+      return `${charPart} · ${works[0]}`;
+    }
+    return charPart;
+  }
+  return works.join(", ");
+}
 
 // index.ts
 var navigation = [{ id: "home", views: [
@@ -74,6 +98,15 @@ async function get(a, path, params) {
   }
   return JSON.parse(data);
 }
+function variantUrl(p, preferred) {
+  const variants = p?.media_asset?.variants;
+  if (!Array.isArray(variants)) return "";
+  for (const target of preferred) {
+    const hit = variants.find((v) => typeof v?.type === "string" && v.type.toLowerCase() === target && typeof v?.url === "string" && v.url.trim());
+    if (hit) return String(hit.url).trim();
+  }
+  return "";
+}
 function mapPost(p, a) {
   const nativeId = booruPostId(p.id);
   const tagGroups = {};
@@ -83,12 +116,13 @@ function mapPost(p, a) {
   }
   const artist = booruArtist(tagGroups.artist ?? []);
   const originalUrl = p.file_url || "";
-  const previewUrl = p.preview_file_url || p.large_file_url || originalUrl;
+  const sampleUrl = p.large_file_url || variantUrl(p, ["sample", "720x720"]) || "";
+  const previewUrl = variantUrl(p, ["720x720", "360x360"]) || p.preview_file_url || sampleUrl || originalUrl;
   const rating = { g: "general", s: "sensitive", q: "questionable", e: "explicit" }[p.rating] || "general";
   return {
     nativeId,
     sourceId: "danbooru",
-    title: artist ? artist + " #" + nativeId : "#" + nativeId,
+    title: booruSemanticTitle(tagGroups.character ?? [], tagGroups.copyright ?? []),
     tags: words(p.tag_string),
     tagGroups,
     authorName: artist,
@@ -98,7 +132,7 @@ function mapPost(p, a) {
     originUrl: p.source || "",
     originalUrl,
     previewUrl,
-    sampleUrl: p.large_file_url || "",
+    sampleUrl,
     pageUrls: originalUrl ? [originalUrl] : [],
     primaryFileType: /^(mp4|webm|mov)$/i.test(p.file_ext) ? "video" : "image",
     rating,
@@ -136,6 +170,7 @@ var methods = {
         "file_url",
         "large_file_url",
         "preview_file_url",
+        "media_asset",
         "file_ext",
         "file_size",
         "md5",

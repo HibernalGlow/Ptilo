@@ -97,6 +97,7 @@ pub fn map_arena_block(
         favorite_count: 0,
         md5: String::new(),
         preview_url: preview,
+        sample_url: String::new(),
         file_url: file.clone(),
         page_urls: vec![file.clone()],
         tags,

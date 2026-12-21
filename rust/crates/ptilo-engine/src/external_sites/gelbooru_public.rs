@@ -21,6 +21,11 @@ static IMAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<img\b([^>]*)>
 static META: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<meta\b([^>]*)>").unwrap());
 static RATING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)<li\b[^>]*>\s*rating:\s*([a-z]+)").unwrap());
+static ARTIST_TAG_LI: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?is)<li\b[^>]*class=["'][^"']*\btag-type-artist\b[^"']*["'][^>]*>(.*?)</li\s*>"#)
+        .unwrap()
+});
+static HTML_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").unwrap());
 
 pub(super) fn anonymous(engine: Engine, source: &str, creds: &ExternalSiteCredentials) -> bool {
     engine == Engine::Gelbooru
@@ -57,6 +62,46 @@ fn public_media(base: &Url, value: &str) -> Option<String> {
     let media = Url::parse(&url).ok()?;
     let host = media.host_str()?;
     (Some(host) == base.host_str() || host.ends_with(".gelbooru.com")).then_some(url)
+}
+
+fn extract_artist_tags(html: &str) -> Vec<String> {
+    let mut artists = Vec::new();
+    for row in ARTIST_TAG_LI.captures_iter(html) {
+        for anchor in LINK.captures_iter(&row[1]) {
+            let href = html_attr(&anchor[1], "href");
+            if !href.contains("page=post") || !href.contains("tags=") {
+                continue;
+            }
+            let text = HTML_TAG
+                .replace_all(&anchor[2], "")
+                .replace("&amp;", "&")
+                .replace("&quot;", "\"")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">");
+            let tag = text.split_whitespace().collect::<Vec<_>>().join("_");
+            if tag.is_empty()
+                || matches!(
+                    tag.to_ascii_lowercase().as_str(),
+                    "+" | "-"
+                        | "?"
+                        | "unknown"
+                        | "unknown_artist"
+                        | "artist_unknown"
+                        | "artist_request"
+                        | "anonymous_artist"
+                )
+            {
+                continue;
+            }
+            if !artists
+                .iter()
+                .any(|existing: &String| existing.eq_ignore_ascii_case(&tag))
+            {
+                artists.push(tag);
+            }
+        }
+    }
+    artists
 }
 
 fn parse_listing(
@@ -107,21 +152,20 @@ fn parse_listing(
                 let title = html_attr(&img[1], "title");
                 let mut rating = "unknown";
                 let mut score = "0";
-                let mut author = "";
                 let mut tags = Vec::new();
                 for token in title.split_whitespace() {
                     if let Some(value) = token.strip_prefix("rating:") {
                         rating = value;
                     } else if let Some(value) = token.strip_prefix("score:") {
                         score = value;
-                    } else if let Some(value) = token.strip_prefix("user:") {
-                        author = value;
+                    } else if token.starts_with("user:") {
+                        // `user:` in Gelbooru's thumbnail title is the uploader, not the artist.
                     } else {
                         tags.push(token);
                     }
                 }
                 let root = base.join(".").expect("HTTP base");
-                let raw = json!({"id":id,"rating":rating,"score":score,"author":author,"tags":tags,"preview_url":preview});
+                let raw = json!({"id":id,"rating":rating,"score":score,"tags":tags,"preview_url":preview});
                 if let Some(mut item) = map_post(Engine::Gelbooru, source, &root, &raw) {
                     // A public search card has only a thumbnail. Resolve the original through detail.
                     item.file_url.clear();
@@ -216,8 +260,17 @@ fn parse_detail(url: &Url, source: &str, id: u64, html: &str) -> Option<External
             )
         })
         .unwrap_or_default();
+    let artists = extract_artist_tags(html);
     let base = url.join(".").ok()?;
-    let raw = json!({"id":id,"rating":rating,"width":width,"height":height,"file_url":file,"preview_url":preview.or_else(|| still.map(str::to_owned))});
+    let raw = json!({
+        "id": id,
+        "rating": rating,
+        "width": width,
+        "height": height,
+        "tag_string_artist": artists.join(" "),
+        "file_url": file,
+        "preview_url": preview.or_else(|| still.map(str::to_owned)),
+    });
     map_post(Engine::Gelbooru, source, &base, &raw)
 }
 
@@ -286,5 +339,34 @@ mod tests {
             post.source_url,
             "https://gelbooru.com/index.php?page=post&s=view&id=13"
         );
+        assert_eq!(post.author_name, "");
+        assert_eq!(post.author_id, "");
+    }
+
+    #[test]
+    fn public_detail_extracts_artist_tags_and_listing_skips_uploader() {
+        let url = page_url("https://example.test").unwrap();
+        let listing_html = r#"
+            <a href="?page=post&amp;s=view&amp;id=21">
+                <img src="/thumbnails/21.jpg" title="1girl user:some_uploader rating:general">
+            </a>
+        "#;
+        let (posts, _) = parse_listing(&url, "gelbooru", listing_html, 0);
+        assert_eq!(posts.len(), 1);
+        assert_eq!(posts[0].author_name, "");
+        assert_eq!(posts[0].author_id, "");
+
+        let detail_html = r#"
+            <meta content="/images/21.png" property="og:image">
+            <img id="image" src="/samples/21.jpg" width="800" height="600">
+            <ul>
+                <li class="tag-type-artist"><a href="?page=post&amp;s=list&amp;tags=unknown_artist">unknown artist</a></li>
+                <li class="tag-type-artist"><a href="?page=post&amp;s=list&amp;tags=wlop">wlop</a></li>
+            </ul>
+            <li>Rating: General</li>
+        "#;
+        let detail = parse_detail(&url, "gelbooru", 21, detail_html).unwrap();
+        assert_eq!(detail.author_name, "wlop");
+        assert_eq!(detail.author_id, "wlop");
     }
 }

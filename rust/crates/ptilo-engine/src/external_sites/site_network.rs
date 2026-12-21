@@ -49,6 +49,61 @@ pub(super) fn build_site_download_http_client(
     )
 }
 
+pub(super) fn build_site_image_http_client(
+    credentials: &ExternalSiteCredentials,
+    is_thumbnail: bool,
+) -> Result<Client, PtiloError> {
+    let connect_timeout = if is_thumbnail {
+        Duration::from_secs(6)
+    } else {
+        Duration::from_secs(15)
+    };
+    let read_timeout = if is_thumbnail {
+        Duration::from_secs(10)
+    } else {
+        Duration::from_secs(30)
+    };
+    let policy = credentials.network_policy.as_ref();
+    let mut builder = Client::builder()
+        .tcp_nodelay(true)
+        .pool_max_idle_per_host(12)
+        .connect_timeout(connect_timeout)
+        .read_timeout(read_timeout);
+
+    if let Some(profile) = policy {
+        if profile.enable_sni_bypass {
+            builder = builder.tls_sni(false);
+        }
+        if profile.enable_doh || !profile.host_overrides.is_empty() {
+            builder = builder.dns_resolver(SiteDnsResolver::new(profile)?);
+        }
+    }
+
+    match policy.map(|profile| profile.mode) {
+        Some(DirectTransportMode::RustRhttpDirect) => {
+            builder = builder.no_proxy();
+        }
+        Some(DirectTransportMode::CustomProxy) => {
+            let proxy_url = policy
+                .and_then(|profile| profile.proxy_url.as_deref())
+                .filter(|url| !url.trim().is_empty())
+                .ok_or_else(|| PtiloError::InvalidArgument {
+                    message: "site network policy requires a custom proxy URL".into(),
+                })?;
+            builder = builder.proxy(build_proxy(proxy_url)?);
+        }
+        Some(DirectTransportMode::SystemProxy | DirectTransportMode::LegacyJvmFallback) | None => {
+            if !credentials.proxy_url.trim().is_empty() {
+                builder = builder.proxy(build_proxy(&credentials.proxy_url)?);
+            }
+        }
+    }
+
+    builder.build().map_err(|e| PtiloError::Internal {
+        message: format!("failed to build image http client: {e}"),
+    })
+}
+
 fn build_site_http_client_inner(
     credentials: &ExternalSiteCredentials,
     total_timeout: Option<Duration>,
@@ -57,7 +112,7 @@ fn build_site_http_client_inner(
     follow_redirects: bool,
 ) -> Result<Client, PtiloError> {
     let policy = credentials.network_policy.as_ref();
-    let mut builder = Client::builder().tcp_nodelay(true).pool_max_idle_per_host(8);
+    let mut builder = Client::builder().tcp_nodelay(true).pool_max_idle_per_host(12);
     if let Some(timeout) = total_timeout {
         builder = builder.timeout(timeout);
     }

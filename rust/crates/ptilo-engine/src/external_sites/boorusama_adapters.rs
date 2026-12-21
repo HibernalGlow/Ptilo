@@ -96,6 +96,7 @@ pub fn parse_zerochan_post(source_id: &str, value: &Value) -> Option<ExternalPos
             .unwrap_or_default()
             .to_string(),
         preview_url,
+        sample_url: String::new(),
         file_url: file_url.clone(),
         page_urls: if file_url.is_empty() {
             vec![]
@@ -305,6 +306,7 @@ pub fn parse_sankaku_post(source_id: &str, value: &Value) -> Option<ExternalPost
             .unwrap_or_default()
             .to_string(),
         preview_url,
+        sample_url: String::new(),
         file_url: file_url.clone(),
         page_urls: if file_url.is_empty() {
             vec![]
@@ -504,6 +506,7 @@ pub fn parse_philomena_post(
             .unwrap_or_default()
             .to_string(),
         preview_url,
+        sample_url: String::new(),
         file_url: file_url.clone(),
         page_urls: if file_url.is_empty() {
             vec![]
@@ -738,6 +741,7 @@ pub fn parse_szurubooru_post(
             .unwrap_or_default()
             .to_string(),
         preview_url,
+        sample_url: String::new(),
         file_url: file_url.clone(),
         page_urls: if file_url.is_empty() {
             vec![]
@@ -925,6 +929,7 @@ pub fn parse_hydrus_file(
             .unwrap_or_default()
             .to_string(),
         preview_url,
+        sample_url: String::new(),
         file_url: file_url.clone(),
         page_urls: vec![file_url],
         tags,

@@ -18,6 +18,7 @@ pub struct BooruPostItem {
     pub favorite_count: i32,
     pub md5: String,
     pub preview_url: String,
+    pub sample_url: String,
     pub file_url: String,
     pub tags: Vec<String>,
 }
@@ -163,6 +164,47 @@ pub(crate) fn booru_rows(engine: BooruEngineKind, raw: &Value) -> &[Value] {
     }
 }
 
+/// Derives a concise semantic title from categorized Booru tags (`character` → `copyright`).
+/// Returns an empty string when neither category is present so cards can hide fake tag-dump titles.
+pub(crate) fn derive_booru_semantic_title(characters: &[&str], copyrights: &[&str]) -> String {
+    let clean = |raw: &str| raw.trim().replace('_', " ");
+    let mut chars: Vec<String> = Vec::new();
+    for raw in characters {
+        let name = clean(raw);
+        if !name.is_empty() && !chars.iter().any(|c| c.eq_ignore_ascii_case(&name)) {
+            chars.push(name);
+            if chars.len() == 2 {
+                break;
+            }
+        }
+    }
+    let mut works: Vec<String> = Vec::new();
+    for raw in copyrights {
+        let name = clean(raw);
+        if !name.is_empty() && !works.iter().any(|w| w.eq_ignore_ascii_case(&name)) {
+            works.push(name);
+            if works.len() == 2 {
+                break;
+            }
+        }
+    }
+    if !chars.is_empty() {
+        let char_part = chars.join(", ");
+        if let Some(work) = works.first() {
+            let lower_chars = char_part.to_ascii_lowercase();
+            let lower_work = work.to_ascii_lowercase();
+            if !lower_chars.contains(&lower_work) {
+                return format!("{char_part} · {work}");
+            }
+        }
+        return char_part;
+    }
+    if !works.is_empty() {
+        return works.join(", ");
+    }
+    String::new()
+}
+
 pub(crate) fn normalize_single_post(source_id: &str, raw: &Value) -> Option<BooruPostItem> {
     let id = raw.get("id")?;
     let id = id
@@ -202,7 +244,8 @@ pub(crate) fn normalize_single_post(source_id: &str, raw: &Value) -> Option<Boor
             .collect(),
     };
     let artist = text(&["tag_string_artist", "author"])
-        .unwrap_or(source_id)
+        .filter(|value| !value.eq_ignore_ascii_case(source_id))
+        .unwrap_or_default()
         .to_owned();
     let variant_url = |preferred: &[&str]| -> Option<String> {
         let variants = raw.pointer("/media_asset/variants")?.as_array()?;
@@ -217,19 +260,44 @@ pub(crate) fn normalize_single_post(source_id: &str, raw: &Value) -> Option<Boor
         }
         None
     };
-    let preview_url = text(&[
-        "preview_file_url",
-        "preview_url",
-        "previewUrl",
-        "sample_url",
-        "sampleUrl",
-        "large_file_url",
-        "file_url",
-        "fileUrl",
-    ])
-    .map(str::to_owned)
-    .or_else(|| variant_url(&["360x360", "180x180", "720x720", "sample", "original"]))
-    .unwrap_or_default();
+    let is_static_sample = |url: &str| -> bool {
+        let path = url
+            .trim()
+            .split(['?', '#'])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        !path.is_empty()
+            && !path.ends_with(".mp4")
+            && !path.ends_with(".webm")
+            && !path.ends_with(".mov")
+            && !path.ends_with(".mkv")
+            && !path.ends_with(".gif")
+    };
+    let sample_url = text(&["large_file_url", "sample_url", "sampleUrl"])
+        .filter(|u| is_static_sample(u))
+        .map(str::to_owned)
+        .or_else(|| {
+            variant_url(&["sample", "720x720"]).filter(|u| is_static_sample(u))
+        })
+        .unwrap_or_default();
+    let preview_url = variant_url(&["720x720", "360x360"])
+        .or_else(|| {
+            text(&["preview_file_url", "preview_url", "previewUrl"]).map(str::to_owned)
+        })
+        .or_else(|| variant_url(&["180x180", "sample", "original"]))
+        .or_else(|| (!sample_url.is_empty()).then(|| sample_url.clone()))
+        .or_else(|| {
+            text(&[
+                "sample_url",
+                "sampleUrl",
+                "large_file_url",
+                "file_url",
+                "fileUrl",
+            ])
+            .map(str::to_owned)
+        })
+        .unwrap_or_default();
     let file_url = text(&[
         "file_url",
         "fileUrl",
@@ -240,16 +308,22 @@ pub(crate) fn normalize_single_post(source_id: &str, raw: &Value) -> Option<Boor
     .map(str::to_owned)
     .or_else(|| variant_url(&["original", "full", "sample", "720x720"]))
     .unwrap_or_else(|| preview_url.clone());
-    let title = tags.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
+    let split_tags = |key: &str| -> Vec<&str> {
+        raw.get(key)
+            .and_then(Value::as_str)
+            .map(|s| s.split_whitespace().collect())
+            .unwrap_or_default()
+    };
+    let characters = split_tags("tag_string_character");
+    let copyrights = split_tags("tag_string_copyright");
+    let title = text(&["title"])
+        .map(str::to_owned)
+        .unwrap_or_else(|| derive_booru_semantic_title(&characters, &copyrights));
 
     Some(BooruPostItem {
         source_id: source_id.to_string(),
         native_id: id.clone(),
-        title: if title.is_empty() {
-            format!("#{id}")
-        } else {
-            title
-        },
+        title,
         author_name: artist,
         rating: text(&["rating"]).unwrap_or("unknown").to_owned(),
         width: number(&["image_width", "width"], 900),
@@ -262,6 +336,7 @@ pub(crate) fn normalize_single_post(source_id: &str, raw: &Value) -> Option<Boor
             .unwrap_or_default()
             .to_string(),
         preview_url,
+        sample_url,
         file_url,
         tags,
     })
@@ -283,6 +358,7 @@ pub fn post_to_summary_json(p: &BooruPostItem) -> Value {
         "isR18": is_r18,
         "tags": p.tags,
         "previewUrl": p.preview_url,
+        "sampleUrl": p.sample_url,
         "pageUrls": if p.file_url.is_empty() { vec![] } else { vec![p.file_url.clone()] },
         "md5": p.md5,
         "type": "illust",
@@ -363,5 +439,112 @@ mod tests {
         assert_eq!(posts.len(), 1);
         assert_eq!(posts[0].native_id, "1");
         worker.await.unwrap();
+    }
+
+    #[test]
+    fn danbooru_semantic_title_uses_character_and_copyright_and_omits_generic_tags() {
+        let with_char_and_dup_ip = json!({
+            "id": 1001,
+            "tag_string": "1girl absurdres arknights highres muelsyse_(arknights)",
+            "tag_string_character": "muelsyse_(arknights)",
+            "tag_string_copyright": "arknights",
+            "tag_string_general": "1girl"
+        });
+        let p1 = normalize_single_post("danbooru", &with_char_and_dup_ip).unwrap();
+        assert_eq!(p1.title, "muelsyse (arknights)");
+
+        let with_char_and_distinct_ip = json!({
+            "id": 1002,
+            "tag_string": "1girl amiya arknights",
+            "tag_string_character": "amiya",
+            "tag_string_copyright": "arknights"
+        });
+        let p2 = normalize_single_post("danbooru", &with_char_and_distinct_ip).unwrap();
+        assert_eq!(p2.title, "amiya · arknights");
+
+        let only_copyright = json!({
+            "id": 1003,
+            "tag_string": "1girl original",
+            "tag_string_copyright": "original"
+        });
+        let p3 = normalize_single_post("danbooru", &only_copyright).unwrap();
+        assert_eq!(p3.title, "original");
+
+        let only_generic = json!({
+            "id": 1004,
+            "tag_string": "1girl :d absurdres highres"
+        });
+        let p4 = normalize_single_post("danbooru", &only_generic).unwrap();
+        assert_eq!(p4.title, "");
+    }
+
+    #[test]
+    fn normalize_single_post_does_not_fabricate_site_name_as_artist() {
+        let gelbooru_post = json!({
+            "id": 4242,
+            "tags": "1girl blue_sky",
+            "rating": "general",
+            "file_url": "http://upstream.example.test/images/4242.png"
+        });
+        let p = normalize_single_post("gelbooru", &gelbooru_post).unwrap();
+        assert_eq!(p.author_name, "");
+
+        let fake_site_author = json!({
+            "id": 4243,
+            "author": "gelbooru",
+            "tags": "1girl"
+        });
+        let p2 = normalize_single_post("gelbooru", &fake_site_author).unwrap();
+        assert_eq!(p2.author_name, "");
+    }
+
+    #[test]
+    fn danbooru_prefers_720_webp_preview_and_keeps_sample_separate() {
+        let danbooru_post = json!({
+            "id": 9001,
+            "preview_file_url": "https://cdn.example.test/180x180/9001.jpg",
+            "large_file_url": "https://cdn.example.test/sample/sample-9001.jpg",
+            "file_url": "https://cdn.example.test/original/9001.png",
+            "media_asset": {
+                "variants": [
+                    {"type": "180x180", "url": "https://cdn.example.test/180x180/9001.jpg"},
+                    {"type": "360x360", "url": "https://cdn.example.test/360x360/9001.webp"},
+                    {"type": "720x720", "url": "https://cdn.example.test/720x720/9001.webp"},
+                    {"type": "sample", "url": "https://cdn.example.test/sample/sample-9001.jpg"},
+                    {"type": "original", "url": "https://cdn.example.test/original/9001.png"}
+                ]
+            }
+        });
+        let p = normalize_single_post("danbooru", &danbooru_post).unwrap();
+        assert_eq!(p.preview_url, "https://cdn.example.test/720x720/9001.webp");
+        assert_eq!(
+            p.sample_url,
+            "https://cdn.example.test/sample/sample-9001.jpg"
+        );
+        assert_eq!(p.file_url, "https://cdn.example.test/original/9001.png");
+
+        let summary = post_to_summary_json(&p);
+        assert_eq!(
+            summary["previewUrl"],
+            "https://cdn.example.test/720x720/9001.webp"
+        );
+        assert_eq!(
+            summary["sampleUrl"],
+            "https://cdn.example.test/sample/sample-9001.jpg"
+        );
+    }
+
+    #[test]
+    fn classic_booru_without_webp_variants_keeps_preview_fast_and_sample_separate() {
+        let moebooru_post = json!({
+            "id": 9002,
+            "preview_url": "https://cdn.example.test/preview/9002.jpg",
+            "sample_url": "https://cdn.example.test/sample/9002.jpg",
+            "file_url": "https://cdn.example.test/image/9002.png"
+        });
+        let p = normalize_single_post("yandere", &moebooru_post).unwrap();
+        assert_eq!(p.preview_url, "https://cdn.example.test/preview/9002.jpg");
+        assert_eq!(p.sample_url, "https://cdn.example.test/sample/9002.jpg");
+        assert_eq!(p.file_url, "https://cdn.example.test/image/9002.png");
     }
 }

@@ -66,6 +66,7 @@ final class PtiloExternalDetailMedia {
     required List<CreatorPostAttachment> attachments,
     required String primaryFileType,
     required String originalUrl,
+    required this.sampleUrl,
     required this.headers,
   }) : videoUrls = _externalVideoUrls(
          attachments: attachments,
@@ -93,6 +94,7 @@ final class PtiloExternalDetailMedia {
       attachments: ptiloExternalAttachments(detail['attachments']),
       primaryFileType: (detail['primaryFileType'] as String?) ?? '',
       originalUrl: (detail['originalUrl'] as String?) ?? '',
+      sampleUrl: (detail['sampleUrl'] as String?)?.trim() ?? '',
       headers: {
         if (headers is Map)
           for (final entry in headers.entries)
@@ -110,14 +112,28 @@ final class PtiloExternalDetailMedia {
     attachments: work.attachments,
     primaryFileType: work.primaryFileType,
     originalUrl: work.originalUrl,
+    sampleUrl: work.sampleUrl.trim(),
     headers: work.mediaHeaders,
   );
 
   final Set<String> videoUrls;
   final List<String> imagePages;
+  final String sampleUrl;
   final Map<String, String> headers;
 
+  /// 阅读器与原图链路使用的完整原图/视频页列表。
   List<String> get pages => [...imagePages, ...videoUrls];
+
+  /// 详情页展示使用的媒体列表：单图且存在 `sampleUrl` 时优先展示次一级高清预览图，避免详情页直拉超大原图。
+  List<String> get detailPages {
+    if (imagePages.length == 1 &&
+        sampleUrl.isNotEmpty &&
+        !videoUrls.contains(sampleUrl) &&
+        !ptiloIsExternalVideoUrl(sampleUrl)) {
+      return [sampleUrl, ...videoUrls];
+    }
+    return pages;
+  }
 }
 
 Future<

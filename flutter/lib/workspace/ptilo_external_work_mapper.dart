@@ -3,23 +3,62 @@ import 'package:venire_source_contracts/venire_source_contracts.dart';
 import 'ptilo_external_engine_resolver.dart';
 import 'ptilo_external_video_metadata.dart';
 
-/// Pawchive 系创作者需完整 handle `booru:<engine>:<service>:<id>`，
-/// 否则画师气泡会把裸 ID 当作 Pixiv 画师加载。
+const _bogusArtistTokens = {
+  'unknown',
+  'unknown_artist',
+  'artist_unknown',
+  'artist_request',
+  'anonymous_artist',
+};
+
+bool _isPlaceholderArtist(
+  String raw, {
+  required String cleanSid,
+  required String canonicalSite,
+  String? engine,
+}) {
+  final lower = raw.trim().toLowerCase();
+  if (lower.isEmpty) return true;
+  if (_bogusArtistTokens.contains(lower)) return true;
+  if (lower == cleanSid.toLowerCase() || lower == canonicalSite) return true;
+  if (engine != null && engine.isNotEmpty && lower == engine.toLowerCase()) {
+    return true;
+  }
+  return false;
+}
+
+/// Pawchive 系创作者需完整 handle `booru:<site>:<service>:<id>`，
+/// 普通 Booru 画师使用规范站点键 `booru:<canonicalSite>:<artistTag>`，
+/// 避免 Safebooru / Rule34 / Yande.re / Konachan 等站点全部折叠到 `gelbooru`/`moebooru`。
 String _externalArtistHandle(String sid, Map<String, Object?> m) {
-  final raw = '${m['authorNativeId'] ?? m['authorId'] ?? 'unknown'}';
+  final raw = '${m['authorNativeId'] ?? m['authorId'] ?? ''}'.trim();
   final cleanSid = sid.trim();
   if (cleanSid.isEmpty || cleanSid == 'pixiv') return raw;
   if (raw.startsWith('booru:')) return raw;
+  final canonicalSite = ptiloCanonicalSiteKey(cleanSid);
   final service = (m['creatorService'] as String?)?.trim() ?? '';
   final engine = ptiloResolveRustEngineForSource(cleanSid);
-  if (raw.isEmpty || raw == 'unknown') return '';
-  const pawchiveEngines = {'pawchive', 'pawarchive', 'kemono', 'coomer'};
-  if (engine != null &&
-      pawchiveEngines.contains(engine.toLowerCase()) &&
-      service.isNotEmpty) {
-    return 'booru:$engine:$service:$raw';
+  if (_isPlaceholderArtist(
+    raw,
+    cleanSid: cleanSid,
+    canonicalSite: canonicalSite,
+    engine: engine,
+  )) {
+    return '';
   }
-  final handleSite = (engine != null && engine.isNotEmpty) ? engine : cleanSid;
+  const pawchiveEngines = {
+    'pawchive',
+    'pawarchive',
+    'kemono',
+    'coomer',
+    'creator_archive',
+  };
+  if (service.isNotEmpty &&
+      (pawchiveEngines.contains(canonicalSite) ||
+          (engine != null && pawchiveEngines.contains(engine.toLowerCase())))) {
+    return 'booru:$canonicalSite:$service:$raw';
+  }
+  final handleSite = canonicalSite.isNotEmpty ? canonicalSite : cleanSid;
   return 'booru:$handleSite:$raw';
 }
 
@@ -38,6 +77,19 @@ List<MediaWork> mapPtiloRustExternalItems(
     final srcDesc = sourceRegistry.byId(sid)?.descriptor;
     final displayName = srcDesc?.displayName ?? fallbackDisplayName;
     final artistHandle = _externalArtistHandle(sid, m);
+    final cleanSid = sid.trim();
+    final canonicalSite = ptiloCanonicalSiteKey(cleanSid);
+    final engine = ptiloResolveRustEngineForSource(cleanSid);
+    final rawAuthorName = ((m['authorName'] as String?) ?? '').trim();
+    final resolvedAuthorName =
+        !_isPlaceholderArtist(
+          rawAuthorName,
+          cleanSid: cleanSid,
+          canonicalSite: canonicalSite,
+          engine: engine,
+        )
+        ? rawAuthorName
+        : '';
     final nativeId = '${m['nativeId'] ?? m['id'] ?? ''}';
     if (nativeId.isEmpty) continue;
     final w = (m['width'] as num?)?.toDouble() ?? 0;
@@ -49,6 +101,7 @@ List<MediaWork> mapPtiloRustExternalItems(
           if (u is String && u.isNotEmpty) u,
     ];
     final originalUrl = (m['originalUrl'] as String?) ?? '';
+    final sampleUrl = (m['sampleUrl'] as String?)?.trim() ?? '';
     final primaryFileType = (m['primaryFileType'] as String?) ?? '';
     final attachments = ptiloExternalAttachments(m['attachments']);
     final previewUrl = (m['previewUrl'] as String?) ?? originalUrl;
@@ -78,11 +131,7 @@ List<MediaWork> mapPtiloRustExternalItems(
             ? m['title'] as String
             : '$displayName #$nativeId',
         artistId: artistHandle,
-        artistName: ((m['authorName'] as String?) ?? '').isNotEmpty
-            ? m['authorName'] as String
-            : artistHandle.isEmpty
-            ? ''
-            : displayName,
+        artistName: resolvedAuthorName,
         artistAvatarUrl: (m['authorAvatarUrl'] as String?) ?? '',
         tags: tags,
         tagGroups: {
@@ -115,6 +164,7 @@ List<MediaWork> mapPtiloRustExternalItems(
             m['isR18'] == true ? ContentRating.explicit : ContentRating.general,
         },
         previewUrl: previewUrl,
+        sampleUrl: sampleUrl,
         originalUrl: originalUrl,
         primaryFileType: primaryFileType,
         attachments: attachments,

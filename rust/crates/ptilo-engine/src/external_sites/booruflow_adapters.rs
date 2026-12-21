@@ -158,6 +158,7 @@ pub fn parse_wallhaven_post(source_id: &str, value: &Value) -> Option<ExternalPo
         favorite_count: favs,
         md5: String::new(),
         preview_url,
+        sample_url: String::new(),
         file_url: file_url.clone(),
         page_urls: if file_url.is_empty() {
             vec![]
@@ -529,6 +530,7 @@ pub fn parse_anime_pictures_post(source_id: &str, value: &Value) -> Option<Exter
         favorite_count: score,
         md5,
         preview_url,
+        sample_url,
         file_url: file_url.clone(),
         page_urls: if file_url.is_empty() {
             vec![]
@@ -681,15 +683,22 @@ pub fn parse_e621_post(source_id: &str, value: &Value) -> Option<ExternalPostIte
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-    let preview_url = value
+    let sample_url = value
         .pointer("/sample/url")
-        .or_else(|| value.pointer("/preview/url"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let preview_url = value
+        .pointer("/preview/url")
+        .or_else(|| value.pointer("/sample/url"))
         .or_else(|| value.pointer("/file/url"))
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
     let mut tags = Vec::new();
     let mut artist = String::new();
+    let mut character_tags: Vec<&str> = Vec::new();
+    let mut copyright_tags: Vec<&str> = Vec::new();
     if let Some(tag_obj) = value.get("tags").and_then(Value::as_object) {
         if let Some(artists) = tag_obj.get("artist").and_then(Value::as_array) {
             for a in artists.iter().filter_map(Value::as_str) {
@@ -702,6 +711,11 @@ pub fn parse_e621_post(source_id: &str, value: &Value) -> Option<ExternalPostIte
         for group in ["character", "copyright", "species", "general", "meta"] {
             if let Some(arr) = tag_obj.get(group).and_then(Value::as_array) {
                 for t in arr.iter().filter_map(Value::as_str) {
+                    if group == "character" {
+                        character_tags.push(t);
+                    } else if group == "copyright" {
+                        copyright_tags.push(t);
+                    }
                     tags.push(t.to_string());
                 }
             }
@@ -724,11 +738,7 @@ pub fn parse_e621_post(source_id: &str, value: &Value) -> Option<ExternalPostIte
         .and_then(Value::as_i64)
         .unwrap_or(0) as i32;
     let fav = value.get("fav_count").and_then(Value::as_i64).unwrap_or(0) as i32;
-    let title = if tags.is_empty() {
-        format!("#{id}")
-    } else {
-        tags.iter().take(3).cloned().collect::<Vec<_>>().join(" ")
-    };
+    let title = crate::booru_client::derive_booru_semantic_title(&character_tags, &copyright_tags);
 
     Some(ExternalPostItem {
         source_id: source_id.to_string(),
@@ -758,6 +768,7 @@ pub fn parse_e621_post(source_id: &str, value: &Value) -> Option<ExternalPostIte
             .unwrap_or_default()
             .to_string(),
         preview_url,
+        sample_url,
         file_url: file_url.clone(),
         page_urls: if file_url.is_empty() {
             vec![]

@@ -194,9 +194,19 @@ void main() {
         await showHome(tester, source: 'danbooru', width: width);
         await tester.pumpAndSettle();
         expect(cards, findsWidgets);
-        final layout = find.byKey(const ValueKey('site_home_layout'));
-        await tester.tap(layout);
-        await tester.pumpAndSettle();
+        final strings = siteStrings(tester.element(find.byType(PtiloSiteHome)));
+        Future<void> tapLayout() async {
+          final direct = find.byKey(const ValueKey('site_home_layout'));
+          if (direct.evaluate().isNotEmpty) {
+            await tester.tap(direct);
+          } else {
+            await tester.tap(find.byTooltip('更多').last);
+            await tester.pumpAndSettle();
+            await tester.tap(find.text(strings.layout).last);
+          }
+          await tester.pumpAndSettle();
+        }
+        await tapLayout();
         expect(controller.layoutMode, PtiloFeedLayoutMode.stream);
         expect(cards, findsNothing);
         final weekly = find.byKey(const ValueKey('site_home_week'));
@@ -204,8 +214,7 @@ void main() {
         await tester.tap(weekly);
         await tester.pumpAndSettle();
         expect(host.requests.last.$3['range'], 'week');
-        await tester.tap(layout);
-        await tester.pumpAndSettle();
+        await tapLayout();
         expect(cards, findsWidgets);
         expect(host.requests, hasLength(2));
         expect(tester.takeException(), isNull);

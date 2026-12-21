@@ -5,21 +5,25 @@ use std::collections::BTreeSet;
 
 fn local(tag: &str, to_pixiv: bool) -> BTreeSet<String> {
     let lower = tag.to_lowercase().replace(' ', "_");
-    let english = ZH_TO_BOORU
+    let mut out = BTreeSet::new();
+    let zh_hit = ZH_TO_BOORU
         .iter()
         .find(|(zh, _)| *zh == tag)
-        .map_or(lower.as_str(), |p| p.1);
-    BOORU_TO_PIXIV_JA
-        .iter()
-        .filter(|(en, ja)| *en == english || *ja == tag)
-        .map(|&(en, ja)| {
-            if to_pixiv {
+        .map(|p| p.1);
+    let english = zh_hit.unwrap_or(lower.as_str());
+    if !to_pixiv && let Some(en) = zh_hit {
+        out.insert(en.to_owned());
+    }
+    for &(en, ja) in BOORU_TO_PIXIV_JA {
+        if en == english || ja == tag {
+            out.insert(if to_pixiv {
                 ja.to_owned()
             } else {
                 en.to_owned()
-            }
-        })
-        .collect()
+            });
+        }
+    }
+    out
 }
 
 fn aliases(pages: &Value, tag: &str, to_pixiv: bool) -> BTreeSet<String> {
@@ -69,6 +73,97 @@ pub(super) async fn candidates_with_dict(
     candidates_with_dict_opt(Some(dict), args, credentials).await
 }
 
+fn lookup_exact_in_dict(
+    dict: &ptilo_dictionary::DictionaryStore,
+    site: &str,
+    tag: &str,
+) -> BTreeSet<String> {
+    let mut set = BTreeSet::new();
+    if let Ok(Some(card)) = dict.lookup(site, None, tag, "zh_CN") {
+        set.insert(card.canonical_tag);
+    }
+    if set.is_empty()
+        && let Ok(cards) = dict.search(site, None, tag, "zh_CN", 8)
+    {
+        for card in cards {
+            let matches_translation = card
+                .preferred_display
+                .as_ref()
+                .is_some_and(|t| t.display_name.eq_ignore_ascii_case(tag))
+                || card
+                    .translations
+                    .iter()
+                    .any(|t| t.display_name.eq_ignore_ascii_case(tag));
+            let matches_other = card
+                .other_names
+                .iter()
+                .any(|o| o.eq_ignore_ascii_case(tag));
+            if matches_translation
+                || matches_other
+                || card.canonical_tag.eq_ignore_ascii_case(tag)
+                || card.en_name.eq_ignore_ascii_case(tag)
+            {
+                set.insert(card.canonical_tag);
+            }
+        }
+    }
+    set
+}
+
+pub(super) fn translate_tag_local(
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
+    src_site: &str,
+    tgt_site: &str,
+    tag: &str,
+) -> BTreeSet<String> {
+    use crate::search_presets_and_ranking::site_tags::{
+        dialect_group_for_site, dictionary_site_for_target,
+    };
+    let src_dict = dictionary_site_for_target(src_site);
+    let tgt_dict = dictionary_site_for_target(tgt_site);
+    let to_pixiv = tgt_dict == "pixiv";
+    if dialect_group_for_site(src_site) == dialect_group_for_site(tgt_site) {
+        let mut set = BTreeSet::new();
+        if let Some(d) = dict {
+            set.extend(lookup_exact_in_dict(d, src_dict, tag));
+        }
+        if set.is_empty() {
+            set.insert(tag.to_owned());
+        }
+        return set;
+    }
+    if src_dict != "pixiv" && !to_pixiv {
+        let mut set = BTreeSet::new();
+        if let Some(d) = dict {
+            if let Ok(links) = d.cross_site_links(src_dict, tgt_dict, tag) {
+                for link in links {
+                    set.insert(link.target_canonical);
+                }
+            }
+            if set.is_empty() {
+                set.extend(lookup_exact_in_dict(d, tgt_dict, tag));
+            }
+        }
+        if set.is_empty() {
+            set.insert(tag.to_owned());
+        }
+        return set;
+    }
+    let mut set = BTreeSet::new();
+    if let Some(d) = dict {
+        if let Ok(links) = d.cross_site_links(src_dict, tgt_dict, tag) {
+            for link in links {
+                set.insert(link.target_canonical);
+            }
+        }
+        if set.is_empty() {
+            set.extend(lookup_exact_in_dict(d, tgt_dict, tag));
+        }
+    }
+    set.extend(local(tag, to_pixiv));
+    set
+}
+
 async fn candidates_with_dict_opt(
     dict: Option<&ptilo_dictionary::DictionaryStore>,
     args: &Value,
@@ -82,18 +177,7 @@ async fn candidates_with_dict_opt(
     let tgt_site = args["targetId"].as_str().unwrap_or("pixiv");
     let mut rows = json!({});
     for tag in tags.iter().filter_map(Value::as_str) {
-        let options = if args["sourceId"] != "pixiv" && !to_pixiv {
-            let mut set = BTreeSet::new();
-            if let Some(d) = dict
-                && let Ok(Some(card)) = d.lookup(src_site, None, tag, "zh_CN")
-            {
-                set.insert(card.canonical_tag);
-            }
-            if set.is_empty() {
-                set.insert(tag.to_owned());
-            }
-            set
-        } else if args["wiki"] == true {
+        let options = if args["wiki"] == true && (args["sourceId"] == "pixiv" || to_pixiv) {
             if tags.len() != 1 {
                 return Err(invalid("expected one wiki query"));
             }
@@ -119,19 +203,7 @@ async fn candidates_with_dict_opt(
                 .map_err(failed)?;
             aliases(&pages, tag, to_pixiv)
         } else {
-            let mut set = BTreeSet::new();
-            if let Some(d) = dict {
-                if let Ok(links) = d.cross_site_links(src_site, tgt_site, tag) {
-                    for link in links {
-                        set.insert(link.target_canonical);
-                    }
-                }
-                if let Ok(Some(card)) = d.lookup(tgt_site, None, tag, "zh_CN") {
-                    set.insert(card.canonical_tag);
-                }
-            }
-            set.extend(local(tag, to_pixiv));
-            set
+            translate_tag_local(dict, src_site, tgt_site, tag)
         };
         rows[tag] = json!(options);
     }

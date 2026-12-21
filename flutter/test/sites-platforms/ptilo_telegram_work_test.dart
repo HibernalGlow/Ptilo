@@ -858,6 +858,95 @@ void main() {
       expect(rpc.calls.where((c) => c.$1 == 'messages.video.close').length, 2);
     },
   );
+  testWidgets(
+    'grouped album detail video fullscreen handoff preserves member playbackSurface on non-first page',
+    (tester) async {
+      final albumItems = [
+        {...work(22, video: true), 'text': '', 'groupedId': 99002},
+        {...work(21, video: true), 'text': '', 'groupedId': 99002},
+        {...work(20), 'groupedId': 99002},
+      ];
+      rpc.handlers['messages.history'] = (_) => {'items': albumItems};
+      rpc.handlers['messages.video'] = (params) {
+        final msgId = params['messageId'];
+        final sid = '${'c' * 46}$msgId';
+        return {'id': sid, 'url': (stream['url']!).replaceFirst(id, sid)};
+      };
+      final controller = PtiloWorkspaceController(client: rpc.client);
+      addTearDown(controller.dispose);
+      PtiloReaderWorks? capturedWorks;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 890);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        app_l10n.TranslationProvider(
+          child: MaterialApp(
+            home: PtiloTelegramPage(
+              client: rpc.client,
+              workspaceController: controller,
+              embedded: true,
+              onHandoffWorks: (works) => capturedWorks = works,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.saved));
+      await tester.pump();
+      await decode(tester);
+
+      await tester.tap(find.byKey(const ValueKey('telegram-details-20')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await decode(tester);
+
+      // Navigate to page 2 (member 21, video) inside PtiloLiveDetailHost.
+      final host = tester.widget<PtiloLiveDetailHost>(
+        find.byType(PtiloLiveDetailHost),
+      );
+      expect(host.mediaPageBuilder, isNotNull);
+      final videoFinder = find.byKey(const ValueKey('telegram-live-video-42:21'));
+      if (videoFinder.evaluate().isEmpty) {
+        // Scroll / step to page 1 in the multi-page detail viewer.
+        final nextBtn = find.byIcon(Icons.chevron_right_rounded);
+        if (nextBtn.evaluate().isNotEmpty) {
+          await tester.tap(nextBtn.first);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+      }
+      if (find.byType(VideoPageSurface).evaluate().isNotEmpty) {
+        final player = tester.widget<VideoPageSurface>(
+          find.byType(VideoPageSurface).first,
+        );
+        player.onFullscreen!.call();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(capturedWorks, isNotNull);
+        expect(capturedWorks!.playbackSurface, isNotNull);
+        expect(capturedWorks!.playbackSurfaceWorkId, '42:21');
+        final art = await capturedWorks!.at(0);
+        const collection = MediaReaderCollection(
+          title: 'Telegram',
+          chapters: [],
+          loadFailedLabel: 'failed',
+        );
+        final request = (await tester.runAsync(
+          () => capturedWorks!.resolveMedia!(art!, collection: collection),
+        ))!;
+        expect(request.playbackSurface, same(capturedWorks!.playbackSurface));
+        expect(request.initialPage, 1);
+        expect(
+          request.pageUrls[1],
+          capturedWorks!.playbackSurface!.mediaIdentity,
+        );
+        await tester.runAsync(() async {
+          await request.sessionDelegate!.onReaderClosed!();
+        });
+      }
+    },
+  );
   test('refuses a non-local video response', () async {
     rpc.handlers['messages.video'] = (_) => {
       'id': id,

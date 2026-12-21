@@ -249,6 +249,12 @@ pub(super) fn map_post(
                 file_url.clone()
             }
         });
+    let sample_url = resolve_media(base, &p.sample_url)
+        .filter(|url| {
+            let kind = infer_file_type_from_url(url);
+            kind != "video" && kind != "gif"
+        })
+        .unwrap_or_default();
     let links = build_canonical_web_links(
         engine,
         source,
@@ -272,6 +278,7 @@ pub(super) fn map_post(
         favorite_count: p.favorite_count,
         md5: p.md5,
         preview_url,
+        sample_url,
         page_urls: vec![file_url.clone()],
         file_url,
         tags: p.tags,

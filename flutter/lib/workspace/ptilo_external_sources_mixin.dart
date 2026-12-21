@@ -409,46 +409,61 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     if (!isCurrent()) return null;
     if (result == null) {
       final engine = resolveRustEngineForSource(sourceId);
-      if (!isLiveBackend || engine == null) {
+      if (engine == null && source != null) {
+        final searchRes = await source.search(
+          SourceSearchQuery(
+            sourceId: sourceId,
+            query: query,
+            page: page,
+            includeR18: !ratings.contains('safe'),
+            hideAi: searchHideAi,
+            sort: sort,
+          ),
+          credentials: creds,
+        );
+        if (!isCurrent()) return null;
+        result = (items: searchRes.works, hasNextPage: searchRes.hasNextPage);
+      } else if (!isLiveBackend || engine == null) {
         throw StateError('External engine unavailable');
+      } else {
+        final res = popularRange != null
+            ? await client.fetchExternalPopularPostsRust(
+                engine: engine,
+                sourceId: sourceId,
+                baseUrl: baseUrl,
+                range: popularRange,
+                date: popularDate,
+                page: page,
+                ratings: ratings,
+                apiKey: creds.apiKey,
+                userId: creds.userId,
+                login: creds.username,
+                cookie: creds.cookie,
+              )
+            : await client.searchExternalSiteRust(
+                engine: engine,
+                sourceId: sourceId,
+                baseUrl: baseUrl,
+                query: query,
+                page: page,
+                sort: sort,
+                creatorService: creatorService,
+                ratings: ratings,
+                apiKey: creds.apiKey,
+                userId: creds.userId,
+                login: creds.username,
+                cookie: creds.cookie,
+              );
+        if (!isCurrent()) return null;
+        if (res['items'] is! List) throw const FormatException('External items');
+        final mapped = mapPtiloRustExternalItems(
+          sourceRegistry,
+          res['items'],
+          fallbackSourceId: sourceId,
+          fallbackDisplayName: source?.descriptor.displayName ?? sourceId,
+        );
+        result = (items: mapped, hasNextPage: res['hasNextPage'] == true);
       }
-      final res = popularRange != null
-          ? await client.fetchExternalPopularPostsRust(
-              engine: engine,
-              sourceId: sourceId,
-              baseUrl: baseUrl,
-              range: popularRange,
-              date: popularDate,
-              page: page,
-              ratings: ratings,
-              apiKey: creds.apiKey,
-              userId: creds.userId,
-              login: creds.username,
-              cookie: creds.cookie,
-            )
-          : await client.searchExternalSiteRust(
-              engine: engine,
-              sourceId: sourceId,
-              baseUrl: baseUrl,
-              query: query,
-              page: page,
-              sort: sort,
-              creatorService: creatorService,
-              ratings: ratings,
-              apiKey: creds.apiKey,
-              userId: creds.userId,
-              login: creds.username,
-              cookie: creds.cookie,
-            );
-      if (!isCurrent()) return null;
-      if (res['items'] is! List) throw const FormatException('External items');
-      final mapped = mapPtiloRustExternalItems(
-        sourceRegistry,
-        res['items'],
-        fallbackSourceId: sourceId,
-        fallbackDisplayName: source?.descriptor.displayName ?? sourceId,
-      );
-      result = (items: mapped, hasNextPage: res['hasNextPage'] == true);
     }
     // Popular endpoints and explicit rating metatags may ignore the UI filter.
     final booru = const {
@@ -910,6 +925,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
         state: ArtistRelationshipState.neutral,
       ),
       previewUrl: work.previewUrl,
+      sampleUrl: work.sampleUrl,
       pageUrls: resolvedPageUrls,
       authorAvatarUrl: work.artistAvatarUrl,
       createDate: work.publishedAt?.toIso8601String() ?? '',

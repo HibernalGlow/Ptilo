@@ -380,6 +380,11 @@ impl CliModule for PtiloCliModule {
             Box::new(tags_commands::PtiloTagsTranslateHandler),
             Box::new(tags_commands::PtiloTagsResolveHandler),
             Box::new(tags_commands::PtiloTagsCorrespondHandler),
+            Box::new(tags_commands::PtiloTagsSitesListHandler),
+            Box::new(tags_commands::PtiloTagsSitesSetHandler),
+            Box::new(tags_commands::PtiloTagsSitesSyncHandler),
+            Box::new(tags_commands::PtiloTagsSitesExportHandler),
+            Box::new(tags_commands::PtiloTagsSitesImportHandler),
             Box::new(tags_commands::PtiloTagsOverrideSetHandler),
             Box::new(tags_commands::PtiloTagsOverrideDeleteHandler),
             Box::new(tags_commands::PtiloTagsOverrideListHandler),
@@ -969,6 +974,164 @@ mod tests {
                 .await,
             0
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn cli_site_tags_sync_default_history_and_json_edit_roundtrip() {
+        let dir = temp_dir("site_tags_cli");
+        let freya_root = dir.join("freya");
+        let root_str = freya_root.to_str().unwrap();
+
+        let build_ptilo = || {
+            let mut host = CliHost::new("ptilo", "Ptilo CLI", "0.1.0");
+            host.mount_module(Box::new(PtiloCliModule), MountMode::RootPromoted);
+            host
+        };
+
+        let jsonl = dir.join("danbooru.jsonl");
+        std::fs::write(
+            &jsonl,
+            r#"{"raw_tag":"blue_eyes","canonical_tag":"blue_eyes","aliases":[],"cn_name":"蓝眼睛","post_count":100}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "dictionary",
+                    "import",
+                    "--site",
+                    "danbooru",
+                    "--input-format",
+                    "jsonl_patch",
+                    "--path",
+                    jsonl.to_str().unwrap(),
+                    "--revision",
+                    "site_tags_r1",
+                ])
+                .await,
+            0
+        );
+
+        let db_path = freya_root.join(".freya/projects/ptilo/database/ptilo_rust.db");
+        {
+            let engine = LocalEngine::open(&db_path).unwrap();
+            for (provider, term) in [
+                ("danbooru", "1girl"),
+                ("gelbooru", "solo"),
+                ("wallhaven", "anime"),
+            ] {
+                engine
+                    .try_dispatch(
+                        "search.history.record",
+                        &json!({"providerId": provider, "term": term}),
+                    )
+                    .unwrap();
+            }
+        }
+
+        for tag in ["ブルーアーカイブ", "蓝眼睛"] {
+            assert_eq!(
+                build_ptilo()
+                    .run_with_args([
+                        "ptilo",
+                        "--format",
+                        "json",
+                        "--freya-root",
+                        root_str,
+                        "tags",
+                        "sites",
+                        "set",
+                        "pixiv",
+                        tag,
+                    ])
+                    .await,
+                0
+            );
+        }
+
+        assert_eq!(
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "tags",
+                    "sites",
+                    "sync",
+                    "--source",
+                    "pixiv",
+                ])
+                .await,
+            0
+        );
+
+        let exported_path = freya_root.join(".freya/projects/ptilo/site_favorite_tags.json");
+        assert_eq!(
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "tags",
+                    "sites",
+                    "export",
+                ])
+                .await,
+            0
+        );
+        assert!(exported_path.is_file());
+
+        let mut doc: Value =
+            serde_json::from_str(&std::fs::read_to_string(&exported_path).unwrap()).unwrap();
+        let booru_favs = doc["sites"]["booru"]["favorites"].as_array_mut().unwrap();
+        assert!(booru_favs.contains(&json!("blue_archive")));
+        assert!(booru_favs.contains(&json!("blue_eyes")));
+        booru_favs.push(json!("silver_hair"));
+        std::fs::write(&exported_path, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+
+        assert_eq!(
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "tags",
+                    "sites",
+                    "import",
+                ])
+                .await,
+            0
+        );
+
+        let engine = LocalEngine::open(&db_path).unwrap();
+        let listed = engine
+            .try_dispatch("tags.sites.list", &json!({}))
+            .unwrap()
+            .unwrap()["data"]
+            .clone();
+        let final_booru: Vec<String> = listed["sites"]["booru"]["favorites"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .map(ToOwned::to_owned)
+            .collect();
+        assert!(final_booru.contains(&"blue_archive".to_string()));
+        assert!(final_booru.contains(&"blue_eyes".to_string()));
+        assert!(final_booru.contains(&"silver_hair".to_string()));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

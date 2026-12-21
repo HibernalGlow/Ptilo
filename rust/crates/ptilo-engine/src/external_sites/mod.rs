@@ -250,6 +250,8 @@ pub struct ExternalPostItem {
     pub favorite_count: i32,
     pub md5: String,
     pub preview_url: String,
+    #[serde(default)]
+    pub sample_url: String,
     pub file_url: String,
     pub page_urls: Vec<String>,
     pub tags: Vec<String>,
@@ -282,6 +284,12 @@ impl ExternalPostItem {
             "audio" => "audio",
             _ => "illust",
         };
+        let effective_sample = if self.primary_file_type == "video" || self.primary_file_type == "gif"
+        {
+            ""
+        } else {
+            self.sample_url.as_str()
+        };
         json!({
             "id": self.native_id.parse::<u64>().unwrap_or(0),
             "nativeId": self.native_id,
@@ -300,6 +308,7 @@ impl ExternalPostItem {
             "rating": self.rating,
             "tags": self.tags,
             "previewUrl": self.preview_url,
+            "sampleUrl": effective_sample,
             "originalUrl": self.file_url,
             "pageUrls": page_urls,
             "md5": self.md5,
@@ -327,6 +336,7 @@ impl ExternalPostItem {
             favorite_count: self.favorite_count,
             md5: self.md5.clone(),
             preview_url: self.preview_url.clone(),
+            sample_url: self.sample_url.clone(),
             file_url: self.file_url.clone(),
             tags: self.tags.clone(),
         }
@@ -376,6 +386,13 @@ pub(crate) fn build_download_http_client(
     force_http1: bool,
 ) -> Result<Client, PtiloError> {
     site_network::build_site_download_http_client(credentials, force_http1)
+}
+
+pub(crate) fn build_image_http_client(
+    credentials: &ExternalSiteCredentials,
+    is_thumbnail: bool,
+) -> Result<Client, PtiloError> {
+    site_network::build_site_image_http_client(credentials, is_thumbnail)
 }
 
 pub async fn benchmark_site_network(

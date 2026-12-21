@@ -38,12 +38,187 @@ impl VendorPixivService {
                 .await
                 .map(envelope);
         }
+        if method == "tags.sites.sync_all" {
+            return sync_all_site_tags(&self.local, params).map(envelope);
+        }
+        if method == "tags.sites.export_file" {
+            return export_site_tags_file(&self.local, params).map(envelope);
+        }
+        if method == "tags.sites.import_file" {
+            return import_site_tags_file(&self.local, params).map(envelope);
+        }
         if method == "booru.save_tag_search" {
             let credentials = self.external_site_credentials(params, "danbooru");
             return tag_exchange::save(params, &credentials).await.map(envelope);
         }
         self.dispatch_media_and_tools(method, params).await
     }
+}
+
+fn resolve_site_tags_path(local: &LocalEngine, params: &Value) -> std::path::PathBuf {
+    if let Some(p) = params
+        .get("path")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return std::path::PathBuf::from(p);
+    }
+    crate::search_presets_and_ranking::site_tags::default_site_tags_file_path(local.database_path())
+}
+
+fn export_site_tags_file(local: &LocalEngine, params: &Value) -> Result<Value, PtiloError> {
+    let path = resolve_site_tags_path(local, params);
+    local.with_conn(|conn| {
+        crate::search_presets_and_ranking::site_tags::export_to_file(conn, &path)
+    })
+}
+
+fn import_site_tags_file(local: &LocalEngine, params: &Value) -> Result<Value, PtiloError> {
+    let path = resolve_site_tags_path(local, params);
+    let replace = params
+        .get("replace")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let now = chrono::Utc::now().timestamp_millis();
+    local.with_conn(|conn| {
+        crate::search_presets_and_ranking::site_tags::import_from_file(conn, &path, replace, now)
+    })
+}
+
+fn sync_all_site_tags(local: &LocalEngine, params: &Value) -> Result<Value, PtiloError> {
+    use crate::search_presets_and_ranking::site_tags::{
+        BOORU_SHARED_DIALECT, active_history_sites, default_sync_targets, is_shared_booru_dialect,
+        load, normalize_site_id, set,
+    };
+
+    let source = normalize_site_id(params["sourceId"].as_str().unwrap_or("pixiv"));
+    if source == "all_prisma" {
+        return Err(invalid("expected one source"));
+    }
+    let kind = match params["kind"].as_str().unwrap_or("favorites") {
+        k @ ("favorites" | "muted") => k,
+        _ => return Err(invalid("unknown tag kind")),
+    };
+    let share_booru = params
+        .get("shareBooruDialect")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let dry_run = params
+        .get("dryRun")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let auto_select_first = params
+        .get("autoSelectFirst")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let now = chrono::Utc::now().timestamp_millis();
+
+    let (source_tags, history_sites, targets) = local.with_conn(|conn| {
+        let tags = load(conn, &source, kind)?;
+        let history = active_history_sites(conn);
+        let resolved_targets: Vec<String> = if let Some(arr) =
+            params.get("targets").and_then(Value::as_array)
+        {
+            let mut seen = HashSet::new();
+            let mut out = Vec::new();
+            for raw in arr.iter().filter_map(Value::as_str) {
+                let norm = normalize_site_id(raw);
+                if norm.is_empty() || norm == "all_prisma" || norm == source {
+                    continue;
+                }
+                let mapped = if share_booru && is_shared_booru_dialect(&norm) {
+                    BOORU_SHARED_DIALECT.to_string()
+                } else {
+                    norm
+                };
+                if mapped != source && seen.insert(mapped.clone()) {
+                    out.push(mapped);
+                }
+            }
+            out
+        } else {
+            default_sync_targets(conn, &source, share_booru)
+        };
+        Ok((tags, history, resolved_targets))
+    })?;
+
+    let mut results = serde_json::Map::new();
+    let mut total_added = 0usize;
+    for target in &targets {
+        let mut matched = serde_json::Map::new();
+        let mut ambiguous = serde_json::Map::new();
+        let mut unmatched = Vec::new();
+        let mut to_add = Vec::new();
+        for tag in &source_tags {
+            let candidates = tag_exchange::translate_tag_local(
+                Some(&local.dictionary),
+                &source,
+                target,
+                tag,
+            );
+            if candidates.len() == 1 {
+                let chosen = candidates.into_iter().next().unwrap();
+                matched.insert(tag.clone(), json!(chosen));
+                to_add.push(chosen);
+            } else if candidates.len() > 1 {
+                let list: Vec<String> = candidates.into_iter().collect();
+                if auto_select_first {
+                    let chosen = list[0].clone();
+                    matched.insert(tag.clone(), json!(chosen));
+                    to_add.push(chosen);
+                } else {
+                    ambiguous.insert(tag.clone(), json!(list));
+                }
+            } else {
+                unmatched.push(tag.clone());
+            }
+        }
+        let (added, total) = local.with_conn(|conn| {
+            let mut existing: HashSet<String> = load(conn, target, kind)?.into_iter().collect();
+            let mut count = 0usize;
+            if !dry_run {
+                let tx = conn.unchecked_transaction().map_err(database_error)?;
+                for t in &to_add {
+                    if existing.insert(t.clone()) {
+                        set(&tx, target, kind, t, true, now)?;
+                        count += 1;
+                    }
+                }
+                tx.commit().map_err(database_error)?;
+            } else {
+                for t in &to_add {
+                    if existing.insert(t.clone()) {
+                        count += 1;
+                    }
+                }
+            }
+            Ok((count, existing.len()))
+        })?;
+        total_added += added;
+        results.insert(
+            target.clone(),
+            json!({
+                "added": added,
+                "total": total,
+                "matched": matched,
+                "ambiguous": ambiguous,
+                "unmatched": unmatched,
+            }),
+        );
+    }
+
+    Ok(json!({
+        "sourceId": source,
+        "kind": kind,
+        "shareBooruDialect": share_booru,
+        "dryRun": dry_run,
+        "sourceTagCount": source_tags.len(),
+        "historySites": history_sites,
+        "targets": targets,
+        "totalAdded": total_added,
+        "results": results,
+    }))
 }
 
 fn invalid(message: &str) -> PtiloError {

@@ -491,6 +491,7 @@ pub fn map_post_json(
             .unwrap_or_default()
             .to_string(),
         preview_url: post_cover_url.unwrap_or_default(),
+        sample_url: String::new(),
         file_url: original_url,
         page_urls: photo_page_urls,
         tags,

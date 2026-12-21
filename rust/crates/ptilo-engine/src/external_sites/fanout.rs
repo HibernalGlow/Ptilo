@@ -619,6 +619,7 @@ mod tests {
             favorite_count: 10,
             md5: md5.into(),
             preview_url: String::new(),
+            sample_url: String::new(),
             file_url: String::new(),
             page_urls: Vec::new(),
             tags: vec!["1girl".into()],

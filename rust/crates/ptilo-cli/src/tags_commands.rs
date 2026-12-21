@@ -454,3 +454,250 @@ impl CommandHandler for PtiloTagsCorrespondHandler {
         call_service(ctx, "tags.correspond", input).await
     }
 }
+
+// ── 7. `tags sites list|set|sync|export|import`：跨站收藏/屏蔽标签管理与本地 JSON 双向读写 ──
+
+pub struct PtiloTagsSitesListHandler;
+
+#[async_trait]
+impl CommandHandler for PtiloTagsSitesListHandler {
+    fn descriptor(&self) -> CommandDescriptor {
+        CommandDescriptor {
+            id: "ptilo.tags.sites.list",
+            namespace: "ptilo",
+            path: &["tags", "sites", "list"],
+            summary: "列出各站点及共享 Booru 词典桶的收藏/屏蔽标签、搜索历史活跃站点与默认同步目标",
+            args: &[],
+            permissions: Permissions::ReadOnly,
+            streaming: false,
+            output_schema: json!({"type": "object"}),
+        }
+    }
+
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        _input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
+        let mut data = call_service(ctx, "tags.sites.list", json!({})).await?;
+        let favs = call_service(ctx, "tags.favorites.list", json!({})).await?;
+        if let Some(obj) = data.as_object_mut() {
+            obj.insert("pixivFavorites".into(), favs["tags"].clone());
+            let default_file = ctx
+                .profile
+                .ptilo_db_path
+                .parent()
+                .and_then(|p| p.parent())
+                .unwrap_or_else(|| ctx.profile.freya_root.as_path())
+                .join("site_favorite_tags.json");
+            obj.insert(
+                "defaultFilePath".into(),
+                json!(default_file.display().to_string()),
+            );
+        }
+        Ok(data)
+    }
+}
+
+pub struct PtiloTagsSitesSetHandler;
+const TAGS_SITES_SET_ARGS: &[ArgSpec] = &[
+    ArgSpec::positional(
+        "sourceId",
+        "站点或共享词典桶（如 pixiv / booru / danbooru / pawchive）",
+        ArgKind::String,
+    ),
+    ArgSpec::positional("tag", "要添加或移除的标签", ArgKind::String),
+    ArgSpec::option(
+        "kind",
+        "kind",
+        "标签类型（favorites 或 muted）",
+        ArgKind::String,
+    )
+    .with_default("favorites"),
+    ArgSpec::option("remove", "remove", "移除该标签而非添加", ArgKind::Boolean),
+];
+
+#[async_trait]
+impl CommandHandler for PtiloTagsSitesSetHandler {
+    fn descriptor(&self) -> CommandDescriptor {
+        CommandDescriptor {
+            id: "ptilo.tags.sites.set",
+            namespace: "ptilo",
+            path: &["tags", "sites", "set"],
+            summary: "直接添加或移除指定站点（或共享 booru 桶）的收藏/屏蔽标签",
+            args: TAGS_SITES_SET_ARGS,
+            permissions: Permissions::LocalFsWrite,
+            streaming: false,
+            output_schema: json!({"type": "object"}),
+        }
+    }
+
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
+        let enabled = !input["remove"].as_bool().unwrap_or(false);
+        call_service(
+            ctx,
+            "tags.sites.set",
+            json!({
+                "sourceId": input["sourceId"],
+                "kind": input["kind"].as_str().unwrap_or("favorites"),
+                "tag": input["tag"],
+                "enabled": enabled,
+            }),
+        )
+        .await
+    }
+}
+
+pub struct PtiloTagsSitesSyncHandler;
+const TAGS_SITES_SYNC_ARGS: &[ArgSpec] = &[
+    ArgSpec::option("sourceId", "source", "来源站点（默认 pixiv）", ArgKind::String)
+        .with_default("pixiv"),
+    ArgSpec::option(
+        "targets",
+        "target",
+        "目标站点（可重复；缺省自动取有过搜索历史的站点，Booru 站共享 booru 词典桶）",
+        ArgKind::StringList,
+    ),
+    ArgSpec::option(
+        "kind",
+        "kind",
+        "标签类型（favorites 或 muted）",
+        ArgKind::String,
+    )
+    .with_default("favorites"),
+    ArgSpec::option(
+        "noShareBooru",
+        "no-share-booru",
+        "禁用同词典 Booru 站点共享桶，按站点分别写入",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "autoSelectFirst",
+        "auto-first",
+        "遇多候选歧义时自动采用首个词典候选",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "dryRun",
+        "dry-run",
+        "仅预览词典翻译与同步计划，不写入数据库",
+        ArgKind::Boolean,
+    ),
+];
+
+#[async_trait]
+impl CommandHandler for PtiloTagsSitesSyncHandler {
+    fn descriptor(&self) -> CommandDescriptor {
+        CommandDescriptor {
+            id: "ptilo.tags.sites.sync",
+            namespace: "ptilo",
+            path: &["tags", "sites", "sync"],
+            summary: "通过本地翻译词典批量同步收藏/屏蔽标签到活跃站点（默认仅同步有过搜索历史的站点且 Booru 共享词典）",
+            args: TAGS_SITES_SYNC_ARGS,
+            permissions: Permissions::LocalFsWrite,
+            streaming: false,
+            output_schema: json!({"type": "object"}),
+        }
+    }
+
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
+        let mut params = json!({
+            "sourceId": input["sourceId"].as_str().unwrap_or("pixiv"),
+            "kind": input["kind"].as_str().unwrap_or("favorites"),
+            "shareBooruDialect": !input["noShareBooru"].as_bool().unwrap_or(false),
+            "autoSelectFirst": input["autoSelectFirst"].as_bool().unwrap_or(false),
+            "dryRun": input["dryRun"].as_bool().unwrap_or(false),
+        });
+        if let Some(arr) = input.get("targets").and_then(Value::as_array)
+            && !arr.is_empty()
+        {
+            params["targets"] = Value::Array(arr.clone());
+        }
+        call_service(ctx, "tags.sites.sync_all", params).await
+    }
+}
+
+pub struct PtiloTagsSitesExportHandler;
+const TAGS_SITES_EXPORT_ARGS: &[ArgSpec] = &[ArgSpec::option(
+    "path",
+    "path",
+    "导出 JSON 文件路径（缺省为 ~/.freya/projects/ptilo/site_favorite_tags.json）",
+    ArgKind::String,
+)];
+
+#[async_trait]
+impl CommandHandler for PtiloTagsSitesExportHandler {
+    fn descriptor(&self) -> CommandDescriptor {
+        CommandDescriptor {
+            id: "ptilo.tags.sites.export",
+            namespace: "ptilo",
+            path: &["tags", "sites", "export"],
+            summary: "导出各站点与共享 Booru 词典收藏标签为本地 JSON（方便 Agent 或人工直接编辑）",
+            args: TAGS_SITES_EXPORT_ARGS,
+            permissions: Permissions::LocalFsWrite,
+            streaming: false,
+            output_schema: json!({"type": "object"}),
+        }
+    }
+
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
+        call_service(ctx, "tags.sites.export_file", input).await
+    }
+}
+
+pub struct PtiloTagsSitesImportHandler;
+const TAGS_SITES_IMPORT_ARGS: &[ArgSpec] = &[
+    ArgSpec::option(
+        "path",
+        "path",
+        "待导入的本地 JSON 文件路径（缺省为 ~/.freya/projects/ptilo/site_favorite_tags.json）",
+        ArgKind::String,
+    ),
+    ArgSpec::option(
+        "replace",
+        "replace",
+        "用文件中的列表全量替换对应站点标签（默认增量合并）",
+        ArgKind::Boolean,
+    ),
+];
+
+#[async_trait]
+impl CommandHandler for PtiloTagsSitesImportHandler {
+    fn descriptor(&self) -> CommandDescriptor {
+        CommandDescriptor {
+            id: "ptilo.tags.sites.import",
+            namespace: "ptilo",
+            path: &["tags", "sites", "import"],
+            summary: "将编辑后的本地站点收藏标签 JSON 导入回数据库",
+            args: TAGS_SITES_IMPORT_ARGS,
+            permissions: Permissions::LocalFsWrite,
+            streaming: false,
+            output_schema: json!({"type": "object"}),
+        }
+    }
+
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
+        call_service(ctx, "tags.sites.import_file", input).await
+    }
+}

@@ -1,5 +1,5 @@
 import type { SiteInfo, SiteNavigation } from '../ptilo-plugin-kit/index';
-import { booruPage, booruPostId } from '../booru-core/index';
+import { booruArtist, booruPage, booruPostId } from '../booru-core/index';
 
 export interface DapiArgs {
   baseUrl: string;
@@ -88,6 +88,38 @@ function normalizeRating(raw: unknown): string {
   if (r === 'q' || r === 'questionable') return 'questionable';
   if (r === 'e' || r === 'explicit') return 'explicit';
   return 'general';
+}
+
+function decodeHtml(value: string): string {
+  return value
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)));
+}
+
+function extractHtmlTagGroups(html: string): Record<string, string[]> {
+  const groups: Record<string, string[]> = Object.create(null);
+  for (const row of html.matchAll(
+    /<li\b[^>]*class=["'][^"']*\btag-type-([\w-]+)\b[^"']*["'][^>]*>([\s\S]*?)<\/li>/gi,
+  )) {
+    const kind = row[1].toLowerCase();
+    const key = kind === 'metadata' ? 'meta' : kind;
+    for (const anchor of row[2].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+      const href = decodeHtml(
+        anchor[1].match(/\bhref=["']([^"']*)["']/i)?.[1] || '',
+      );
+      if (!/[?&]page=post&/i.test(href) || !/[?&]tags=/i.test(href)) continue;
+      const tag = decodeHtml(anchor[2].replace(/<[^>]*>/g, ''))
+        .trim()
+        .replace(/\s+/g, '_');
+      if (!tag || tag === '+' || tag === '-' || tag === '?') continue;
+      const list = groups[key] ?? (groups[key] = []);
+      if (!list.includes(tag)) list.push(tag);
+    }
+  }
+  return groups;
 }
 
 export function createDapiSite(cfg: DapiConfig) {
@@ -203,7 +235,35 @@ export function createDapiSite(cfg: DapiConfig) {
       const { rows } = extractRows(data);
       const match = rows.find(p => String(p?.id) === id);
       if (!match) throw Error(`${cfg.name} post not found`);
-      return mapPost(match, a);
+      const item = mapPost(match, a);
+      try {
+        const headers: Record<string, string> = {
+          Accept: 'text/html',
+          'User-Agent': `Ptilo/${cfg.version} (+https://github.com/HibernalGlow/Ptilo)`,
+        };
+        if (a.cookie) headers.Cookie = String(a.cookie).trim();
+        const htmlResp = await fetch(
+          origin(a) + '/index.php?page=post&s=view&id=' + id,
+          { method: 'GET', headers },
+        );
+        if (htmlResp.ok) {
+          const html = await htmlResp.text();
+          const tagGroups = extractHtmlTagGroups(html);
+          const artist = booruArtist(
+            (tagGroups.artist || []).filter(
+              name => !/^(?:unknown_artist|artist_unknown)$/i.test(name),
+            ),
+          );
+          if (Object.keys(tagGroups).length) {
+            return {
+              ...item,
+              tagGroups,
+              ...(artist ? { authorName: artist, authorNativeId: artist } : {}),
+            };
+          }
+        }
+      } catch {}
+      return item;
     },
     buildWebLinks(a: DapiArgs) {
       const base = origin(a);

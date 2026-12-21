@@ -185,6 +185,7 @@ pub fn parse_shimmie2_xml_posts(
             favorite_count: score.max(0),
             md5,
             preview_url,
+            sample_url: String::new(),
             file_url: file_url.clone(),
             page_urls: if file_url.is_empty() {
                 vec![]
@@ -375,6 +376,7 @@ pub fn parse_eshuushuu_post_json(
             .unwrap_or_default()
             .to_string(),
         preview_url,
+        sample_url: String::new(),
         file_url: file_url.clone(),
         page_urls: if file_url.is_empty() {
             vec![]
@@ -666,6 +668,7 @@ pub fn parse_nozomi_post_json(source_id: &str, raw: &Value) -> Option<ExternalPo
         favorite_count: 0,
         md5: data_id.to_string(),
         preview_url,
+        sample_url: String::new(),
         file_url,
         page_urls,
         tags,

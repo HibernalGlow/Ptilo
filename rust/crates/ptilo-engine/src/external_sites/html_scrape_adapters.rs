@@ -71,6 +71,7 @@ fn base_item(source_id: &str, id: &str) -> ExternalPostItem {
         favorite_count: 0,
         md5: String::new(),
         preview_url: String::new(),
+        sample_url: String::new(),
         file_url: String::new(),
         page_urls: Vec::new(),
         tags: Vec::new(),

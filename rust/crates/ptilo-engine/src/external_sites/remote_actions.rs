@@ -501,6 +501,7 @@ mod tests {
             favorite_count: score,
             md5: String::new(),
             preview_url: preview.into(),
+            sample_url: String::new(),
             file_url: preview.into(),
             page_urls: vec![preview.into()],
             tags: tags.iter().map(|t| (*t).to_string()).collect(),

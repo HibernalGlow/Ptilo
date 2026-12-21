@@ -1,5 +1,5 @@
 import type {SiteInfo, SiteNavigation} from 'ptilo-plugin-kit';
-import {booruPage, booruPostId, booruArtist} from '../packages/booru-core/index';
+import {booruPage, booruPostId, booruArtist, booruSemanticTitle} from '../packages/booru-core/index';
 
 type Args = {baseUrl: string; login?: string; apiKey?: string; cookie?: string;
   page?: number; query?: string; limit?: number; ratings?: string[]; sort?: string;
@@ -53,6 +53,15 @@ async function get(a:Args, path:string, params:Record<string,string|number>) {
   }
   return JSON.parse(data);
 }
+function variantUrl(p:Row, preferred:string[]) {
+  const variants = p?.media_asset?.variants;
+  if (!Array.isArray(variants)) return '';
+  for (const target of preferred) {
+    const hit = variants.find((v:Row) => typeof v?.type === 'string' && v.type.toLowerCase() === target && typeof v?.url === 'string' && v.url.trim());
+    if (hit) return String(hit.url).trim();
+  }
+  return '';
+}
 function mapPost(p:Row, a:Args) {
   const nativeId = booruPostId(p.id);
   const tagGroups:Record<string,string[]>={};
@@ -62,12 +71,13 @@ function mapPost(p:Row, a:Args) {
   }
   const artist = booruArtist(tagGroups.artist ?? []);
   const originalUrl = p.file_url || '';
-  const previewUrl = p.preview_file_url || p.large_file_url || originalUrl;
+  const sampleUrl = p.large_file_url || variantUrl(p, ['sample', '720x720']) || '';
+  const previewUrl = variantUrl(p, ['720x720', '360x360']) || p.preview_file_url || sampleUrl || originalUrl;
   const rating = ({g:'general',s:'sensitive',q:'questionable',e:'explicit'} as Row)[p.rating] || 'general';
-  return {nativeId,sourceId:'danbooru',title:artist ? artist+' #'+nativeId : '#'+nativeId,
+  return {nativeId,sourceId:'danbooru',title:booruSemanticTitle(tagGroups.character ?? [], tagGroups.copyright ?? []),
     tags:words(p.tag_string),tagGroups,authorName:artist,authorNativeId:artist,
     uploaderName:p.uploader?.name || p.uploader_name || '',sourceUrl:origin(a)+'/posts/'+nativeId,originUrl:p.source || '',
-    originalUrl,previewUrl,sampleUrl:p.large_file_url || '',pageUrls:originalUrl?[originalUrl]:[],
+    originalUrl,previewUrl,sampleUrl,pageUrls:originalUrl?[originalUrl]:[],
     primaryFileType:/^(mp4|webm|mov)$/i.test(p.file_ext)?'video':'image',
     rating,isR18:rating==='explicit',publishedAt:p.created_at,width:p.image_width,height:p.image_height,
     score:p.score,totalBookmarks:p.fav_count,md5:p.md5,fileSize:p.file_size,mediaHeaders:{Referer:origin(a)+'/'}};
@@ -94,7 +104,7 @@ const methods={
     const id=booruPostId(a.postId);
     const row=await get(a,'/posts/'+id+'.json',{
       only:[
-        'id','file_url','large_file_url','preview_file_url','file_ext','file_size','md5',
+        'id','file_url','large_file_url','preview_file_url','media_asset','file_ext','file_size','md5',
         'image_width','image_height','rating','score','fav_count','created_at','source',
         'tag_string','tag_string_artist','tag_string_character','tag_string_copyright',
         'tag_string_general','tag_string_meta','uploader[name]','uploader_name',

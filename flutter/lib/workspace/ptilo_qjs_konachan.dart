@@ -13,6 +13,9 @@ function booruPostId(id) {
   if (!/^[1-9]\d*$/.test(value)) throw Error("Invalid post ID");
   return value;
 }
+function booruArtist(tags) {
+  return tags.map((tag) => tag.trim()).find((tag) => tag && !/^(?:unknown|artist_request|anonymous_artist)$/i.test(tag)) ?? "";
+}
 
 // ../packages/moebooru-core/index.ts
 var navigation = [{
@@ -166,7 +169,41 @@ function createMoebooruSite(cfg) {
       if (!Array.isArray(rows)) throw Error(`Invalid ${cfg.name} detail`);
       const match = rows.find((p) => String(p?.id) === id);
       if (!match) throw Error(`${cfg.name} post not found`);
-      return mapPost(match, a);
+      const item = mapPost(match, a);
+      try {
+        const v2 = await get(a, "/post.json", {
+          tags: "id:" + id,
+          limit: 1,
+          api_version: 2,
+          include_tags: 1
+        });
+        const tagMap = v2 && typeof v2 === "object" && !Array.isArray(v2) ? v2.tags : null;
+        if (tagMap && typeof tagMap === "object" && !Array.isArray(tagMap)) {
+          const tagGroups = {};
+          for (const [tag, rawKind] of Object.entries(tagMap)) {
+            const cleanTag = String(tag).trim();
+            if (!cleanTag) continue;
+            const kind = String(rawKind ?? "").trim().toLowerCase();
+            const key = kind === "faults" || kind === "style" ? "meta" : kind || "general";
+            const list = tagGroups[key] ?? (tagGroups[key] = []);
+            if (!list.includes(cleanTag)) list.push(cleanTag);
+          }
+          const artist = booruArtist(
+            (tagGroups.artist || []).filter(
+              (name) => !/^(?:unknown_artist|artist_unknown)$/i.test(name)
+            )
+          );
+          if (Object.keys(tagGroups).length) {
+            return {
+              ...item,
+              tagGroups,
+              ...artist ? { authorName: artist, authorNativeId: artist } : {}
+            };
+          }
+        }
+      } catch {
+      }
+      return item;
     },
     async autocomplete(a) {
       const q = String(a.query ?? "").trim();
