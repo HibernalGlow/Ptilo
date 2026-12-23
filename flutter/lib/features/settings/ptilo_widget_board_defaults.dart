@@ -32,6 +32,7 @@ abstract final class PtiloDiscoverWidgetIds {
   static const String monthly = 'monthly';
   static const String latest = 'latest';
   static const String pixivision = 'pixivision';
+  static const String shaftRanks = 'shaft_ranks';
 
   static const List<String> all = [
     hotTags,
@@ -39,6 +40,7 @@ abstract final class PtiloDiscoverWidgetIds {
     monthly,
     latest,
     pixivision,
+    shaftRanks,
   ];
 }
 
@@ -204,6 +206,13 @@ const List<PtiloMeWidgetPlacement> kDefaultDiscoverWidgetPlacements = [
     surfaceStyle: WidgetSurfaceStyle.borderless,
     chromeMode: WidgetChromeMode.ambient,
     shapeToken: 'arch',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloDiscoverWidgetIds.shaftRanks,
+    span: WidgetSpan.full4x1,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'clover8Leaf',
   ),
 ];
 

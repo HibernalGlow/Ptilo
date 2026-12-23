@@ -8,6 +8,9 @@ import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_shaft_rank_cards.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_shaft_rank_models.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_shaft_rank_view.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
@@ -99,6 +102,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
       PtiloDiscoverRankingPeriod.day;
   set _rankingPeriod(PtiloDiscoverRankingPeriod period) =>
       _rankingPeriodName.value = period.name;
+  PtiloShaftRankChannel? _shaftRankChannel;
   bool _isReordering = false;
   int _shelfResetGeneration = 0;
   int _shapeShuffleSeed = 0;
@@ -223,6 +227,17 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
 
   @override
   Widget build(BuildContext context) {
+    final shaftChannel = _shaftRankChannel;
+    if (shaftChannel != null) {
+      return PtiloShaftRankView(
+        controller: widget.controller,
+        initialChannel: shaftChannel,
+        onBack: () => setState(() => _shaftRankChannel = null),
+        onOpenDetail: widget.onOpenDetail,
+        onOpenArtist: widget.onOpenArtist,
+        onOpenTagSearch: widget.onOpenTagSearch,
+      );
+    }
     _visitedChannels.add(_subChannel);
     return VenireRetainedTabSwitcher(
       index: _visitedChannels.toList().indexOf(_subChannel),
@@ -720,6 +735,30 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                     ],
                   ),
           );
+        case PtiloDiscoverWidgetIds.shaftRanks:
+          return VenireWidgetCardShell(
+            cardKey: ValueKey('discover_widget_${scope.id}'),
+            icon: Icons.emoji_events_rounded,
+            accentRole: WidgetAccentRole.primary,
+            iconShape: M3EShapeKind.clover8Leaf,
+            title: 'Shaft 精选榜单',
+            subtitle: '画师总榜 · 画师均赞 · 人气画师 · 系列榜 · 专题榜',
+            isEditing: scope.isEditing,
+            surfaceStyle: scope.surfaceStyle,
+            chromeMode: scope.chromeMode,
+            shapeToken: scope.shapeToken,
+            seedKey: scope.id,
+            useCardLayoutScope: true,
+            onOpenFullView: () => setState(
+              () => _shaftRankChannel = PtiloShaftRankChannel.artistTotal,
+            ),
+            openFullViewTooltip: t.ptilo.expand_full_page,
+            editControls: editControls,
+            child: PtiloDiscoverShaftRanksBento(
+              badgeShape: resolvedShape ?? M3EShapeKind.clover8Leaf,
+              onOpenChannel: (ch) => setState(() => _shaftRankChannel = ch),
+            ),
+          );
         default:
           return const SizedBox.shrink();
       }
@@ -852,6 +891,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                 t.ptilo.most_bookmarked_this_month,
               PtiloDiscoverWidgetIds.latest => t.ptilo.latest_artworks,
               PtiloDiscoverWidgetIds.pixivision => t.ptilo.special_pixivision,
+              PtiloDiscoverWidgetIds.shaftRanks => 'Shaft 精选榜单',
               _ => id,
             },
             cycleSpans: _discoverCycleSpans,
