@@ -99,6 +99,90 @@ extension PtiloWorkspaceSiteTags on PtiloWorkspaceController {
     return {...shared, ...own};
   }
 
+  /// 返回指定站点的标签白名单规则列表（只读视图，实际匹配由 Rust 引擎执行）。
+  List<PtiloAllowTagRule> allowTagsForSite(String source) {
+    final id = tagSourceKey(source);
+    return workspace.allowTagRules
+        .where((r) => tagSourceKey(r.sourceId) == id)
+        .toList(growable: false);
+  }
+
+  Future<void> refreshAllowTags() async {
+    final owner = workspace;
+    final rules = await client.listAllowTags();
+    if (owner._disposed) return;
+    owner.allowTagRules = rules;
+    owner._notifyWorkspaceListeners();
+  }
+
+  /// 写入前委托 Rust `mute.check_conflicts` 执行两层冲突判定。
+  Future<List<PtiloTagConflictHit>> checkTagRuleConflicts({
+    required String source,
+    required String tag,
+    required bool incomingAllow,
+    int filterMode = 0,
+    String? oldTag,
+    int? oldFilterMode,
+  }) async {
+    final clean = tag.trim();
+    if (clean.isEmpty) return const [];
+    final id = tagSourceKey(source);
+    try {
+      return await client.checkTagConflicts(
+        sourceId: id,
+        tag: clean,
+        incomingAllow: incomingAllow,
+        filterMode: filterMode,
+        oldTag: oldTag,
+        oldFilterMode: oldFilterMode,
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> addAllowTagRule(
+    String source,
+    String tag, {
+    int filterMode = 0,
+    bool enabled = true,
+  }) => _queueTagWrite(() async {
+    final id = tagSourceKey(source);
+    final clean = tag.trim();
+    if (clean.isEmpty) return;
+    await client.addAllowTag(
+      clean,
+      sourceId: id,
+      filterMode: filterMode,
+      enabled: enabled,
+    );
+    await refreshAllowTags();
+    workspace.scheduleDebouncedCloudAutoSync();
+  });
+
+  Future<void> toggleAllowTagRule(PtiloAllowTagRule rule, bool enabled) =>
+      _queueTagWrite(() async {
+        await client.updateAllowTag(
+          sourceId: tagSourceKey(rule.sourceId),
+          oldTag: rule.tagName,
+          oldFilterMode: rule.filterMode,
+          enabled: enabled,
+        );
+        await refreshAllowTags();
+        workspace.scheduleDebouncedCloudAutoSync();
+      });
+
+  Future<void> removeAllowTagRule(PtiloAllowTagRule rule) =>
+      _queueTagWrite(() async {
+        await client.removeAllowTag(
+          rule.tagName,
+          sourceId: tagSourceKey(rule.sourceId),
+          filterMode: rule.filterMode,
+        );
+        await refreshAllowTags();
+        workspace.scheduleDebouncedCloudAutoSync();
+      });
+
   Future<Map> _tagCall(String method, Map<String, Object?> params) async {
     final reply = await client.transport.invoke(method, params);
     if (!reply.ok || reply.result is! Map) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
 
 import '../../core/ptilo_async_image.dart';
 import '../../i18n/strings.g.dart';
@@ -7,7 +8,10 @@ import '../../shell/ptilo_active_site_scope.dart';
 import '../../shell/ptilo_site_strings.dart';
 import '../../workspace/ptilo_workspace_controller.dart';
 import '../../workspace/ptilo_external_engine_resolver.dart';
+import '../settings/ptilo_settings_l10n.dart';
+import 'ptilo_tag_conflict_dialog.dart';
 
+part 'ptilo_site_tag_panel_parts.dart';
 part 'ptilo_tag_sync_dialog.dart';
 
 class PtiloSiteTagPanel extends StatefulWidget {
@@ -29,11 +33,15 @@ class PtiloSiteTagPanel extends StatefulWidget {
 
 class _PanelState extends State<PtiloSiteTagPanel> {
   late bool muted = widget.initialMuted;
+  bool allowSubTab = false;
+  bool allowRegexMode = false;
   String? site;
   final input = TextEditingController();
   bool saving = false;
   final _fetched = <String, PtiloArtworkItem>{};
   final _loading = <String>{};
+
+  bool get _inAllowlistMode => muted && allowSubTab;
 
   Future<void> _loadCover(String tag) async {
     final c = widget.controller.workspace;
@@ -127,17 +135,120 @@ class _PanelState extends State<PtiloSiteTagPanel> {
     super.dispose();
   }
 
+  Future<void> _removeConflictingExistingRules(
+    String source,
+    List<PtiloTagConflictHit> hits,
+  ) async {
+    final c = widget.controller;
+    final seen = <String>{};
+    for (final hit in hits) {
+      final key =
+          '${hit.existingAllow}:${hit.existingFilterMode}:${hit.existingTag.toLowerCase()}';
+      if (!seen.add(key)) continue;
+      if (hit.existingAllow) {
+        await c.removeAllowTagRule(
+          PtiloAllowTagRule(
+            sourceId: tagSourceKey(source),
+            tagName: hit.existingTag,
+            filterMode: hit.existingFilterMode,
+          ),
+        );
+      } else {
+        await c.setSiteTag(
+          source,
+          hit.existingTag,
+          muted: true,
+          enabled: false,
+        );
+      }
+    }
+  }
+
   Future<void> change(String source, String tag, bool enabled) async {
-    if (saving || tag.trim().isEmpty) return;
+    final trimmed = tag.trim();
+    if (saving || trimmed.isEmpty) return;
     setState(() => saving = true);
     try {
-      await widget.controller.setSiteTag(
-        source,
-        tag,
-        muted: muted,
-        enabled: enabled,
-      );
-      if (mounted && enabled && input.text == tag) input.clear();
+      final isAllow = _inAllowlistMode;
+      final filterMode = isAllow && allowRegexMode ? 1 : 0;
+      if (enabled && muted) {
+        final hits = await widget.controller.checkTagRuleConflicts(
+          source: source,
+          tag: trimmed,
+          incomingAllow: isAllow,
+          filterMode: filterMode,
+        );
+        if (!mounted) return;
+        if (hits.isNotEmpty) {
+          final decision = await showPtiloTagConflictDialog(
+            context,
+            incomingTag: trimmed,
+            incomingAllow: isAllow,
+            incomingIsRegex: filterMode == 1,
+            hits: hits,
+          );
+          if (!mounted) return;
+          if (decision == PtiloTagConflictResolution.cancel ||
+              decision ==
+                  PtiloTagConflictResolution.keepExistingCancelIncoming) {
+            return;
+          }
+          if (decision ==
+              PtiloTagConflictResolution.keepIncomingReplaceExisting) {
+            await _removeConflictingExistingRules(source, hits);
+          }
+        }
+      }
+      if (isAllow) {
+        if (enabled) {
+          await widget.controller.addAllowTagRule(
+            source,
+            trimmed,
+            filterMode: filterMode,
+            enabled: true,
+          );
+        }
+      } else {
+        await widget.controller.setSiteTag(
+          source,
+          trimmed,
+          muted: muted,
+          enabled: enabled,
+        );
+      }
+      if (mounted && enabled && input.text.trim() == trimmed) input.clear();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(siteStrings(context).tagFailed)));
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> _toggleAllowRule(PtiloAllowTagRule rule) async {
+    if (saving) return;
+    setState(() => saving = true);
+    try {
+      await widget.controller.toggleAllowTagRule(rule, !rule.enabled);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(siteStrings(context).tagFailed)));
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> _removeAllowRule(PtiloAllowTagRule rule) async {
+    if (saving) return;
+    setState(() => saving = true);
+    try {
+      await widget.controller.removeAllowTagRule(rule);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -258,17 +369,25 @@ class _PanelState extends State<PtiloSiteTagPanel> {
     final tt = Theme.of(context).textTheme;
     final s = siteStrings(context);
     final canAdd = query.isNotEmpty && !saving;
-    final addAccentBg = muted
-        ? scheme.errorContainer
-        : scheme.secondaryContainer;
-    final addAccentFg = muted
-        ? scheme.onErrorContainer
-        : scheme.onSecondaryContainer;
+    final isAllow = _inAllowlistMode;
+    final addAccentBg = isAllow
+        ? scheme.primaryContainer
+        : (muted ? scheme.errorContainer : scheme.secondaryContainer);
+    final addAccentFg = isAllow
+        ? scheme.onPrimaryContainer
+        : (muted ? scheme.onErrorContainer : scheme.onSecondaryContainer);
+    final hint = isAllow
+        ? (allowRegexMode
+              ? ptiloL10n(context, '输入正则白名单规则后回车添加', 'Regex allow rule...')
+              : ptiloL10n(context, '输入白名单标签后回车放行', 'Allowlist tag...'))
+        : s.tagInput;
     return TextField(
       controller: input,
       enabled: !saving,
       key: ValueKey(
-        muted ? 'ptilo_mute_tag_input' : 'ptilo_favorite_tag_input',
+        isAllow
+            ? 'ptilo_allow_tag_input'
+            : (muted ? 'ptilo_mute_tag_input' : 'ptilo_favorite_tag_input'),
       ),
       style: tt.bodyMedium,
       onChanged: (_) => setState(() {}),
@@ -277,7 +396,7 @@ class _PanelState extends State<PtiloSiteTagPanel> {
         isDense: true,
         filled: true,
         fillColor: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
-        hintText: s.tagInput,
+        hintText: hint,
         hintStyle: tt.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
@@ -341,14 +460,60 @@ class _PanelState extends State<PtiloSiteTagPanel> {
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
+              if (isAllow) ...[
+                Tooltip(
+                  message: ptiloL10n(
+                    context,
+                    '切换正则匹配模式',
+                    'Toggle regex matching',
+                  ),
+                  child: InkWell(
+                    key: const ValueKey('ptilo_allow_tag_regex_toggle'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: saving
+                        ? null
+                        : () =>
+                              setState(() => allowRegexMode = !allowRegexMode),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: allowRegexMode
+                            ? scheme.tertiaryContainer
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: allowRegexMode
+                              ? scheme.tertiary.withValues(alpha: 0.5)
+                              : scheme.outlineVariant.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Text(
+                        '.*',
+                        style: tt.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: allowRegexMode
+                              ? scheme.onTertiaryContainer
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
               Material(
                 color: canAdd ? addAccentBg : Colors.transparent,
                 borderRadius: BorderRadius.circular(10),
                 child: IconButton(
                   key: ValueKey(
-                    muted
-                        ? 'ptilo_mute_tag_add_btn'
-                        : 'ptilo_favorite_tag_add_btn',
+                    isAllow
+                        ? 'ptilo_allow_tag_add_btn'
+                        : (muted
+                              ? 'ptilo_mute_tag_add_btn'
+                              : 'ptilo_favorite_tag_add_btn'),
                   ),
                   tooltip: t.ptilo.add,
                   constraints: const BoxConstraints.tightFor(
@@ -382,6 +547,12 @@ class _PanelState extends State<PtiloSiteTagPanel> {
     final trimmed = input.text.trim();
     final hint = query.isNotEmpty
         ? '按回车或点击右侧 + 直接添加「$trimmed」'
+        : _inAllowlistMode
+        ? ptiloL10n(
+            context,
+            '白名单规则优先于标签黑名单放行（作品/作者屏蔽仍生效）',
+            'Allowlist overrides tag mutes (work/artist mutes still apply)',
+          )
         : muted
         ? '在上方输入标签名后按回车即可添加屏蔽'
         : '在上方输入标签名后按回车即可添加收藏';
@@ -455,10 +626,18 @@ class _PanelState extends State<PtiloSiteTagPanel> {
       listenable: c,
       builder: (context, _) {
         final tags = c.tagsForSite(source, muted: muted);
+        final allowRules = c.allowTagsForSite(source);
         final query = input.text.trim().toLowerCase();
         final visible = tags
             .where((tag) => tag.toLowerCase().contains(query))
             .toList();
+        final visibleAllow = allowRules
+            .where((rule) => rule.tagName.toLowerCase().contains(query))
+            .toList();
+        final activeCount = _inAllowlistMode ? allowRules.length : tags.length;
+        final visibleCount = _inAllowlistMode
+            ? visibleAllow.length
+            : visible.length;
         final covers = <String, PtiloArtworkItem>{};
         if (!muted && source == 'pixiv' && visible.isNotEmpty) {
           final wanted = visible.map((tag) => tag.toLowerCase()).toSet();
@@ -540,7 +719,7 @@ class _PanelState extends State<PtiloSiteTagPanel> {
                           modeToggle,
                         ],
                         const Spacer(),
-                        if (tags.isNotEmpty) ...[
+                        if (activeCount > 0) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
@@ -552,8 +731,8 @@ class _PanelState extends State<PtiloSiteTagPanel> {
                             ),
                             child: Text(
                               query.isEmpty
-                                  ? '${tags.length}'
-                                  : '${visible.length}/${tags.length}',
+                                  ? '$activeCount'
+                                  : '$visibleCount/$activeCount',
                               style: tt.labelSmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                                 fontWeight: FontWeight.w700,
@@ -587,10 +766,33 @@ class _PanelState extends State<PtiloSiteTagPanel> {
                   );
                 },
               ),
+              if (muted) ...[
+                const SizedBox(height: 10),
+                _MuteSubListSegmentedToggle(
+                  allowSelected: allowSubTab,
+                  blockCount: tags.length,
+                  allowCount: allowRules.length,
+                  enabled: !saving,
+                  onChanged: (value) => setState(() {
+                    allowSubTab = value;
+                    input.clear();
+                  }),
+                ),
+              ],
               const SizedBox(height: 10),
               _buildSearchField(context, source, query),
               const SizedBox(height: 12),
-              if (visible.isEmpty)
+              if (_inAllowlistMode)
+                if (visibleAllow.isEmpty)
+                  _buildEmptyState(context, query)
+                else
+                  _AllowlistRuleChipWrap(
+                    rules: visibleAllow,
+                    saving: saving,
+                    onToggle: _toggleAllowRule,
+                    onRemove: _removeAllowRule,
+                  )
+              else if (visible.isEmpty)
                 _buildEmptyState(context, query)
               else if (muted || source != 'pixiv')
                 Wrap(
@@ -713,184 +915,4 @@ class _PanelState extends State<PtiloSiteTagPanel> {
   }
 }
 
-class _TagModeSegmentedToggle extends StatelessWidget {
-  const _TagModeSegmentedToggle({
-    required this.muted,
-    required this.favoritesLabel,
-    required this.mutesLabel,
-    required this.enabled,
-    required this.onChanged,
-  });
 
-  final bool muted;
-  final String favoritesLabel;
-  final String mutesLabel;
-  final bool enabled;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      height: 36,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.38),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _segment(
-            context,
-            label: favoritesLabel,
-            icon: Icons.star_outline_rounded,
-            activeIcon: Icons.star_rounded,
-            selected: !muted,
-            onTap: enabled ? () => onChanged(false) : null,
-          ),
-          const SizedBox(width: 2),
-          _segment(
-            context,
-            label: mutesLabel,
-            icon: Icons.block_rounded,
-            activeIcon: Icons.block_rounded,
-            selected: muted,
-            onTap: enabled ? () => onChanged(true) : null,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _segment(
-    BuildContext context, {
-    required String label,
-    required IconData icon,
-    required IconData activeIcon,
-    required bool selected,
-    required VoidCallback? onTap,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final bg = selected ? scheme.secondaryContainer : Colors.transparent;
-    final fg = selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: selected
-                  ? scheme.outlineVariant.withValues(alpha: 0.45)
-                  : Colors.transparent,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(selected ? activeIcon : icon, size: 14, color: fg),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: tt.labelMedium?.copyWith(
-                  color: fg,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-Widget _siteMenu(
-  BuildContext context,
-  Map<String, String> sites,
-  String current,
-  ValueChanged<String>? onChange,
-) {
-  final scheme = Theme.of(context).colorScheme;
-  final tt = Theme.of(context).textTheme;
-  return Container(
-    height: 36,
-    padding: const EdgeInsets.only(left: 10, right: 8),
-    decoration: BoxDecoration(
-      color: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(
-        color: scheme.outlineVariant.withValues(alpha: 0.42),
-      ),
-    ),
-    child: DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        key: const ValueKey('tag_site_select'),
-        isExpanded: true,
-        isDense: true,
-        borderRadius: BorderRadius.circular(14),
-        dropdownColor: scheme.surfaceContainerHigh,
-        icon: Icon(
-          Icons.keyboard_arrow_down_rounded,
-          size: 18,
-          color: scheme.onSurfaceVariant,
-        ),
-        style: tt.labelLarge?.copyWith(
-          color: scheme.onSurface,
-          fontWeight: FontWeight.w600,
-        ),
-        value: current,
-        selectedItemBuilder: (context) => [
-          for (final e in sites.entries)
-            Row(
-              children: [
-                Icon(
-                  Icons.public_rounded,
-                  size: 15,
-                  color: scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    e.value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tt.labelLarge?.copyWith(
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-        ],
-        items: [
-          for (final e in sites.entries)
-            DropdownMenuItem(
-              value: e.key,
-              child: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-        ],
-        onChanged: onChange == null
-            ? null
-            : (value) {
-                if (value != null) onChange(value);
-              },
-      ),
-    ),
-  );
-}
