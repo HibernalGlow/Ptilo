@@ -381,16 +381,18 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
     if (cached != null) {
       final generation = _loadGeneration;
       final key = _cacheKey;
-      unawaited(
-        PtiloImageCacheCoordinator.instance.existingPath(key).then((path) {
-          if (mounted &&
-              generation == _loadGeneration &&
-              path == null &&
-              _localPath == cached) {
-            _handleRetry();
-          }
-        }),
-      );
+      if (!PtiloImageCacheCoordinator.instance.isRecentlyVerified(key)) {
+        unawaited(
+          PtiloImageCacheCoordinator.instance.existingPath(key).then((path) {
+            if (mounted &&
+                generation == _loadGeneration &&
+                path == null &&
+                _localPath == cached) {
+              _handleRetry();
+            }
+          }),
+        );
+      }
       if (fromBuildLifecycle) {
         _localPath = cached;
         _loading = false;
@@ -506,13 +508,13 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
       efficient ? math.min(dpr, 1.5) : dpr,
     );
     if (!efficient) {
-      // Bound both dimensions even for detail images so ultra-tall strips
-      // cannot decode into multi-hundred-MB bitmaps.
-      const maxDetailEdge = 3072;
+      // 120 Hz 流畅模式下也对缩略图施加合理边长上限，避免超长图缩略图按详情级解码；
+      // 详情/阅读器原图（!widget.isThumbnail）保持原上限不受影响。
+      final maxEdge = widget.isThumbnail ? 1280 : 3072;
       return ResizeImage(
         source,
-        width: math.min(width ?? maxDetailEdge, maxDetailEdge),
-        height: maxDetailEdge,
+        width: math.min(width ?? maxEdge, maxEdge),
+        height: maxEdge,
         policy: ResizeImagePolicy.fit,
       );
     }
@@ -569,7 +571,12 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
     if (!_hasDistinctThumbnail) return null;
     final thumbPath = _thumbnailLocalPath;
     if (thumbPath == null) return null;
-    final thumbProvider = FileImage(File(thumbPath));
+    final thumbProvider = ResizeImage(
+      FileImage(File(thumbPath)),
+      width: 768,
+      height: 768,
+      policy: ResizeImagePolicy.fit,
+    );
     return SizedBox.expand(
       child: Image(
         image: thumbProvider,
@@ -624,6 +631,19 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
         efficient: efficient,
       );
       _observeImageSize(provider);
+      final useZeroSaveLayerFade =
+          thumbUnderlay == null && localPath != null && !efficient;
+      if (useZeroSaveLayerFade) {
+        return _PtiloFadeInImage(
+          key: _retryAttempt == 0
+              ? null
+              : ValueKey((_normalizedUrl, _retryAttempt)),
+          image: provider,
+          fit: widget.fit,
+          fallback: _buildFallback(context),
+          errorBuilder: (_, _, _) => _buildFallback(context, showRetry: true),
+        );
+      }
       return Image(
         image: provider,
         key: _retryAttempt == 0
@@ -635,7 +655,6 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
         // chunk progress event (which would rebuild each scrolling tile).
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded) return child;
-          final motion = VenireMotionTheme.of(context);
           if (thumbUnderlay != null) {
             return _PtiloUnderlayReveal(
               underlay: thumbUnderlay,
@@ -643,15 +662,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
               child: child,
             );
           }
-          if (localPath == null || efficient) {
-            return frame == null ? _buildFallback(context) : child;
-          }
-          return AnimatedOpacity(
-            opacity: frame == null ? 0.0 : 1.0,
-            duration: motion.effectiveEffects(context),
-            curve: motion.effectsCurve,
-            child: child,
-          );
+          return frame == null ? _buildFallback(context) : child;
         },
         // 仅详情原图走网络时订阅字节进度；瀑布流缩略图保持只看首帧。
         loadingBuilder: (!widget.isThumbnail && localPath == null)
@@ -680,6 +691,91 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
             builder: (context, constraints) =>
                 imageForWidth(context, constraints.maxWidth),
           );
+  }
+}
+
+/// 通过 `Image(opacity: ...)` 直接走 GPU alpha 混合完成淡入，避免 `AnimatedOpacity` 引发 `saveLayer`。
+class _PtiloFadeInImage extends StatefulWidget {
+  const _PtiloFadeInImage({
+    super.key,
+    required this.image,
+    required this.fit,
+    required this.fallback,
+    required this.errorBuilder,
+  });
+
+  final ImageProvider image;
+  final BoxFit fit;
+  final Widget fallback;
+  final ImageErrorWidgetBuilder errorBuilder;
+
+  @override
+  State<_PtiloFadeInImage> createState() => _PtiloFadeInImageState();
+}
+
+class _PtiloFadeInImageState extends State<_PtiloFadeInImage>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    value: 0.0,
+  );
+  late final CurvedAnimation _opacity = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOut,
+  );
+  bool _fadedIn = false;
+
+  @override
+  void didUpdateWidget(covariant _PtiloFadeInImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image != widget.image) {
+      _fadedIn = false;
+      _controller.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _opacity.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _startFadeIn(BuildContext context) {
+    if (_fadedIn) return;
+    _fadedIn = true;
+    final motion = VenireMotionTheme.of(context);
+    final duration = motion.effectiveEffects(context);
+    _opacity.curve = motion.effectsCurve;
+    if (duration <= Duration.zero) {
+      _controller.value = 1.0;
+    } else {
+      _controller.duration = duration;
+      unawaited(_controller.forward(from: 0.0));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Image(
+      image: widget.image,
+      fit: widget.fit,
+      opacity: _opacity,
+      gaplessPlayback: false,
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (wasSynchronouslyLoaded) {
+          if (!_fadedIn) {
+            _fadedIn = true;
+            _controller.value = 1.0;
+          }
+          return child;
+        }
+        if (frame == null) return widget.fallback;
+        _startFadeIn(context);
+        return child;
+      },
+      errorBuilder: widget.errorBuilder,
+    );
   }
 }
 

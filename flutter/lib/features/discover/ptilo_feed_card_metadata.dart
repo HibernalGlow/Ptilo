@@ -91,7 +91,7 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
         (widget.showQuickDownload || info.showQuickDownload) &&
         widget.onQuickDownload != null &&
         !narrowCard;
-    final reactionStore = PtiloReactionScope.maybeOf(context);
+    final reactionStore = PtiloReactionScope.readMaybeOf(context);
     final reactionKey = PtiloReactionStore.artworkSubjectKey(art);
     final actions = Row(
       mainAxisSize: MainAxisSize.min,

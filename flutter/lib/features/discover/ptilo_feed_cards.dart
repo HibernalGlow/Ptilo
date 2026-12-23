@@ -110,14 +110,65 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
 }
 
 class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
-  final PageStorageBucket _carouselStorage = PageStorageBucket();
+  PageStorageBucket? _carouselStorage;
   final PtiloCardReactionWheelSession _reactionWheel =
       PtiloCardReactionWheelSession();
-  late final CarouselController _carouselController;
+  final ValueNotifier<bool> _reactionActiveNotifier = ValueNotifier<bool>(false);
+  CarouselController? _carouselController;
   int _activePage = 0;
   double? _resolvedAspectRatio;
   bool _reactionHovered = false;
   bool _reactionFocused = false;
+  List<ClassifiedCardTag>? _cachedClassifiedTags;
+  List<String>? _cachedSourceTags;
+  Set<String>? _cachedFavoriteTags;
+  Set<String>? _cachedBlockedTags;
+  bool? _cachedFavoritesOnly;
+
+  CarouselController _ensureCarouselController() {
+    final existing = _carouselController;
+    if (existing != null) return existing;
+    final created = CarouselController()..addListener(_syncActivePage);
+    _carouselController = created;
+    return created;
+  }
+
+  PageStorageBucket _ensureCarouselStorage() =>
+      _carouselStorage ??= PageStorageBucket();
+
+  void _updateReactionActive({bool? hovered, bool? focused}) {
+    if (hovered != null) _reactionHovered = hovered;
+    if (focused != null) _reactionFocused = focused;
+    final active = _reactionHovered || _reactionFocused;
+    if (_reactionActiveNotifier.value != active) {
+      _reactionActiveNotifier.value = active;
+    }
+  }
+
+  List<ClassifiedCardTag> _resolveClassifiedTags(PtiloCardInformation cardInfo) {
+    if (!cardInfo.showTags) return const <ClassifiedCardTag>[];
+    final tags = widget.artwork.tags;
+    final favs = widget.favoriteTags;
+    final blocked = widget.blockedTags;
+    final favOnly = cardInfo.showFavoriteTagsOnly;
+    if (_cachedClassifiedTags != null &&
+        identical(_cachedSourceTags, tags) &&
+        identical(_cachedFavoriteTags, favs) &&
+        identical(_cachedBlockedTags, blocked) &&
+        _cachedFavoritesOnly == favOnly) {
+      return _cachedClassifiedTags!;
+    }
+    _cachedSourceTags = tags;
+    _cachedFavoriteTags = favs;
+    _cachedBlockedTags = blocked;
+    _cachedFavoritesOnly = favOnly;
+    return _cachedClassifiedTags = classifyAndSortCardTags(
+      tags: tags,
+      favoriteTags: favs,
+      blockedTags: blocked,
+      favoritesOnly: favOnly,
+    );
+  }
 
   bool get _needsIntrinsicAspect =>
       widget.aspectRatio == null && !widget.artwork.hasKnownDimensions;
@@ -156,17 +207,10 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    _carouselController = CarouselController();
-    _carouselController.addListener(_syncActivePage);
-  }
-
-  @override
   void didUpdateWidget(covariant PtiloOverlayArtworkCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isKept != widget.isKept) {
-      PtiloReactionScope.maybeOf(context)?.reconcileExternalArtworkKeep(
+      PtiloReactionScope.readMaybeOf(context)?.reconcileExternalArtworkKeep(
         widget.artwork,
         isKept: widget.isKept,
       );
@@ -175,24 +219,28 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
         oldWidget.artwork.sourceId != widget.artwork.sourceId) {
       _activePage = 0;
       _resolvedAspectRatio = null;
-      if (_carouselController.hasClients) {
-        _carouselController.jumpTo(0);
+      _cachedClassifiedTags = null;
+      final controller = _carouselController;
+      if (controller != null && controller.hasClients) {
+        controller.jumpTo(0);
       }
     }
   }
 
   @override
   void dispose() {
+    _reactionActiveNotifier.dispose();
     _reactionWheel.dispose();
     _carouselController
-      ..removeListener(_syncActivePage)
+      ?..removeListener(_syncActivePage)
       ..dispose();
     super.dispose();
   }
 
   void _syncActivePage() {
-    if (!_carouselController.hasClients) return;
-    final pos = _carouselController.position;
+    final controller = _carouselController;
+    if (controller == null || !controller.hasClients) return;
+    final pos = controller.position;
     if (!pos.hasViewportDimension || pos.viewportDimension <= 0) return;
     final total = widget.artwork.cardCarouselUrls.length;
     if (total <= 1) return;
@@ -207,13 +255,30 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
 
   @override
   Widget build(BuildContext context) {
+    final reactionStore = PtiloReactionScope.readMaybeOf(context);
+    final reactionKey = PtiloReactionStore.artworkSubjectKey(widget.artwork);
+    if (reactionStore == null) {
+      return _buildCard(context, null, reactionKey);
+    }
+    return ListenableBuilder(
+      listenable: reactionStore.listenableFor(
+        PtiloReactionSubject.artwork,
+        reactionKey,
+      ),
+      builder: (context, _) => _buildCard(context, reactionStore, reactionKey),
+    );
+  }
+
+  Widget _buildCard(
+    BuildContext context,
+    PtiloReactionStore? reactionStore,
+    String reactionKey,
+  ) {
     final tokens = context.venireTokens;
     final scheme = Theme.of(context).colorScheme;
     final art = widget.artwork;
     final cardInfo = PtiloCardSettingsScope.of(context);
     final isPreviewing = VenireSettingAnchor.isPreviewing(context);
-    final reactionStore = PtiloReactionScope.maybeOf(context);
-    final reactionKey = PtiloReactionStore.artworkSubjectKey(art);
     final reactionState = reactionStore?.stateFor(
       PtiloReactionSubject.artwork,
       reactionKey,
@@ -225,22 +290,9 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
         ) ??
         widget.isKept;
     final hasReactions = reactionState?.emojiIds.isNotEmpty ?? false;
-    final classifiedTags = cardInfo.showTags
-        ? classifyAndSortCardTags(
-            tags: art.tags,
-            favoriteTags: widget.favoriteTags,
-            blockedTags: widget.blockedTags,
-            favoritesOnly: cardInfo.showFavoriteTagsOnly,
-          )
-        : const <ClassifiedCardTag>[];
-    final storedRadius = PtiloCardSettingsScope.storeOf(context);
-    final cardRadius = storedRadius?.hasKey('cards.cardCornerRadiusDp') == true
-        ? BorderRadius.circular(
-            storedRadius!
-                .intValue('cards.cardCornerRadiusDp', 18)
-                .clamp(0, 64)
-                .toDouble(),
-          )
+    final classifiedTags = _resolveClassifiedTags(cardInfo);
+    final cardRadius = cardInfo.cardCornerRadiusDp != null
+        ? BorderRadius.circular(cardInfo.cardCornerRadiusDp!)
         : tokens.cardRadius;
     final mediaUrls = art.resolvedMediaUrls;
     final cardUrls = art.cardCarouselUrlsFor(
@@ -292,9 +344,9 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
             children: [
               if (useCarousel)
                 PageStorage(
-                  bucket: _carouselStorage,
+                  bucket: _ensureCarouselStorage(),
                   child: CarouselView.weighted(
-                    controller: _carouselController,
+                    controller: _ensureCarouselController(),
                     flexWeights: constraints.maxWidth >= 112
                         ? const [8, 2]
                         : const [1],
@@ -359,6 +411,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
               else
                 PtiloAsyncImage(
                   isThumbnail: true,
+                  decodeLogicalWidth: constraints.maxWidth,
                   url: art.cardThumbnailUrlFor(
                     preferSample: cardInfo.preferSampleThumbnail,
                   ),
@@ -431,7 +484,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                     artwork: art,
                     isKept: widget.isKept,
                     cardWidth: constraints.maxWidth,
-                    hoveredOrFocused: _reactionHovered || _reactionFocused,
+                    hoveredOrFocusedListenable: _reactionActiveNotifier,
                     wheelSession: _reactionWheel,
                     isPreviewing: isPreviewing,
                   ),
@@ -623,23 +676,11 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
             : null);
     final wrappedCard = RepaintBoundary(
       child: MouseRegion(
-        onEnter: (_) {
-          if (mounted && !_reactionHovered) {
-            setState(() => _reactionHovered = true);
-          }
-        },
-        onExit: (_) {
-          if (mounted && _reactionHovered) {
-            setState(() => _reactionHovered = false);
-          }
-        },
+        onEnter: (_) => _updateReactionActive(hovered: true),
+        onExit: (_) => _updateReactionActive(hovered: false),
         child: Focus(
           canRequestFocus: false,
-          onFocusChange: (focused) {
-            if (mounted && _reactionFocused != focused) {
-              setState(() => _reactionFocused = focused);
-            }
-          },
+          onFocusChange: (focused) => _updateReactionActive(focused: focused),
           child: PtiloSceneContextMenuRegion(
             title: art.title,
             artworkId: art.id,

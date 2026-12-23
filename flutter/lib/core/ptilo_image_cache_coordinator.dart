@@ -24,6 +24,8 @@ final class PtiloImageCacheCoordinator {
     ),
   );
   final _paths = PtiloLruMap<String, String>(maxEntries: _maxMetadataEntries);
+  final _verifiedAtByKey = <String, DateTime>{};
+  static const Duration _pathVerifyTtl = Duration(seconds: 5);
   static String get externalDirectory =>
       '${Directory.systemTemp.path}${Platform.pathSeparator}ptilo-image-cache';
 
@@ -71,6 +73,12 @@ final class PtiloImageCacheCoordinator {
 
   String? peekCachedPath(String key) => _paths[key.trim()];
 
+  bool isRecentlyVerified(String key) {
+    final verifiedAt = _verifiedAtByKey[key.trim()];
+    if (verifiedAt == null) return false;
+    return DateTime.now().difference(verifiedAt) < _pathVerifyTtl;
+  }
+
   bool hasRecentFailure(String url) {
     final trimmed = url.trim();
     if (trimmed.isEmpty) return false;
@@ -84,10 +92,17 @@ final class PtiloImageCacheCoordinator {
   }
 
   Future<String?> existingPath(String key) async {
-    final path = peekCachedPath(key);
+    final trimmed = key.trim();
+    final path = peekCachedPath(trimmed);
     if (path != null) {
-      if (await File(path).exists()) return path;
-      if (peekCachedPath(key) == path) _paths.remove(key);
+      if (await File(path).exists()) {
+        _remember(_verifiedAtByKey, trimmed, DateTime.now());
+        return path;
+      }
+      if (peekCachedPath(trimmed) == path) {
+        _paths.remove(trimmed);
+        _verifiedAtByKey.remove(trimmed);
+      }
     }
     return null;
   }
@@ -189,6 +204,7 @@ final class PtiloImageCacheCoordinator {
           if (current()) {
             if (result != null) {
               _paths[key] = result;
+              _remember(_verifiedAtByKey, key, DateTime.now());
               _failedAtByUrl.remove(key);
             } else {
               _remember(_failedAtByUrl, key, DateTime.now());
@@ -393,6 +409,7 @@ final class PtiloImageCacheCoordinator {
     _thumbnailRequests.forget(trimmed);
     _progressByUrl.remove(trimmed);
     _paths.remove(trimmed);
+    _verifiedAtByKey.remove(trimmed);
     _failedAtByUrl.remove(trimmed);
   }
 
@@ -400,6 +417,7 @@ final class PtiloImageCacheCoordinator {
     _requests.clear();
     _thumbnailRequests.clear();
     _paths.clear();
+    _verifiedAtByKey.clear();
     _progressByUrl.clear();
     clearFailures();
   }
@@ -414,6 +432,7 @@ final class PtiloImageCacheCoordinator {
     _requests.clear();
     _thumbnailRequests.clear();
     _paths.clear();
+    _verifiedAtByKey.clear();
     _progressByUrl.clear();
     _failedAtByUrl.clear();
     _sharedHttpClient?.close(force: true);
