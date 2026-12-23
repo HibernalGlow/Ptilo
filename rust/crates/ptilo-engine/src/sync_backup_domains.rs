@@ -11,6 +11,10 @@ mod emoji_reactions;
 pub use emoji_reactions::*;
 mod backup_zip;
 pub use backup_zip::*;
+pub use crate::curation_folders::{
+    load_curation_folders_sync_value, load_curation_folders_value, prune_synced_curation_folders,
+    restore_curation_folders_sync,
+};
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -257,8 +261,11 @@ pub fn load_mutes_value(conn: &Connection) -> Result<Value, PtiloError> {
             works.push(r.map_err(sql_err)?);
         }
     }
+    let allow_tags = crate::tag_allowlist_and_conflict::load_allow_tags_sync_value(conn)
+        .unwrap_or_default();
     Ok(json!({
         "tags": tags,
+        "allowTags": allow_tags,
         "users": users,
         "works": works,
     }))
@@ -563,6 +570,13 @@ pub fn restore_mutes(conn: &Connection, val: &Value, now_ms: i64) -> Result<usiz
             count += 1;
         }
     }
+    if let Some(allow_tags) = obj.get("allowTags").and_then(Value::as_array) {
+        count += crate::tag_allowlist_and_conflict::restore_allow_tags_sync(
+            conn,
+            allow_tags,
+            now_ms,
+        )?;
+    }
     if let Some(users) = obj.get("users").and_then(Value::as_array) {
         for u in users {
             let Some(uid) = u.get("userId").and_then(Value::as_i64) else {
@@ -856,6 +870,9 @@ pub(crate) fn prune_synced_mutes(conn: &Connection, val: &Value) -> Result<(), P
                 .map_err(sql_err)?;
             }
         }
+    }
+    if let Some(allow_tags) = obj.get("allowTags").and_then(Value::as_array) {
+        crate::tag_allowlist_and_conflict::prune_synced_allow_tags(conn, allow_tags)?;
     }
     if let Some(users) = obj.get("users").and_then(Value::as_array) {
         let keep: std::collections::HashSet<i64> = users

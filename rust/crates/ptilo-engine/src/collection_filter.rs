@@ -448,6 +448,25 @@ pub(crate) fn filter_items_with_conn(
     } else {
         HashSet::new()
     };
+    let allow_rules_by_source: std::collections::HashMap<
+        String,
+        Vec<crate::tag_allowlist_and_conflict::TagRule>,
+    > = if apply_mutes {
+        let mut map: std::collections::HashMap<
+            String,
+            Vec<crate::tag_allowlist_and_conflict::TagRule>,
+        > = std::collections::HashMap::new();
+        if let Some(c) = conn
+            && let Ok(all_rules) = crate::tag_allowlist_and_conflict::load_allow_rules(c, None)
+        {
+            for r in all_rules {
+                map.entry(r.source_id.clone()).or_default().push(r);
+            }
+        }
+        map
+    } else {
+        std::collections::HashMap::new()
+    };
 
     let bookmarked_ids: HashSet<i64> = params
         .get("bookmarkedIds")
@@ -542,7 +561,16 @@ pub(crate) fn filter_items_with_conn(
                     return false;
                 }
                 if !muted_tags.is_empty() && tags.iter().any(|t| muted_tags.contains(t)) {
-                    return false;
+                    let src = crate::tag_allowlist_and_conflict::normalize_source_id(
+                        item.get("sourceId").and_then(Value::as_str),
+                    );
+                    let allowed = allow_rules_by_source.get(&src).is_some_and(|rules| {
+                        let raw = crate::tag_allowlist_and_conflict::extract_item_raw_tags(item);
+                        crate::tag_allowlist_and_conflict::matches_any_allow_rule(&raw, rules)
+                    });
+                    if !allowed {
+                        return false;
+                    }
                 }
             }
             if let Some(tf) = tag.as_deref()

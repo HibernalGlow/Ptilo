@@ -58,6 +58,18 @@ impl LocalEngine {
                 return crate::recommendation_history::dispatch(&conn, operation, params, ts)
                     .map(Some);
             }
+            if let Some(allow) =
+                crate::tag_allowlist_and_conflict::try_dispatch_allowlist_and_conflicts(
+                    &conn, method, params, ts,
+                )?
+            {
+                return Ok(Some(allow));
+            }
+            if let Some(cur) =
+                crate::curation_folders::try_dispatch_curation(&conn, method, params, ts)?
+            {
+                return Ok(Some(cur));
+            }
             if let Some(rm) =
                 crate::reader_and_mute::try_dispatch_reader_and_mute(&conn, method, params, ts)?
             {
@@ -175,6 +187,10 @@ impl LocalEngine {
                 methods.extend_from_slice(crate::workspace_registry::WORKSPACE_REGISTRY_METHODS);
                 methods.extend_from_slice(crate::p2_domains::P2_SUPPORTED_METHODS);
                 methods.extend_from_slice(crate::social_cache::rpc::SOCIAL_CACHE_METHODS);
+                methods.extend_from_slice(
+                    crate::tag_allowlist_and_conflict::ALLOWLIST_SUPPORTED_METHODS,
+                );
+                methods.extend_from_slice(crate::curation_folders::CURATION_SUPPORTED_METHODS);
                 json!({
                     "protocolVersion": "1.1",
                     "backendEngine": "venire-single-rust",
@@ -456,8 +472,11 @@ impl LocalEngine {
                     .map_err(sql_err)?
                     .filter_map(Result::ok)
                     .collect();
+                let allow_tags =
+                    crate::tag_allowlist_and_conflict::load_allow_rules(&conn, None)?;
                 json!({
                     "tags": { "data": tags },
+                    "allowTags": { "data": allow_tags },
                     "users": { "data": users },
                     "works": { "data": works },
                 })

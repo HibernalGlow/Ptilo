@@ -93,6 +93,9 @@ pub fn build_cloud_sync_snapshot_json_with_dict(
         payload["keeps"] = crate::sync_backup_domains::load_keeps_value(conn)?;
         payload["bookmarkStates"] = crate::sync_backup_domains::load_bookmark_states_value(conn)?;
         payload["subscriptions"] = crate::sync_backup_domains::load_subscriptions_value(conn)?;
+        if let Some(cf) = crate::sync_backup_domains::load_curation_folders_sync_value(conn)? {
+            payload["curationFolders"] = cf;
+        }
     }
     if flags.history || flags.settings {
         let qr_map = crate::ptilo_compat_sync::export_quick_review_states_map(conn)?;
@@ -376,6 +379,7 @@ fn load_current_domain_value(
         "watchLater" => crate::sync_backup_domains::load_watch_later_value(conn),
         "mutes" => crate::sync_backup_domains::load_mutes_value(conn),
         "collections" => crate::sync_backup_domains::load_collections_value(conn),
+        "curationFolders" => crate::sync_backup_domains::load_curation_folders_value(conn),
         "presetCollections" => Ok(json!({
             "presetWorks": crate::search_presets_and_ranking::load_all_preset_collected_works_sync(conn)?
         })),
@@ -687,6 +691,20 @@ fn apply_snapshot_domains_guarded(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_collections(conn, &safe);
+    }
+    if let Some(v) = merged.get("curationFolders") {
+        let safe = resolve_in_flight_collection(
+            conn,
+            dict,
+            "curationFolders",
+            captured_local,
+            v,
+            report,
+        )?;
+        applied(crate::sync_backup_domains::restore_curation_folders_sync(
+            conn, &safe, now_ms,
+        ))?;
+        let _ = crate::sync_backup_domains::prune_synced_curation_folders(conn, &safe);
     }
     if let Some(v) = merged.get("presetCollections").or_else(|| {
         merged

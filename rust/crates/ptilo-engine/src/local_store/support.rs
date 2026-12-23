@@ -40,6 +40,10 @@ pub(super) fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
     ptilo_storage::ensure_reactions_schema_and_seed(conn, 0)?;
     conn.execute_batch(crate::p2_domains::P2_DOMAINS_SQL)
         .map_err(sql_err)?;
+    conn.execute_batch(crate::tag_allowlist_and_conflict::ALLOW_TAGS_TABLE_SQL)
+        .map_err(sql_err)?;
+    conn.execute_batch(crate::curation_folders::CURATION_FOLDERS_TABLE_SQL)
+        .map_err(sql_err)?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS freya_storage_meta (
             key TEXT PRIMARY KEY,

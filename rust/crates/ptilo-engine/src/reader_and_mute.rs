@@ -250,14 +250,17 @@ pub fn try_dispatch_reader_and_mute(
                 })));
             }
             let (muted_tags, muted_users, muted_works) = load_mute_sets(conn)?;
+            let pixiv_allow =
+                crate::tag_allowlist_and_conflict::load_allow_rules(conn, Some("pixiv"))?;
             let mut by_source = std::collections::HashMap::new();
+            let mut allow_by_source = std::collections::HashMap::new();
             let empty_ids = HashSet::new();
             let mut kept = Vec::with_capacity(items.len());
             let mut hidden = 0usize;
             for item in items {
                 let source = item["sourceId"].as_str().unwrap_or("pixiv");
                 let muted = if source.is_empty() || source == "pixiv" {
-                    is_work_muted(&item, &muted_tags, &muted_users, &muted_works)
+                    is_work_muted(&item, &muted_tags, &pixiv_allow, &muted_users, &muted_works)
                 } else {
                     let tags = match by_source.entry(source.to_owned()) {
                         std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
@@ -270,7 +273,16 @@ pub fn try_dispatch_reader_and_mute(
                             .collect(),
                         ),
                     };
-                    is_work_muted(&item, tags, &empty_ids, &empty_ids)
+                    let allow = match allow_by_source.entry(source.to_owned()) {
+                        std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                        std::collections::hash_map::Entry::Vacant(e) => e.insert(
+                            crate::tag_allowlist_and_conflict::load_allow_rules(
+                                conn,
+                                Some(source),
+                            )?,
+                        ),
+                    };
+                    is_work_muted(&item, tags, allow, &empty_ids, &empty_ids)
                 };
                 if muted {
                     hidden += 1;
@@ -368,6 +380,7 @@ fn load_mute_sets(
 fn is_work_muted(
     item: &Value,
     muted_tags: &HashSet<String>,
+    allow_rules: &[crate::tag_allowlist_and_conflict::TagRule],
     muted_users: &HashSet<i64>,
     muted_works: &HashSet<i64>,
 ) -> bool {
@@ -392,6 +405,13 @@ fn is_work_muted(
         && muted_users.contains(&uid)
     {
         return true;
+    }
+
+    if !allow_rules.is_empty() {
+        let raw_tags = crate::tag_allowlist_and_conflict::extract_item_raw_tags(item);
+        if crate::tag_allowlist_and_conflict::matches_any_allow_rule(&raw_tags, allow_rules) {
+            return false;
+        }
     }
 
     if !muted_tags.is_empty()

@@ -110,6 +110,11 @@ pub fn build_cmp_sync_envelope_value(
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
+    let allow_tags = mutes_obj
+        .and_then(|m| m.get("allowTags"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let muted_users = mutes_obj
         .and_then(|m| m.get("users"))
         .and_then(Value::as_array)
@@ -175,6 +180,17 @@ pub fn build_cmp_sync_envelope_value(
         "mutedUsers": muted_users,
         "mutedWorks": muted_works,
     });
+    if !allow_tags.is_empty() {
+        env["allowTags"] = Value::Array(allow_tags);
+    }
+    if let Some(cf) = merged.get("curationFolders").filter(|v| {
+        v.as_object().is_some_and(|o| {
+            o.get("groups").and_then(Value::as_array).is_some_and(|a| !a.is_empty())
+                || o.get("folders").and_then(Value::as_array).is_some_and(|a| !a.is_empty())
+        })
+    }) {
+        env["curationFolders"] = cf.clone();
+    }
     let env_settings_json = settings_json
         .filter(|s| !s.trim().is_empty())
         .map(ToOwned::to_owned)
@@ -692,6 +708,9 @@ pub fn apply_cmp_envelope_domains(
     }
     if let Some(v) = normalized.get("emojiReactions") {
         let _ = crate::sync_backup_domains::restore_emoji_reactions(conn, v, now_ms)?;
+    }
+    if let Some(v) = normalized.get("curationFolders") {
+        let _ = crate::curation_folders::restore_curation_folders_sync(conn, v, now_ms)?;
     }
 
     Ok(stats)
