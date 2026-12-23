@@ -13,6 +13,7 @@ mod local_ranking_collect;
 mod media_and_tools;
 mod novel_actions;
 mod novel_download_studio;
+mod shaft_discover;
 mod site_pool;
 pub(crate) use helpers::*;
 use std::path::Path;
@@ -96,6 +97,9 @@ impl VendorPixivService {
                 .telegram
                 .dispatch_with_local(operation, params, Some(&self.local))
                 .await);
+        }
+        if let Some(operation) = method.strip_prefix("shaft_discover.") {
+            return self.dispatch_shaft_discover(operation, params).await;
         }
         if download_roots_rpc::is_download_roots_rpc(method) {
             return self.dispatch_download_roots_rpc(method, params).await;
