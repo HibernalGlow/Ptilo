@@ -255,6 +255,29 @@ class _PtiloMangaReaderViewState extends State<PtiloMangaReaderView> {
                           ),
                         ),
                       ),
+                      IconButton(
+                        key: const ValueKey('manga_reader_translate'),
+                        tooltip: '翻译当前页',
+                        onPressed: () {
+                          if (widget.onHandoffToRossi != null) {
+                            widget.onHandoffToRossi!(_currentPage);
+                            return;
+                          }
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                '当前为回退阅读器，请切换至 Rossi 阅读器使用图片翻译',
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const GlyphIcon(
+                          AppGlyphs.translate,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
                       ActionChip(
                         key: const ValueKey('manga_reader_mode_toggle'),
                         label: Text(_mode.label),
