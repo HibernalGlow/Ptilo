@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -130,7 +131,8 @@ class PtiloCardReactionOverlaySlot extends StatelessWidget {
     required this.artwork,
     required this.isKept,
     required this.cardWidth,
-    required this.hoveredOrFocused,
+    this.hoveredOrFocused = false,
+    this.hoveredOrFocusedListenable,
     required this.wheelSession,
     this.isPreviewing = false,
   });
@@ -139,12 +141,13 @@ class PtiloCardReactionOverlaySlot extends StatelessWidget {
   final bool isKept;
   final double cardWidth;
   final bool hoveredOrFocused;
+  final ValueListenable<bool>? hoveredOrFocusedListenable;
   final PtiloCardReactionWheelSession wheelSession;
   final bool isPreviewing;
 
   @override
   Widget build(BuildContext context) {
-    final store = PtiloReactionScope.maybeOf(context);
+    final store = PtiloReactionScope.readMaybeOf(context);
     final subjectKey = PtiloReactionStore.artworkSubjectKey(artwork);
     if (store == null) {
       return isKept ? _PlainKeepBadge() : const SizedBox.shrink();
@@ -155,8 +158,14 @@ class PtiloCardReactionOverlaySlot extends StatelessWidget {
       initialKeptHint: isKept,
     );
 
+    final listenables = <Listenable>[
+      store.listenableFor(PtiloReactionSubject.artwork, subjectKey),
+      wheelSession.controller,
+      ?hoveredOrFocusedListenable,
+    ];
+
     return ListenableBuilder(
-      listenable: Listenable.merge([store, wheelSession.controller]),
+      listenable: Listenable.merge(listenables),
       builder: (context, _) {
         final emojis = store.activeEmojisFor(
           PtiloReactionSubject.artwork,
@@ -166,8 +175,10 @@ class PtiloCardReactionOverlaySlot extends StatelessWidget {
           artwork,
           fallbackKept: isKept,
         );
+        final effectiveHoveredOrFocused =
+            hoveredOrFocusedListenable?.value ?? hoveredOrFocused;
         final showAddButton =
-            (hoveredOrFocused || wheelSession.controller.isOpen) &&
+            (effectiveHoveredOrFocused || wheelSession.controller.isOpen) &&
             !isPreviewing;
         if (emojis.isEmpty && !effectiveKept && !showAddButton) {
           return const SizedBox.shrink();

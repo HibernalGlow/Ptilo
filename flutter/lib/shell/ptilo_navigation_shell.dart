@@ -455,9 +455,10 @@ class PtiloNavigationShell extends StatelessWidget {
 
     final store = settingsStore;
     if (store == null) return buildNavigation();
-    return ListenableBuilder(
-      listenable: store,
-      builder: (context, _) => buildNavigation(),
+    return _PtiloSidebarMaterialListener(
+      store: store,
+      fallbackEnabled: sidebarMaterialEnabled,
+      builder: (_) => buildNavigation(),
     );
   }
 
@@ -838,19 +839,21 @@ class _PtiloSidebarBrand extends StatelessWidget {
                   PtiloBrandLogo(size: logoSize),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Opacity(
-                      opacity: labelOpacity,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.fade,
-                        softWrap: false,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
+                    child: labelOpacity <= 0
+                        ? const SizedBox.shrink()
+                        : Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.fade,
+                            softWrap: false,
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(
+                                  color: scheme.primary.withValues(
+                                    alpha: scheme.primary.a * labelOpacity,
+                                  ),
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
                   ),
                 ],
               ),
@@ -860,6 +863,75 @@ class _PtiloSidebarBrand extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 仅在 `appearance.sidebarMaterial` 或 `appearance.sidebarMaterialOpacity`
+/// 实际变化时触发导航壳重建，避免其他设置写入波及整个导航与内容容器。
+class _PtiloSidebarMaterialListener extends StatefulWidget {
+  const _PtiloSidebarMaterialListener({
+    required this.store,
+    required this.fallbackEnabled,
+    required this.builder,
+  });
+
+  final PtiloSettingsStore store;
+  final bool fallbackEnabled;
+  final WidgetBuilder builder;
+
+  @override
+  State<_PtiloSidebarMaterialListener> createState() =>
+      _PtiloSidebarMaterialListenerState();
+}
+
+class _PtiloSidebarMaterialListenerState
+    extends State<_PtiloSidebarMaterialListener> {
+  late bool _enabled;
+  late int _opacity;
+
+  bool _readEnabled(PtiloSettingsStore store) =>
+      store.boolValue('appearance.sidebarMaterial', widget.fallbackEnabled);
+
+  int _readOpacity(PtiloSettingsStore store) =>
+      store.intValue('appearance.sidebarMaterialOpacity', 50).clamp(0, 100);
+
+  @override
+  void initState() {
+    super.initState();
+    _enabled = _readEnabled(widget.store);
+    _opacity = _readOpacity(widget.store);
+    widget.store.addListener(_handleChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PtiloSidebarMaterialListener oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.store, widget.store)) {
+      oldWidget.store.removeListener(_handleChange);
+      widget.store.addListener(_handleChange);
+    }
+    _enabled = _readEnabled(widget.store);
+    _opacity = _readOpacity(widget.store);
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_handleChange);
+    super.dispose();
+  }
+
+  void _handleChange() {
+    final nextEnabled = _readEnabled(widget.store);
+    final nextOpacity = _readOpacity(widget.store);
+    if ((nextEnabled != _enabled || nextOpacity != _opacity) && mounted) {
+      setState(() {
+        _enabled = nextEnabled;
+        _opacity = nextOpacity;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
 }
 
 class _PhoneBottomDockScaffold extends StatefulWidget {

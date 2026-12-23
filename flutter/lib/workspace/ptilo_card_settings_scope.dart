@@ -97,6 +97,7 @@ class PtiloCardInformation {
     this.showR18Badge = true,
     this.borderWidth = 0,
     this.elevation = 1,
+    this.cardCornerRadiusDp,
     this.masonryHorizontalMode = false,
     this.masonryHoverMagnifier = false,
     this.socialHorizontalMode = false,
@@ -138,6 +139,12 @@ class PtiloCardInformation {
         .intValue('cards.cardElevationDp', 1)
         .clamp(0, 12)
         .toDouble(),
+    cardCornerRadiusDp: store.hasKey('cards.cardCornerRadiusDp')
+        ? store
+              .intValue('cards.cardCornerRadiusDp', 18)
+              .clamp(0, 64)
+              .toDouble()
+        : null,
     masonryHorizontalMode: store.boolValue('cards.masonryHorizontalMode', false),
     masonryHoverMagnifier: store.boolValue('cards.masonryHoverMagnifier', false),
     socialHorizontalMode: store.boolValue('cards.socialHorizontalMode', false),
@@ -162,6 +169,7 @@ class PtiloCardInformation {
   final bool showR18Badge;
   final double borderWidth;
   final double elevation;
+  final double? cardCornerRadiusDp;
   final bool masonryHorizontalMode;
   final bool masonryHoverMagnifier;
   final bool socialHorizontalMode;
@@ -170,6 +178,64 @@ class PtiloCardInformation {
   bool get showTags => tagDisplayMode != PtiloCardTagDisplayMode.off;
   bool get showFavoriteTagsOnly =>
       tagDisplayMode == PtiloCardTagDisplayMode.favoritesOnly;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is PtiloCardInformation &&
+        other.showTitle == showTitle &&
+        other.booruTitleMode == booruTitleMode &&
+        other.titleMaxLines == titleMaxLines &&
+        other.tagDisplayMode == tagDisplayMode &&
+        other.showAuthor == showAuthor &&
+        other.showAuthorAvatar == showAuthorAvatar &&
+        other.followCheck == followCheck &&
+        other.followTint == followTint &&
+        other.showBookmarks == showBookmarks &&
+        other.showBadges == showBadges &&
+        other.showQuickDownload == showQuickDownload &&
+        other.maxVisibleTags == maxVisibleTags &&
+        other.compactBookmarkCount == compactBookmarkCount &&
+        other.showRankBadge == showRankBadge &&
+        other.showPageBadge == showPageBadge &&
+        other.showAiBadge == showAiBadge &&
+        other.showR18Badge == showR18Badge &&
+        other.borderWidth == borderWidth &&
+        other.elevation == elevation &&
+        other.cardCornerRadiusDp == cardCornerRadiusDp &&
+        other.masonryHorizontalMode == masonryHorizontalMode &&
+        other.masonryHoverMagnifier == masonryHoverMagnifier &&
+        other.socialHorizontalMode == socialHorizontalMode &&
+        other.preferSampleThumbnail == preferSampleThumbnail;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    showTitle,
+    booruTitleMode,
+    titleMaxLines,
+    tagDisplayMode,
+    showAuthor,
+    showAuthorAvatar,
+    followCheck,
+    followTint,
+    showBookmarks,
+    showBadges,
+    showQuickDownload,
+    maxVisibleTags,
+    compactBookmarkCount,
+    showRankBadge,
+    showPageBadge,
+    showAiBadge,
+    showR18Badge,
+    borderWidth,
+    elevation,
+    cardCornerRadiusDp,
+    masonryHorizontalMode,
+    masonryHoverMagnifier,
+    socialHorizontalMode,
+    preferSampleThumbnail,
+  ]);
 
   /// 当前作品在信息流 / 瀑布流卡片上是否应渲染标题行。
   /// - 空标题自动隐藏，避免占行；
@@ -231,40 +297,115 @@ class PtiloOverlayBudget {
   final int tagMaxLines;
 }
 
-/// 把 `PtiloSettingsStore` 提供给所有卡片；设置变化时依赖方自动重建。
-class PtiloCardSettingsScope extends InheritedNotifier<PtiloSettingsStore> {
+/// 把 `PtiloSettingsStore` 与派生快照 [PtiloCardInformation] 提供给所有卡片；
+/// 仅当 `cards.*` 派生快照发生实际值变化时才通知消费 [of] 的瀑布流卡片重建，
+/// 避免无关设置写入（搜索历史、阅读进度等）触发整屏卡片重建。
+class PtiloCardSettingsScope extends StatefulWidget {
   const PtiloCardSettingsScope({
     super.key,
-    required PtiloSettingsStore store,
+    required this.store,
     this.translateContent = true,
+    required this.child,
+  });
+
+  final PtiloSettingsStore store;
+  final bool translateContent;
+  final Widget child;
+
+  static PtiloSettingsStore? translationStoreOf(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<_PtiloCardStoreScope>();
+    return scope != null && scope.translateContent ? scope.notifier : null;
+  }
+
+  /// 直接取设置存储（信息流单列 / 双列 / 合并等布局键）；无 Scope 时返回 null。
+  static PtiloSettingsStore? storeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_PtiloCardStoreScope>()
+      ?.notifier;
+
+  /// 无 Scope（独立测试 / 预览）时回落默认偏好。
+  static PtiloCardInformation of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_PtiloCardInfoScope>()
+          ?.info ??
+      const PtiloCardInformation();
+
+  @override
+  State<PtiloCardSettingsScope> createState() => _PtiloCardSettingsScopeState();
+}
+
+class _PtiloCardSettingsScopeState extends State<PtiloCardSettingsScope> {
+  late PtiloCardInformation _info;
+
+  @override
+  void initState() {
+    super.initState();
+    _info = PtiloCardInformation.fromStore(widget.store);
+    widget.store.addListener(_handleStoreChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant PtiloCardSettingsScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.store, widget.store)) {
+      oldWidget.store.removeListener(_handleStoreChanged);
+      widget.store.addListener(_handleStoreChanged);
+      _info = PtiloCardInformation.fromStore(widget.store);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_handleStoreChanged);
+    super.dispose();
+  }
+
+  void _handleStoreChanged() {
+    final next = PtiloCardInformation.fromStore(widget.store);
+    if (next != _info && mounted) {
+      setState(() => _info = next);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _PtiloCardStoreScope(
+      store: widget.store,
+      translateContent: widget.translateContent,
+      child: _PtiloCardInfoScope(
+        info: _info,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _PtiloCardStoreScope extends InheritedNotifier<PtiloSettingsStore> {
+  const _PtiloCardStoreScope({
+    required PtiloSettingsStore store,
+    required this.translateContent,
     required super.child,
   }) : super(notifier: store);
 
   final bool translateContent;
 
   @override
-  bool updateShouldNotify(PtiloCardSettingsScope oldWidget) =>
-      translateContent != oldWidget.translateContent || super.updateShouldNotify(oldWidget);
+  bool updateShouldNotify(_PtiloCardStoreScope oldWidget) =>
+      translateContent != oldWidget.translateContent ||
+      super.updateShouldNotify(oldWidget);
+}
 
-  static PtiloSettingsStore? translationStoreOf(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<PtiloCardSettingsScope>();
-    return scope != null && scope.translateContent ? scope.notifier : null;
-  }
+class _PtiloCardInfoScope extends InheritedWidget {
+  const _PtiloCardInfoScope({
+    required this.info,
+    required super.child,
+  });
 
-  /// 直接取设置存储（信息流单列 / 双列 / 合并等布局键）；无 Scope 时返回 null。
-  static PtiloSettingsStore? storeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<PtiloCardSettingsScope>()
-      ?.notifier;
+  final PtiloCardInformation info;
 
-  /// 无 Scope（独立测试 / 预览）时回落默认偏好。
-  static PtiloCardInformation of(BuildContext context) {
-    final store = context
-        .dependOnInheritedWidgetOfExactType<PtiloCardSettingsScope>()
-        ?.notifier;
-    return store == null
-        ? const PtiloCardInformation()
-        : PtiloCardInformation.fromStore(store);
-  }
+  @override
+  bool updateShouldNotify(_PtiloCardInfoScope oldWidget) =>
+      info != oldWidget.info;
 }
 
 /// Only the artist labels subscribe to relationship changes. Cached work DTOs

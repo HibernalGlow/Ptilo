@@ -524,16 +524,21 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1080),
-          child: ListView(
+          child: CustomScrollView(
             key: const ValueKey('ptilo_downloads_page'),
             restorationId: 'downloads_scroll',
-            padding: EdgeInsets.fromLTRB(
-              padH,
-              isPhone ? 8 : kPtiloDesktopHeaderInset,
-              padH,
-              isPhone ? 110 : 40,
-            ),
-            children: [
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  padH,
+                  isPhone ? 8 : kPtiloDesktopHeaderInset,
+                  padH,
+                  filteredTasks.isEmpty ? (isPhone ? 110 : 40) : 10,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
               PtiloTopBarPageHost<int>(
                 pageId: PtiloTopBarPageIds.downloads,
                 settingsStore: widget.settingsStore,
@@ -679,33 +684,44 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                         ),
                       ),
               ),
-              const SizedBox(height: 10),
-              if (filteredTasks.isEmpty)
-                VenireSurfaceCard(
-                  padding: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(
-                        t
-                            .ptilo
-                            .no_download_tasks_yet_tap_download_original_on_an_artwork_card_or_detail_page,
-                      ),
+                      if (filteredTasks.isEmpty) ...[
+                        const SizedBox(height: 10),
+                        VenireSurfaceCard(
+                          padding: EdgeInsets.zero,
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Center(
+                              child: Text(
+                                t
+                                    .ptilo
+                                    .no_download_tasks_yet_tap_download_original_on_an_artwork_card_or_detail_page,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (filteredTasks.isNotEmpty && _viewMode == 1)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    padH,
+                    0,
+                    padH,
+                    isPhone ? 110 : 40,
+                  ),
+                  sliver: SliverGrid.builder(
+                    addAutomaticKeepAlives: false,
+                    itemCount: filteredTasks.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: isPhone ? 2 : 4,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                      childAspectRatio: 0.78,
                     ),
-                  ),
-                )
-              else if (_viewMode == 1)
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: filteredTasks.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: isPhone ? 2 : 4,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 0.78,
-                  ),
-                  itemBuilder: (context, idx) {
+                    itemBuilder: (context, idx) {
                     final task = filteredTasks[idx];
                     return GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -859,20 +875,27 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                         ),
                       ),
                     );
-                  },
-                )
-              else
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: filteredTasks.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: isPhone ? 1 : 2,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 10,
-                    mainAxisExtent: 150,
+                    },
                   ),
-                  itemBuilder: (context, idx) {
+                )
+              else if (filteredTasks.isNotEmpty)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    padH,
+                    0,
+                    padH,
+                    isPhone ? 110 : 40,
+                  ),
+                  sliver: SliverGrid.builder(
+                    addAutomaticKeepAlives: false,
+                    itemCount: filteredTasks.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: isPhone ? 1 : 2,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 10,
+                      mainAxisExtent: 150,
+                    ),
+                    itemBuilder: (context, idx) {
                     final task = filteredTasks[idx];
                     final card = PtiloDownloadTaskCard(
                       task: task,
@@ -896,8 +919,9 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                         anchorPosition: anchorPosition,
                       ),
                     );
-                    return wrapDownloadDrag(task.status, task.outputPath, card);
-                  },
+                      return wrapDownloadDrag(task.status, task.outputPath, card);
+                    },
+                  ),
                 ),
             ],
           ),

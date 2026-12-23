@@ -381,7 +381,7 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView>
           ),
         );
 
-        final bentoInfo = Column(
+        final bentoHeaderCards = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // 1. 作品标题与基础统计卡片
@@ -650,90 +650,81 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView>
                 ),
               ),
             ),
-            // 7. 相关作品微型瀑布流 + 分页加载（对齐原版 `aec0be7bc`）
-            if (related.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              VenireSurfaceCard(
-                padding: EdgeInsets.zero,
+          ],
+        );
+        final bentoSlivers = <Widget>[
+          SliverToBoxAdapter(child: bentoHeaderCards),
+          if (related.isNotEmpty) ...[
+            SliverToBoxAdapter(
+              child: Padding(
                 key: const ValueKey('ptilo_detail_related_micro_masonry'),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              t.ptilo.related_related_length(
-                                ph1: related.length,
-                              ),
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                          if (c.loadingMoreRelated)
-                            const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: LoadingIndicatorM3E(),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      PtiloMasonryGrid<PtiloArtworkItem>(
-                        items: related,
-                        columnCount: 2,
-                        mainAxisSpacing: 8,
-                        crossAxisSpacing: 8,
-                        itemBuilder: (context, item, _) =>
-                            PtiloOverlayArtworkCard(
-                              artwork: item,
-                              onOpenInBubble: () => c.pinArtworkToBubble(item),
-                              client: c.client,
-                              sourcePrefix: 'related',
-                              bookmarkCue: c.bookmarkCue,
-                              bookmarked: c.bookmarkedIds.contains(item.id),
-                              isKept: c.keptIds.contains(item.numericId),
-                              infoStyle: PtiloCardInfoStyle.minimal,
-                              enableDragFollow: c.cardDragFollow,
-                              aspectRatio: computePtiloAspectRatioOrNull(
-                                width: item.width,
-                                height: item.height,
-                                mode: PtiloCardAspectMode.masonry,
-                              ),
-                              favoriteTags: c.favoriteTags,
-                              blockedTags: c.mutedTags.toSet(),
-                              onOpenDetail: () => widget.onOpenArtwork(item),
-                              onToggleBookmark: () => c.toggleBookmark(item),
-                              onOpenArtist: () => c.openArtistBubble(
-                                item.artistId,
-                                item.artistName,
-                              ),
-                            ),
-                      ),
-                      if ((c.relatedNextCursorCache[art.detailCacheKey] ?? '')
-                          .isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Center(
-                          child: FilledButton.tonal(
-                            key: const ValueKey(
-                              'ptilo_detail_related_load_more',
-                            ),
-                            onPressed: c.loadingMoreRelated
-                                ? null
-                                : () => c.loadMoreRelatedArtworks(art),
-                            child: const Text('加载更多相关作品'),
-                          ),
+                padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        t.ptilo.related_related_length(ph1: related.length),
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
-                      ],
-                    ],
+                      ),
+                    ),
+                    if (c.loadingMoreRelated)
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: LoadingIndicatorM3E(),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            PtiloSliverMasonryGrid<PtiloArtworkItem>(
+              items: related,
+              columnCount: 2,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              itemBuilder: (context, item, _) => PtiloOverlayArtworkCard(
+                artwork: item,
+                onOpenInBubble: () => c.pinArtworkToBubble(item),
+                client: c.client,
+                sourcePrefix: 'related',
+                bookmarkCue: c.bookmarkCue,
+                bookmarked: c.bookmarkedIds.contains(item.id),
+                isKept: c.keptIds.contains(item.numericId),
+                infoStyle: PtiloCardInfoStyle.minimal,
+                enableDragFollow: c.cardDragFollow,
+                aspectRatio: computePtiloAspectRatioOrNull(
+                  width: item.width,
+                  height: item.height,
+                  mode: PtiloCardAspectMode.masonry,
+                ),
+                favoriteTags: c.favoriteTags,
+                blockedTags: c.mutedTags.toSet(),
+                onOpenDetail: () => widget.onOpenArtwork(item),
+                onToggleBookmark: () => c.toggleBookmark(item),
+                onOpenArtist: () =>
+                    c.openArtistBubble(item.artistId, item.artistName),
+              ),
+            ),
+            if ((c.relatedNextCursorCache[art.detailCacheKey] ?? '')
+                .isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Center(
+                    child: FilledButton.tonal(
+                      key: const ValueKey('ptilo_detail_related_load_more'),
+                      onPressed: c.loadingMoreRelated
+                          ? null
+                          : () => c.loadMoreRelatedArtworks(art),
+                      child: const Text('加载更多相关作品'),
+                    ),
                   ),
                 ),
               ),
-            ],
           ],
-        );
+        ];
 
         final fullCommentsPane = PtiloDetailFullCommentsPane(
           comments: comments,
@@ -911,24 +902,29 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView>
                             width: effectiveSideW,
                             child: _showFullComments
                                 ? fullCommentsPane
-                                : SingleChildScrollView(
+                                : CustomScrollView(
                                     controller: _sideScrollController,
-                                    padding: const EdgeInsets.only(bottom: 24),
-                                    child: bentoInfo,
+                                    slivers: [
+                                      ...bentoSlivers,
+                                      const SliverToBoxAdapter(
+                                        child: SizedBox(height: 24),
+                                      ),
+                                    ],
                                   ),
                           ),
                         ],
                       )
                     : _showFullComments
                     ? fullCommentsPane
-                    : SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            SizedBox(height: 360, child: mediaStage),
-                            const SizedBox(height: 12),
-                            bentoInfo,
-                          ],
-                        ),
+                    : CustomScrollView(
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: 360, child: mediaStage),
+                          ),
+                          const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                          ...bentoSlivers,
+                          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                        ],
                       ),
               ),
             ],

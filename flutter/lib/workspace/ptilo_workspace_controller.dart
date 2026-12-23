@@ -380,6 +380,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   List<PtiloWatchLaterItem> watchLaterItems = [];
   @override
   List<String> mutedTags = [];
+  List<PtiloAllowTagRule> allowTagRules = [];
   final _siteTags = <String, Map<String, Set<String>>>{};
   final List<String> _tagHistorySites = [];
   final List<String> _defaultTagSyncTargets = [];

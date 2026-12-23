@@ -115,6 +115,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
   }
 
   void _onSelectTab(PtiloTab tab, {bool asRoot = false, bool prepare = true}) {
+    _userTabSelectionGeneration++;
     _controller.bubbles.unfocusToMain();
     final isChangingTab = tab != _activeTab;
     _updateWorkspace(() {
@@ -324,11 +325,21 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     }
   }
 
+  PtiloTab? _resolveStartupHomeTab(PtiloWorkspaceDef active) {
+    final configured = resolvePtiloWorkspaceHomeTab(active);
+    if (configured != null) return configured;
+    for (final tab in PtiloTab.values) {
+      if (active.allowsTabName(tab.name)) return tab;
+    }
+    return null;
+  }
+
   Future<void> _applySwitchedWorkspace(
     PtiloWorkspaceDef active, {
     Map<String, Object?>? preloadedSession,
   }) async {
     if (active.isStandaloneSite) return;
+    final selectionGeneration = _userTabSelectionGeneration;
     // A cold start on a standalone site intentionally defers artwork initialization.
     if (_galleryStartup == null) await _ensureGalleryStarted();
     final session =
@@ -342,7 +353,8 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     }
     _syncSearchSourceForWorkspace(active, session: session);
 
-    // 2. 无损恢复目标空间上次激活 Tab，若被空间门控则回落至空间 homeTabName
+    // 2. 无损恢复目标空间上次激活 Tab，若被空间门控则回落至空间 homeTabName；
+    // 若用户在异步切换等待期间已抢先点击了允许的 Tab，则保留用户选择。
     PtiloTab? resolveTab(String? raw) {
       if (raw == null || raw.isEmpty) return null;
       final upper = raw.toUpperCase();
@@ -361,6 +373,12 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
           (t) => active.allowsTabName(t.name),
           orElse: () => PtiloTab.discover,
         );
+    final userPreemptedTab =
+        _userTabSelectionGeneration != selectionGeneration;
+    final effectiveTab =
+        userPreemptedTab && active.allowsTabName(_activeTab.name)
+        ? _activeTab
+        : targetTab;
     final runtimeSnapshot = _workspaceRuntimeSnapshots[active.id];
     _controller.bubbles.unfocusToMain();
     _updateWorkspace(() {
@@ -377,7 +395,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
       if (_showRecommendR18) {
         _visitedRecommendR18 = true;
       }
-      _activeTab = targetTab;
+      _activeTab = effectiveTab;
     });
     _persistActiveTab();
 
@@ -388,21 +406,16 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
   ///
   /// Flutter 侧未启用状态恢复，`_activeTab` 每次启动都会回到 `discover`；
   /// 若不显式应用空间配置，「工作空间配置的默认启动 Tab」永远不会生效。
-  void _applyStartupHomeTab() {
+  /// 若用户已抢先切换过其他 Tab，则不再覆盖用户选择。
+  void _applyStartupHomeTab({bool persist = true}) {
+    if (_hasRestoredTab || _userTabSelectionGeneration > 0) return;
     final active = _workspaceRegistry.activeWorkspace;
     if (active == null) return;
-    var target = resolvePtiloWorkspaceHomeTab(active);
-    if (target == null) {
-      for (final tab in PtiloTab.values) {
-        if (active.allowsTabName(tab.name)) {
-          target = tab;
-          break;
-        }
-      }
-    }
+    _startupTabApplied = true;
+    final target = _resolveStartupHomeTab(active);
     if (target == null || target == _activeTab) return;
-    _updateWorkspace(() => _activeTab = target!);
-    _persistActiveTab();
+    _updateWorkspace(() => _activeTab = target);
+    if (persist) _persistActiveTab();
   }
 
   PtiloTab _resolveFallbackHomeTab() {
@@ -428,6 +441,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
   }
 
   void _backToPreviousTab() {
+    _userTabSelectionGeneration++;
     PtiloTab? target;
     while (_tabHistory.isNotEmpty) {
       final candidate = _tabHistory.removeLast();

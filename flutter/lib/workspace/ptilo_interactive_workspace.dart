@@ -183,6 +183,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
 
   final _tabName = RestorableString(PtiloTab.discover.name);
   bool _hasRestoredTab = false;
+  bool _startupTabApplied = false;
+  int _userTabSelectionGeneration = 0;
   PtiloTab get _activeTab =>
       PtiloTab.values.asNameMap()[_tabName.value] ?? PtiloTab.discover;
   set _activeTab(PtiloTab tab) => _tabName.value = tab.name;
@@ -206,8 +208,9 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     registerForRestoration(_recommendR18, 'recommend_r18');
     registerForRestoration(_mobileSegment, 'recommend_mobile_segment');
     // 冷启动直接进入当前工作空间配置的默认首页 Tab。
-    // Flutter 侧未启用状态恢复时 `_tabName` 始终回到 discover，必须在此显式覆盖。
-    if (!hadRestoredTab) {
+    // Flutter 侧未启用状态恢复时 `_tabName` 始终回到 discover，必须在此显式覆盖；
+    // 若用户已提前手动切过 Tab，则尊重用户抢先操作不再覆盖。
+    if (!hadRestoredTab && _userTabSelectionGeneration == 0) {
       final startupTab = resolvePtiloWorkspaceHomeTab(
         _workspaceRegistry.activeWorkspace ??
             PtiloWorkspaceDef.defaultPresets().first,

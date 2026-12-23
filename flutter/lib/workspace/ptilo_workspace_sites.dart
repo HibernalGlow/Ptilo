@@ -163,13 +163,41 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
               }
             }
             final startupTab = savedTab ?? resolvePtiloWorkspaceHomeTab(active);
-            if (startupTab != null) _tabName.value = startupTab.name;
+            if (startupTab != null &&
+                !_hasRestoredTab &&
+                _userTabSelectionGeneration == 0) {
+              _tabName.value = startupTab.name;
+              _startupTabApplied = true;
+            }
             final savedQuery = session['searchQuery']?.toString();
             if (savedQuery != null) _controller.setSearchDraft(savedQuery);
             _syncSearchSourceForWorkspace(active, session: session);
           }
+          _updateWorkspace(() => _registryReady = true);
+        } else {
+          // 工作空间注册表就绪后立即恢复默认启动 Tab，无需等待耗时的全量后端水合与网络拉取；
+          // 若用户已抢先手动切过 Tab，则尊重用户选择不再覆盖。
+          PtiloTab? immediateStartupTab;
+          if (!_inStandaloneSite &&
+              !_hasRestoredTab &&
+              _userTabSelectionGeneration == 0) {
+            final active = _workspaceRegistry.activeWorkspace;
+            if (active != null) {
+              immediateStartupTab = _resolveStartupHomeTab(active);
+              _startupTabApplied = true;
+            }
+          }
+          _updateWorkspace(() {
+            if (immediateStartupTab != null &&
+                immediateStartupTab != _activeTab) {
+              _activeTab = immediateStartupTab;
+            }
+            _registryReady = true;
+          });
+          if (immediateStartupTab != null) {
+            _persistActiveTab();
+          }
         }
-        _updateWorkspace(() => _registryReady = true);
       },
     );
     if (!mounted) return;
@@ -188,25 +216,39 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
     key: 'gallery:${identityHashCode(this)}',
     priority: 0,
     task: (cancellation) async {
-      await Future.wait([
-        _controller.hydrateFromBackend(),
-        settings ?? _settingsStore.ensureHydrated(),
-      ]);
-      if (!mounted || cancellation.isCancelled) return;
       // When leaving a restored standalone site, the switch handler owns tab
       // restoration. Applying the startup default would overwrite its snapshot.
       final openingHome =
           settings != null &&
           !_inStandaloneSite &&
           widget.siteWindowKey == null;
+      final initialActive = openingHome
+          ? _workspaceRegistry.activeWorkspace
+          : null;
+      final sessionFuture = initialActive != null
+          ? _workspaceRegistry.getSession(initialActive.id)
+          : null;
+      await Future.wait([
+        _controller.hydrateFromBackend(),
+        settings ?? _settingsStore.ensureHydrated(),
+        if (sessionFuture != null) sessionFuture,
+      ]);
+      if (!mounted || cancellation.isCancelled) return;
       if (openingHome) {
         final active = _workspaceRegistry.activeWorkspace;
         if (active != null) {
-          final session = await _workspaceRegistry.getSession(active.id);
+          final session =
+              (sessionFuture != null && active.id == initialActive?.id)
+              ? await sessionFuture
+              : await _workspaceRegistry.getSession(active.id);
           if (!mounted || cancellation.isCancelled) return;
           _syncSearchSourceForWorkspace(active, session: session);
         }
-        if (!_hasRestoredTab) _applyStartupHomeTab();
+        if (!_startupTabApplied &&
+            !_hasRestoredTab &&
+            _userTabSelectionGeneration == 0) {
+          _applyStartupHomeTab();
+        }
       }
       // The ad-hoc macOS debug build can prompt for the login keychain
       // after a rebuild. Restore on account access or refresh instead.

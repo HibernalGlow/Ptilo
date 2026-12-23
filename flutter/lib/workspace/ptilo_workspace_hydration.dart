@@ -33,7 +33,7 @@ extension _PtiloWorkspaceHydration on PtiloWorkspaceController {
         () => client.listWatchLater(accountId: activeAid),
       );
       watchLaterItems = remoteWatchLater ?? const [];
-      for (final dest in const [
+      const layoutDestinations = [
         'discover',
         'following',
         'artist',
@@ -45,11 +45,14 @@ extension _PtiloWorkspaceHydration on PtiloWorkspaceController {
         'recommendations',
         'recommendationHistory',
         'localRankingPresets',
-      ]) {
-        final layoutRes = await _safeCall(
-          () => client.getFeedLayoutModeRust(dest),
-        );
-        final modeName = layoutRes?['layoutMode'] as String?;
+      ];
+      final layoutResults = await Future.wait([
+        for (final dest in layoutDestinations)
+          _safeCall(() => client.getFeedLayoutModeRust(dest)),
+      ]);
+      for (var i = 0; i < layoutDestinations.length; i++) {
+        final dest = layoutDestinations[i];
+        final modeName = layoutResults[i]?['layoutMode'] as String?;
         if (modeName != null) {
           for (final m in PtiloFeedLayoutMode.values) {
             if (m.name == modeName) {
@@ -80,6 +83,7 @@ extension _PtiloWorkspaceHydration on PtiloWorkspaceController {
       final mutes = await _safeCall(() => client.getMutes());
       if (mutes != null) {
         mutedTags = mutes.tags;
+        allowTagRules = mutes.allowTags;
         mutedUserIds
           ..clear()
           ..addAll(mutes.userIds);

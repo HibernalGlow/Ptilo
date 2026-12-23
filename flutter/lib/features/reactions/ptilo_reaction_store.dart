@@ -25,6 +25,8 @@ class PtiloReactionStore extends ChangeNotifier {
     this.onAutoBookmarkArtwork,
   }) {
     _replaceCatalog(PtiloReactionEmoji.builtinDefaults, notify: false);
+    _lastSettingsWheelRaw = settingsStore?.stringValue(wheelConfigSettingKey, '');
+    _lastSettingsAutoBookmark = settingsStore?.boolValue(autoBookmarkSettingKey, false);
     settingsStore?.addListener(_onSettingsChanged);
   }
 
@@ -40,8 +42,11 @@ class PtiloReactionStore extends ChangeNotifier {
   bool _disposed = false;
   bool _hydrated = false;
   String? _cachedWheelConfigRaw;
+  String? _lastSettingsWheelRaw;
+  bool? _lastSettingsAutoBookmark;
   VenireReactionWheelConfig _wheelConfig = VenireReactionWheelConfig.defaults;
   bool? _localAutoBookmarkOverride;
+  final Map<String, _SubjectReactionNotifier> _subjectNotifiers = {};
 
   final List<PtiloReactionEmoji> _catalog = <PtiloReactionEmoji>[];
   final Map<String, PtiloReactionEmoji> _catalogById =
@@ -130,6 +135,8 @@ class PtiloReactionStore extends ChangeNotifier {
     _wheelConfig = next;
     final encoded = jsonEncode(next.toJson());
     _cachedWheelConfigRaw = encoded;
+    _lastSettingsWheelRaw = encoded;
+    _notifyAllSubjects();
     _notify();
     if (enabledTwitter) _prefetchTwemojiCatalog();
     if (settingsStore != null) {
@@ -148,6 +155,7 @@ class PtiloReactionStore extends ChangeNotifier {
 
   Future<void> setAutoBookmarkOnReact(bool enabled) async {
     _localAutoBookmarkOverride = enabled;
+    _lastSettingsAutoBookmark = enabled;
     _notify();
     if (settingsStore != null) {
       await settingsStore!.setValue(autoBookmarkSettingKey, enabled);
@@ -156,10 +164,32 @@ class PtiloReactionStore extends ChangeNotifier {
 
   void _onSettingsChanged() {
     if (_disposed) return;
+    final store = settingsStore;
+    if (store == null) return;
+    final wheelRaw = store.stringValue(wheelConfigSettingKey, '');
+    final autoBookmark = store.boolValue(autoBookmarkSettingKey, false);
+    if (wheelRaw == _lastSettingsWheelRaw && autoBookmark == _lastSettingsAutoBookmark) {
+      return;
+    }
+    final wheelChanged = wheelRaw != _lastSettingsWheelRaw;
+    _lastSettingsWheelRaw = wheelRaw;
+    _lastSettingsAutoBookmark = autoBookmark;
     _localAutoBookmarkOverride = null;
     _cachedWheelConfigRaw = null;
+    if (wheelChanged) _notifyAllSubjects();
     _notify();
   }
+
+  /// Returns a per-subject listenable that only fires when [key]'s state or global catalog/config changes.
+  Listenable listenableFor(PtiloReactionSubject subject, String key) {
+    final token = _subjectToken(subject, key.trim());
+    return _subjectNotifiers[token] ??= _SubjectReactionNotifier(
+      onEmpty: () => _subjectNotifiers.remove(token),
+    );
+  }
+
+  static String _subjectToken(PtiloReactionSubject subject, String key) =>
+      '${subject.name}:$key';
 
   PtiloReactionEmoji? emojiById(String emojiId) => _catalogById[emojiId];
 
@@ -467,6 +497,7 @@ class PtiloReactionStore extends ChangeNotifier {
     Map<String, PtiloReactionState> fetched,
   ) {
     final map = _mapFor(subject);
+    final changedKeys = <String>[];
     for (final entry in fetched.entries) {
       var resolved = entry.value;
       if (subject == PtiloReactionSubject.artwork &&
@@ -482,12 +513,23 @@ class PtiloReactionStore extends ChangeNotifier {
           explicitKeep: true,
         );
       }
+      final prev = map[entry.key];
+      final changed = prev == null
+          ? (resolved.isKept || resolved.emojiIds.isNotEmpty)
+          : (prev.isKept != resolved.isKept ||
+                prev.emojiIds.length != resolved.emojiIds.length ||
+                !prev.emojiIds.every(resolved.emojiIds.contains));
       map[entry.key] = resolved;
+      if (changed) changedKeys.add(entry.key);
       if (resolved.subjectKey.isNotEmpty && resolved.subjectKey != entry.key) {
         map[resolved.subjectKey] = resolved;
+        if (changed) changedKeys.add(resolved.subjectKey);
       }
     }
-    _notify();
+    if (changedKeys.isNotEmpty) {
+      _notifySubjects(subject, changedKeys);
+      _notify();
+    }
   }
 
   Future<PtiloReactionMutationResult> toggleReaction({
@@ -554,6 +596,7 @@ class PtiloReactionStore extends ChangeNotifier {
     }
 
     controller?.invalidateCollectionFilterCache();
+    _notifySubjects(subject, [key, resolvedKey]);
     _notify();
 
     if (result.active == false &&
@@ -606,6 +649,9 @@ class PtiloReactionStore extends ChangeNotifier {
       }
     }
     controller?.invalidateCollectionFilterCache();
+    for (final item in res.items) {
+      _notifySubjects(item.subject, [item.subjectKey]);
+    }
     _notify();
     return true;
   }
@@ -637,6 +683,7 @@ class PtiloReactionStore extends ChangeNotifier {
       _recordRecent(subject, id);
     }
     controller?.invalidateCollectionFilterCache();
+    _notifySubjects(subject, [...keys, for (final item in res.items) item.subjectKey]);
     _notify();
     if (snackbarContext != null && snackbarContext.mounted) {
       _offerUndo(
@@ -760,6 +807,7 @@ class PtiloReactionStore extends ChangeNotifier {
     }
     if (!_disposed) {
       controller?.invalidateCollectionFilterCache();
+      _notifyAllSubjects();
       _notify();
     }
     return created;
@@ -789,6 +837,7 @@ class PtiloReactionStore extends ChangeNotifier {
       map.addAll(updates);
     }
     controller?.invalidateCollectionFilterCache();
+    _notifyAllSubjects();
     _notify();
     return true;
   }
@@ -824,6 +873,7 @@ class PtiloReactionStore extends ChangeNotifier {
     if (_disposed || account != _accountId) return res;
     _applyBatchArtworkResult(res, byKey);
     controller?.invalidateCollectionFilterCache();
+    _notifySubjects(PtiloReactionSubject.artwork, [...keys, for (final item in res.items) item.subjectKey]);
     _notify();
     if (snackbarContext != null && snackbarContext.mounted) {
       _offerUndo(
@@ -868,7 +918,26 @@ class PtiloReactionStore extends ChangeNotifier {
     _catalogById
       ..clear()
       ..addEntries(active.map((e) => MapEntry(e.emojiId, e)));
-    if (notify) _notify();
+    if (notify) {
+      _notifyAllSubjects();
+      _notify();
+    }
+  }
+
+  void _notifySubjects(PtiloReactionSubject subject, Iterable<String> keys) {
+    if (_disposed || _subjectNotifiers.isEmpty) return;
+    final notified = <String>{};
+    for (final raw in keys) {
+      final token = _subjectToken(subject, raw.trim());
+      if (notified.add(token)) _subjectNotifiers[token]?.bump();
+    }
+  }
+
+  void _notifyAllSubjects() {
+    if (_disposed || _subjectNotifiers.isEmpty) return;
+    for (final n in List<_SubjectReactionNotifier>.of(_subjectNotifiers.values)) {
+      n.bump();
+    }
   }
 
   void _notify() {
@@ -879,7 +948,22 @@ class PtiloReactionStore extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     settingsStore?.removeListener(_onSettingsChanged);
+    for (final n in List<_SubjectReactionNotifier>.of(_subjectNotifiers.values)) {
+      n.dispose();
+    }
+    _subjectNotifiers.clear();
     super.dispose();
+  }
+}
+
+class _SubjectReactionNotifier extends ChangeNotifier {
+  _SubjectReactionNotifier({required this.onEmpty});
+  final VoidCallback onEmpty;
+  void bump() => notifyListeners();
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) onEmpty();
   }
 }
 
@@ -894,6 +978,10 @@ class PtiloReactionScope extends InheritedNotifier<PtiloReactionStore> {
 
   static PtiloReactionStore? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PtiloReactionScope>()?.notifier;
+
+  /// Reads the nearest [PtiloReactionStore] without registering a full-store rebuild dependency.
+  static PtiloReactionStore? readMaybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PtiloReactionScope>()?.notifier;
 
   static PtiloReactionStore of(BuildContext context) {
     final store = maybeOf(context);
