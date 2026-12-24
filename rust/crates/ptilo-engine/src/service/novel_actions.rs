@@ -78,10 +78,22 @@ impl VendorPixivService {
                 Ok(envelope(out))
             }
             "novel.series" => self.load_novel_series(params).await,
+            "illust.series" => self.load_illust_series(params).await,
             "download.novels" => self.download_novels(params).await,
             "download.novel" => self.download_novel(params).await,
             _ => unreachable!("novel dispatcher received an unsupported method"),
         }
+    }
+
+    pub(super) async fn read_novel_text_only(&self, novel_id: u64) -> Result<Value, PtiloError> {
+        let text = self
+            .call_with_refresh(async |api| {
+                self.web
+                    .novel(&self.local, api.access_token().await.as_deref(), novel_id)
+                    .await
+            })
+            .await?;
+        Ok(pixiv_web_reads::map_novel_read(&text, None, novel_id))
     }
 
     pub(super) async fn read_novel_content(&self, novel_id: u64) -> Result<Value, PtiloError> {

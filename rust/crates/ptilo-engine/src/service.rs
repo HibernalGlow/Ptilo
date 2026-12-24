@@ -937,7 +937,8 @@ impl VendorPixivService {
             | "download.illust"
             | "booru_download.execute_one" => self.dispatch_file_download(method, params).await,
             "novel.recommended" | "novel.following" | "novel.read" | "novel.export_txt"
-            | "novel.import_txt" | "download.novel" | "novel.series" | "download.novels" => {
+            | "novel.import_txt" | "download.novel" | "novel.series" | "illust.series"
+            | "download.novels" => {
                 self.dispatch_novel_actions(method, params).await
             }
             "artist.resolve" => self.resolve_artist_identity(params).await,
