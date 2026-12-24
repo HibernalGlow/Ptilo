@@ -169,6 +169,119 @@ void main() {
       final items = download['items'] as List;
       expect(items.single['id'], '2');
       expect(items.single['content'], 'Known text');
+      expect(download['skipFailed'], isTrue);
+      expect(download['fastTextOnly'], isTrue);
+      expect(download['concurrency'], 3);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'series workspace auto-fetches full chapters beyond single initial chapter and preloads studio',
+    (tester) async {
+      tester.view.physicalSize = const Size(462, 906);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final transport = _StudioTransport();
+      final controller = PtiloWorkspaceController(
+        client: PtiloCoreClient(transport: transport),
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => showPtiloNovelSeriesWorkspaceSheet(
+                context,
+                controller: controller,
+                seriesId: '71',
+                seriesTitle: 'A series',
+                initialChapters: const [
+                  PtiloNovelSeriesChapter(
+                    novelId: '2',
+                    title: 'First',
+                    authorName: 'Author',
+                  ),
+                ],
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(key('novel_series_chapter_2'), findsOneWidget);
+      expect(key('novel_series_chapter_10'), findsOneWidget);
+      expect(transport.callsOf('novel.series').length, 1);
+
+      await tester.ensureVisible(key('novel_series_merge_btn').first);
+      await tester.tap(key('novel_series_merge_btn').first);
+      await tester.pumpAndSettle();
+      expect(key('ptilo_novel_merge_studio_sheet'), findsOneWidget);
+      expect(transport.callsOf('novel.series').length, 1);
+      expect(key('merge_novel_2'), findsOneWidget);
+      expect(key('merge_novel_10'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cross-series studio supports mergePerSeries mode',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final transport = _StudioTransport();
+      final client = PtiloCoreClient(transport: transport);
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => showPtiloNovelMergeStudioSheet(
+                context,
+                client: client,
+                initialMode: PtiloNovelDownloadMode.mergePerSeries,
+                items: const [
+                  PtiloNovelMergeItem(
+                    id: '2',
+                    title: 'S1 Ch1',
+                    authorName: 'Author',
+                    seriesId: 10,
+                    seriesTitle: 'Series 1',
+                  ),
+                  PtiloNovelMergeItem(
+                    id: '10',
+                    title: 'S2 Ch1',
+                    authorName: 'Author',
+                    seriesId: 20,
+                    seriesTitle: 'Series 2',
+                  ),
+                ],
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(key('novel_download_merge_per_series'), findsOneWidget);
+      expect(
+        tester
+            .widget<ChoiceChip>(key('novel_download_merge_per_series'))
+            .selected,
+        isTrue,
+      );
+      await tester.tap(key('novel_merge_confirm_btn'));
+      await tester.pumpAndSettle();
+      final download = transport.callsOf('download.novels').single;
+      expect(download['mode'], 'merge_per_series');
+      expect(download['skipFailed'], isTrue);
+      expect(download['fastTextOnly'], isTrue);
+      expect(download['concurrency'], 3);
       expect(tester.takeException(), isNull);
     },
   );
