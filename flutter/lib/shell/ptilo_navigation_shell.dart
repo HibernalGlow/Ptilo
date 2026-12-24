@@ -454,12 +454,14 @@ class PtiloNavigationShell extends StatelessWidget {
     );
 
     final store = settingsStore;
-    if (store == null) return buildNavigation();
-    return _PtiloSidebarMaterialListener(
-      store: store,
-      fallbackEnabled: sidebarMaterialEnabled,
-      builder: (_) => buildNavigation(),
-    );
+    final Widget nav = store == null
+        ? buildNavigation()
+        : _PtiloSidebarMaterialListener(
+            store: store,
+            fallbackEnabled: sidebarMaterialEnabled,
+            builder: (_) => buildNavigation(),
+          );
+    return VenireDesktopFeelScope(child: nav);
   }
 
   Widget _buildNavigation(BuildContext context, Map<String, VenireNavigationLayers> resolvedLayers) {
@@ -485,6 +487,7 @@ class PtiloNavigationShell extends StatelessWidget {
         bubbleController: bubbleController,
         bubbleImageBuilder: bubbleImageBuilder,
         onSelectBubble: onSelectBubble,
+        onDismissBubble: onDismissBubble,
         onTabSelect: onTabSelect,
         activeArchetype: activeArchetype,
         workspaceConfig: workspaceConfig,
@@ -951,6 +954,7 @@ class _PhoneBottomDockScaffold extends StatefulWidget {
     required this.bubbleController,
     this.bubbleImageBuilder,
     required this.onSelectBubble,
+    required this.onDismissBubble,
     required this.onTabSelect,
     this.activeArchetype = PtiloSiteArchetype.pixiv,
     this.workspaceConfig,
@@ -972,6 +976,7 @@ class _PhoneBottomDockScaffold extends StatefulWidget {
   final WorkspaceBubbleController bubbleController;
   final BubbleAvatarImageBuilder? bubbleImageBuilder;
   final ValueChanged<String> onSelectBubble;
+  final ValueChanged<String> onDismissBubble;
   final ValueChanged<PtiloTab> onTabSelect;
   final PtiloSiteArchetype activeArchetype;
   final VenireSidebarWorkspaceConfig? workspaceConfig;
@@ -1072,13 +1077,62 @@ class _PhoneBottomDockScaffoldState extends State<_PhoneBottomDockScaffold> {
             if (effectiveVisible && widget.showBottomDockBubble)
               Positioned(
                 right: 12,
-                bottom: hasMobileSpaceOrb ? 84 : 18,
+                bottom: hasMobileSpaceOrb ? 92 : 84,
                 child: SafeArea(
                   top: false,
-                  child: BottomBarWorkspaceChip(
-                    controller: widget.bubbleController,
-                    onSelectWorkspace: widget.onSelectBubble,
-                    imageBuilder: widget.bubbleImageBuilder,
+                  child: ListenableBuilder(
+                    listenable: widget.bubbleController,
+                    builder: (context, _) {
+                      final spaces = widget.bubbleController.workspaces;
+                      if (spaces.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      final active = spaces.first;
+                      final avatarUrl = active.avatarUrl;
+                      final thumbnail =
+                          (avatarUrl != null && avatarUrl.isNotEmpty
+                              ? widget.bubbleImageBuilder?.call(
+                                  context,
+                                  avatarUrl,
+                                  BoxFit.cover,
+                                )
+                              : null) ??
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .secondaryContainer,
+                            ),
+                            child: Center(
+                              child: Icon(
+                                Icons.bubble_chart_rounded,
+                                size: 22,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSecondaryContainer,
+                              ),
+                            ),
+                          );
+                      return VenireTactileDockCluster(
+                        mode: VenireTactileDockMode.compactFloating,
+                        thumbnail: thumbnail,
+                        thumbnailTooltip: active.displayTitle,
+                        onThumbnailTap: () =>
+                            widget.onSelectBubble(active.workspaceId),
+                        primaryAction: VenireTactileDockAction(
+                          icon: Icons.open_in_full_rounded,
+                          tooltip: active.displayTitle,
+                          onPressed: () =>
+                              widget.onSelectBubble(active.workspaceId),
+                        ),
+                        leadingAction: VenireTactileDockAction(
+                          icon: Icons.close_rounded,
+                          tooltip: 'Close',
+                          onPressed: () =>
+                              widget.onDismissBubble(active.workspaceId),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),

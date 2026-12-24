@@ -3,6 +3,7 @@ import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_novel_download_studio.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -69,13 +70,52 @@ List<Widget> buildPtiloArtistNovelSeriesSlivers(
   if (groups.isEmpty) return const [];
   final scheme = Theme.of(context).colorScheme;
   final textTheme = Theme.of(context).textTheme;
+  final allSeriesIds = {
+    for (final group in groups)
+      for (final ch in group.chapters)
+        if (ch.seriesId != null && ch.seriesId! > 0) ch.seriesId!,
+  }.toList(growable: false);
   return [
     SliverPadding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
       sliver: SliverToBoxAdapter(
         child: DetailBentoSectionHeader(
           title: '小说系列',
-          trailing: [DetailMiniPill(label: '${groups.length} 个系列')],
+          trailing: [
+            DetailMiniPill(label: '${groups.length} 个系列'),
+            FilledButton.tonalIcon(
+              key: const ValueKey('ptilo_artist_cross_series_download_btn'),
+              onPressed: () => showPtiloNovelMergeStudioSheet(
+                context,
+                client: controller.client,
+                seriesIds: allSeriesIds,
+                initialMode: groups.length >= 2
+                    ? PtiloNovelDownloadMode.mergePerSeries
+                    : PtiloNovelDownloadMode.merge,
+                onDownloadsChanged: controller.refreshDownloadTasks,
+                items: [
+                  for (final group in groups)
+                    for (final ch in group.chapters)
+                      PtiloNovelMergeItem(
+                        id: ch.id,
+                        title: ch.title,
+                        authorName: ch.artistName.isNotEmpty
+                            ? ch.artistName
+                            : authorName,
+                        seriesId: ch.seriesId,
+                        seriesTitle: group.title,
+                      ),
+                ],
+              ),
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                shape: VenireShapeTokens.pill(),
+              ),
+              icon: const GlyphIcon(AppGlyphs.download, size: 15),
+              label: Text(groups.length >= 2 ? '跨系列合并下载' : '合并下载'),
+            ),
+          ],
         ),
       ),
     ),

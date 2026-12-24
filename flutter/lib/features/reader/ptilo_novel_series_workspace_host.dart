@@ -51,6 +51,8 @@ final class PtiloNovelSeriesChapter {
     this.textLength = 0,
     this.seriesTitle,
     this.coverUrl = '',
+    this.seriesOrderHint,
+    this.createDate = '',
   });
 
   final String novelId;
@@ -60,6 +62,8 @@ final class PtiloNovelSeriesChapter {
   final int textLength;
   final String? seriesTitle;
   final String coverUrl;
+  final int? seriesOrderHint;
+  final String createDate;
 }
 
 String _normalizeSeriesNovelId(String raw) {
@@ -68,9 +72,10 @@ String _normalizeSeriesNovelId(String raw) {
 }
 
 /// 1:1 对齐 CMP `PtiloNovelSeriesWorkspaceHost.kt` 的 Material 3 Expressive 小说系列工作空间：
-/// - MD3E Bento 头部卡片（封面、可点击作者胶囊、章数/字数/预计阅读时长统计）；
-/// - 快捷动作条（从第 1 章开读、最新章、正序/倒序切换）+ `ConnectedButtonGroup` 工具条（批量合并、下载系列、导入 TXT）；
-/// - 自动拉取同画师小说列表补全同系列章节，并使用分段超椭圆列表展示进度与直达阅读器。
+/// - MD3E Bento 头部卡片（封面、可点击作者胶囊、章数/字数/完结状态/预计阅读时长统计）；
+/// - 自动调用 Rust `novel.series`（5 分钟 TTL + singleflight 缓存）补全完整系列目录，
+///   并将已加载目录直接透传给下载合并工作室，避免二次全量拉取；
+/// - 快捷动作条（从第 1 章开读、最新章、正序/倒序切换）+ `ConnectedButtonGroup` 工具条（批量合并、下载系列、刷新目录、导入 TXT）。
 Future<void> showPtiloNovelSeriesWorkspaceSheet(
   BuildContext context, {
   required PtiloWorkspaceController controller,
@@ -137,7 +142,17 @@ class _PtiloNovelSeriesWorkspaceHostState
     extends State<PtiloNovelSeriesWorkspaceHost> {
   final Map<String, ({int position, int total})> _progressByNovelId = {};
   late List<PtiloNovelSeriesChapter> _chapters;
+  List<PtiloNovelSeriesChapter> _remoteChapters = const [];
   bool _isLoadingNovels = false;
+  bool _isLoadingRemoteSeries = false;
+  bool _remoteSeriesLoaded = false;
+  String? _remoteSeriesError;
+  String? _remoteSeriesTitle;
+  String? _remoteAuthorName;
+  String? _remoteCoverUrl;
+  int? _remoteContentCount;
+  int? _remoteTotalChars;
+  bool? _remoteIsConcluded;
   bool _reversedOrder = false;
 
   int? get _remoteSeriesId {
@@ -145,11 +160,24 @@ class _PtiloNovelSeriesWorkspaceHostState
     return id != null && id > 0 ? id : null;
   }
 
+  String get _effectiveSeriesTitle {
+    if ((_remoteSeriesTitle ?? '').trim().isNotEmpty) {
+      return _remoteSeriesTitle!.trim();
+    }
+    return widget.seriesTitle;
+  }
+
+  String get _effectiveAuthorName {
+    if (widget.authorName.trim().isNotEmpty) return widget.authorName.trim();
+    return (_remoteAuthorName ?? '').trim();
+  }
+
   Future<void> _openDownloadStudio({required bool merge}) =>
       showPtiloNovelMergeStudioSheet(
         context,
         client: widget.controller.client,
         seriesId: _remoteSeriesId,
+        preloadedSeries: _remoteSeriesLoaded && _chapters.isNotEmpty,
         startWithMerge: merge,
         onDownloadsChanged: widget.controller.refreshDownloadTasks,
         items: [
@@ -157,10 +185,15 @@ class _PtiloNovelSeriesWorkspaceHostState
             PtiloNovelMergeItem(
               id: chapter.novelId,
               title: chapter.title,
-              authorName: chapter.authorName.isEmpty ? widget.authorName : chapter.authorName,
+              authorName: chapter.authorName.isEmpty
+                  ? _effectiveAuthorName
+                  : chapter.authorName,
               content: chapter.text,
-              seriesTitle: widget.seriesTitle,
+              seriesId: _remoteSeriesId,
+              seriesTitle: chapter.seriesTitle ?? _effectiveSeriesTitle,
+              seriesOrderHint: chapter.seriesOrderHint,
               textLength: chapter.textLength,
+              createDate: chapter.createDate,
             ),
         ],
       );
@@ -178,13 +211,86 @@ class _PtiloNovelSeriesWorkspaceHostState
     _isLoadingNovels = _readIsLoadingNovels();
     widget.controller.addListener(_onControllerChanged);
     _loadChapterProgress();
-    final aid = widget.artistId?.trim() ?? '';
-    if (aid.isNotEmpty &&
-        !widget.controller.artistNovelsCache.containsKey(aid)) {
+    if (_remoteSeriesId != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        widget.controller.loadArtistContent(aid, PtiloArtistContent.novels);
+        _loadRemoteSeries();
       });
+    } else {
+      final aid = widget.artistId?.trim() ?? '';
+      if (aid.isNotEmpty &&
+          !widget.controller.artistNovelsCache.containsKey(aid)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          widget.controller.loadArtistContent(aid, PtiloArtistContent.novels);
+        });
+      }
+    }
+  }
+
+  Future<void> _loadRemoteSeries({bool forceRefresh = false}) async {
+    final sid = _remoteSeriesId;
+    if (sid == null) return;
+    setState(() {
+      _isLoadingRemoteSeries = true;
+      _remoteSeriesError = null;
+    });
+    try {
+      final data = await widget.controller.client.loadNovelSeriesDetail(
+        sid,
+        forceRefresh: forceRefresh,
+      );
+      if (!mounted) return;
+      final rawItems = (data['items'] as List<Object?>? ?? const [])
+          .whereType<Map<String, Object?>>()
+          .toList(growable: false);
+      final title = (data['seriesTitle'] as String?)?.trim();
+      final author = (data['authorName'] as String?)?.trim();
+      final cover = (data['coverUrl'] as String?)?.trim();
+      final parsed = <PtiloNovelSeriesChapter>[
+        for (var i = 0; i < rawItems.length; i++)
+          PtiloNovelSeriesChapter(
+            novelId: '${rawItems[i]['id']}',
+            title: (rawItems[i]['title'] as String?)?.trim() ?? '',
+            authorName:
+                (rawItems[i]['authorName'] as String?)?.trim() ??
+                author ??
+                widget.authorName,
+            textLength: (rawItems[i]['textLength'] as num?)?.toInt() ?? 0,
+            seriesTitle:
+                (rawItems[i]['seriesTitle'] as String?)?.trim() ??
+                title ??
+                widget.seriesTitle,
+            coverUrl: (rawItems[i]['previewUrl'] as String?)?.trim() ?? '',
+            seriesOrderHint:
+                (rawItems[i]['seriesOrderHint'] as num?)?.toInt() ?? (i + 1),
+            createDate: (rawItems[i]['createDate'] as String?)?.trim() ?? '',
+          ),
+      ];
+      setState(() {
+        _remoteChapters = parsed;
+        if (title != null && title.isNotEmpty) _remoteSeriesTitle = title;
+        if (author != null && author.isNotEmpty) _remoteAuthorName = author;
+        if (cover != null && cover.isNotEmpty) _remoteCoverUrl = cover;
+        _remoteContentCount = (data['contentCount'] as num?)?.toInt();
+        _remoteTotalChars = (data['totalCharacterCount'] as num?)?.toInt();
+        _remoteIsConcluded = data['isConcluded'] as bool?;
+        _remoteSeriesLoaded = parsed.isNotEmpty;
+        _isLoadingRemoteSeries = false;
+        _chapters = _collectChapters();
+      });
+      _loadChapterProgress();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingRemoteSeries = false;
+        _remoteSeriesError = '$e';
+      });
+      final aid = widget.artistId?.trim() ?? '';
+      if (aid.isNotEmpty &&
+          !widget.controller.artistNovelsCache.containsKey(aid)) {
+        widget.controller.loadArtistContent(aid, PtiloArtistContent.novels);
+      }
     }
   }
 
@@ -232,29 +338,39 @@ class _PtiloNovelSeriesWorkspaceHostState
       if (existing == null ||
           (ch.text.isNotEmpty && existing.text.isEmpty) ||
           (ch.textLength > existing.textLength) ||
-          (ch.coverUrl.isNotEmpty && existing.coverUrl.isEmpty)) {
+          (ch.coverUrl.isNotEmpty && existing.coverUrl.isEmpty) ||
+          (ch.seriesOrderHint != null && existing.seriesOrderHint == null)) {
         byId[key] = PtiloNovelSeriesChapter(
           novelId: existing?.novelId ?? ch.novelId,
           title: ch.title.isNotEmpty ? ch.title : (existing?.title ?? ''),
           authorName: ch.authorName.isNotEmpty
               ? ch.authorName
-              : (existing?.authorName ?? widget.authorName),
+              : (existing?.authorName ?? _effectiveAuthorName),
           text: ch.text.isNotEmpty ? ch.text : (existing?.text ?? ''),
           textLength: ch.textLength > (existing?.textLength ?? 0)
               ? ch.textLength
               : (existing?.textLength ?? 0),
-          seriesTitle: ch.seriesTitle ?? existing?.seriesTitle ?? widget.seriesTitle,
-          coverUrl:
-              ch.coverUrl.isNotEmpty ? ch.coverUrl : (existing?.coverUrl ?? ''),
+          seriesTitle:
+              ch.seriesTitle ?? existing?.seriesTitle ?? _effectiveSeriesTitle,
+          coverUrl: ch.coverUrl.isNotEmpty
+              ? ch.coverUrl
+              : (existing?.coverUrl ?? ''),
+          seriesOrderHint: ch.seriesOrderHint ?? existing?.seriesOrderHint,
+          createDate: ch.createDate.isNotEmpty
+              ? ch.createDate
+              : (existing?.createDate ?? ''),
         );
       }
     }
 
+    for (final ch in _remoteChapters) {
+      put(ch);
+    }
     for (final ch in widget.initialChapters) {
       put(ch);
     }
 
-    final normalizedSeriesTitle = widget.seriesTitle.trim();
+    final normalizedSeriesTitle = _effectiveSeriesTitle.trim();
 
     for (final entry in widget.controller.novelReadCache.entries) {
       final read = entry.value;
@@ -272,7 +388,7 @@ class _PtiloNovelSeriesWorkspaceHostState
             authorName: read.authorName,
             text: read.text,
             textLength: read.text.length,
-            seriesTitle: read.seriesTitle ?? widget.seriesTitle,
+            seriesTitle: read.seriesTitle ?? _effectiveSeriesTitle,
           ),
         );
       }
@@ -284,16 +400,21 @@ class _PtiloNovelSeriesWorkspaceHostState
         : const <PtiloArtworkItem>[];
     for (final art in artistNovels) {
       final artSeries = (art.seriesTitle ?? '').trim();
-      final matches = normalizedSeriesTitle.isNotEmpty &&
-          (artSeries == normalizedSeriesTitle ||
-              art.title.contains(normalizedSeriesTitle));
+      final matches =
+          (widget.seriesId != null &&
+              art.seriesId?.toString() == widget.seriesId) ||
+          (normalizedSeriesTitle.isNotEmpty &&
+              (artSeries == normalizedSeriesTitle ||
+                  art.title.contains(normalizedSeriesTitle)));
       if (matches) {
         put(
           PtiloNovelSeriesChapter(
             novelId: art.id,
             title: art.title,
             authorName: art.artistName,
-            seriesTitle: artSeries.isNotEmpty ? artSeries : widget.seriesTitle,
+            seriesTitle: artSeries.isNotEmpty
+                ? artSeries
+                : _effectiveSeriesTitle,
             coverUrl: art.previewUrl,
           ),
         );
@@ -303,25 +424,38 @@ class _PtiloNovelSeriesWorkspaceHostState
     for (final art in widget.controller.knownArtworksPool) {
       if (art.mediaType != PtiloMediaLens.novel) continue;
       final artSeries = (art.seriesTitle ?? '').trim();
-      final sameSeries = normalizedSeriesTitle.isNotEmpty &&
-          (artSeries == normalizedSeriesTitle ||
-              (widget.authorName.isNotEmpty &&
-                  art.artistName == widget.authorName &&
-                  art.title.contains(normalizedSeriesTitle)));
+      final sameSeries =
+          (widget.seriesId != null &&
+              art.seriesId?.toString() == widget.seriesId) ||
+          (normalizedSeriesTitle.isNotEmpty &&
+              (artSeries == normalizedSeriesTitle ||
+                  (_effectiveAuthorName.isNotEmpty &&
+                      art.artistName == _effectiveAuthorName &&
+                      art.title.contains(normalizedSeriesTitle))));
       if (sameSeries) {
         put(
           PtiloNovelSeriesChapter(
             novelId: art.id,
             title: art.title,
             authorName: art.artistName,
-            seriesTitle: artSeries.isNotEmpty ? artSeries : widget.seriesTitle,
+            seriesTitle: artSeries.isNotEmpty
+                ? artSeries
+                : _effectiveSeriesTitle,
             coverUrl: art.previewUrl,
           ),
         );
       }
     }
 
-    return byId.values.toList(growable: false);
+    final result = byId.values.toList();
+    if (result.any((ch) => ch.seriesOrderHint != null)) {
+      result.sort((a, b) {
+        final ao = a.seriesOrderHint ?? 1 << 30;
+        final bo = b.seriesOrderHint ?? 1 << 30;
+        return ao.compareTo(bo);
+      });
+    }
+    return List.unmodifiable(result);
   }
 
   Future<void> _loadChapterProgress() async {
@@ -360,9 +494,12 @@ class _PtiloNovelSeriesWorkspaceHostState
         title: ch.title,
         translatedTitle: ch.title,
         artistId: widget.artistId ?? 'artist:0',
-        artistName: ch.authorName.isEmpty ? widget.authorName : ch.authorName,
-        translatedArtistName:
-            ch.authorName.isEmpty ? widget.authorName : ch.authorName,
+        artistName: ch.authorName.isEmpty
+            ? _effectiveAuthorName
+            : ch.authorName,
+        translatedArtistName: ch.authorName.isEmpty
+            ? _effectiveAuthorName
+            : ch.authorName,
         artistStatus: const ArtistStatusSnapshot(
           state: ArtistRelationshipState.neutral,
         ),
@@ -374,7 +511,8 @@ class _PtiloNovelSeriesWorkspaceHostState
         bookmarkCount: 0,
         topColor: scheme.primaryContainer,
         bottomColor: scheme.secondaryContainer,
-        seriesTitle: ch.seriesTitle ?? widget.seriesTitle,
+        seriesId: _remoteSeriesId,
+        seriesTitle: ch.seriesTitle ?? _effectiveSeriesTitle,
         previewUrl: ch.coverUrl,
       ),
     );
@@ -419,17 +557,13 @@ class _PtiloNovelSeriesWorkspaceHostState
         authorName: author,
         text: text,
         textLength: text.length,
-        seriesTitle: widget.seriesTitle,
+        seriesTitle: _effectiveSeriesTitle,
       );
       setState(() => _chapters = [..._chapters, chapter]);
       _openChapter(chapter);
     } catch (e) {
       if (!mounted) return;
-      VenireToast.show(
-        context,
-        '导入 TXT 失败：$e',
-        tone: VenireTone.error,
-      );
+      VenireToast.show(context, '导入 TXT 失败：$e', tone: VenireTone.error);
     }
   }
 
@@ -445,19 +579,29 @@ class _PtiloNovelSeriesWorkspaceHostState
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final aid = widget.artistId?.trim() ?? '';
-    final isLoadingArtistNovels = aid.isNotEmpty &&
-        widget.controller.isArtistLoading(aid, PtiloArtistContent.novels);
+    final isLoading = _isLoadingRemoteSeries || _isLoadingNovels;
     final orderedChapters =
         _reversedOrder ? _chapters.reversed.toList(growable: false) : _chapters;
     final firstChapter = _chapters.isNotEmpty ? _chapters.first : null;
     final latestChapter = _chapters.length >= 2 ? _chapters.last : null;
-    final totalChars = _chapters.fold<int>(0, (sum, ch) => sum + ch.textLength);
+    final chapterChars = _chapters.fold<int>(
+      0,
+      (sum, ch) => sum + ch.textLength,
+    );
+    final totalChars = (_remoteTotalChars ?? 0) > chapterChars
+        ? _remoteTotalChars!
+        : chapterChars;
+    final displayCount = (_remoteContentCount ?? 0) > _chapters.length
+        ? _remoteContentCount!
+        : _chapters.length;
     final estMinutes = totalChars > 0 ? ((totalChars + 499) ~/ 500) : 0;
     final resolvedCover = widget.coverUrl.isNotEmpty
         ? widget.coverUrl
-        : _chapters
-              .map((c) => c.coverUrl)
-              .firstWhere((u) => u.isNotEmpty, orElse: () => '');
+        : (_remoteCoverUrl ?? '').isNotEmpty
+            ? _remoteCoverUrl!
+            : _chapters
+                  .map((c) => c.coverUrl)
+                  .firstWhere((u) => u.isNotEmpty, orElse: () => '');
     final currentNormId = widget.currentNovelId != null
         ? _normalizeSeriesNovelId(widget.currentNovelId!)
         : null;
@@ -491,7 +635,12 @@ class _PtiloNovelSeriesWorkspaceHostState
                           width: 42,
                           height: 42,
                           color: scheme.tertiaryContainer,
-                          child: GlyphIcon(AppGlyphs.book, fill: 1.0, size: 20, color: scheme.onTertiaryContainer),
+                          child: GlyphIcon(
+                            AppGlyphs.book,
+                            fill: 1.0,
+                            size: 20,
+                            color: scheme.onTertiaryContainer,
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -499,8 +648,8 @@ class _PtiloNovelSeriesWorkspaceHostState
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                widget.seriesTitle.isNotEmpty
-                                    ? widget.seriesTitle
+                                _effectiveSeriesTitle.isNotEmpty
+                                    ? _effectiveSeriesTitle
                                     : '小说系列工作空间',
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
@@ -508,7 +657,7 @@ class _PtiloNovelSeriesWorkspaceHostState
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              if (widget.authorName.isNotEmpty) ...[
+                              if (_effectiveAuthorName.isNotEmpty) ...[
                                 const SizedBox(height: 6),
                                 Material(
                                   color: scheme.surfaceContainerHigh,
@@ -527,7 +676,7 @@ class _PtiloNovelSeriesWorkspaceHostState
                                               widget.controller
                                                   .openArtistBubble(
                                                     aid,
-                                                    widget.authorName,
+                                                    _effectiveAuthorName,
                                                   );
                                             }
                                           }
@@ -542,11 +691,16 @@ class _PtiloNovelSeriesWorkspaceHostState
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          GlyphIcon(AppGlyphs.account, fill: 1.0, size: 14, color: scheme.primary),
+                                          GlyphIcon(
+                                            AppGlyphs.account,
+                                            fill: 1.0,
+                                            size: 14,
+                                            color: scheme.primary,
+                                          ),
                                           const SizedBox(width: 4),
                                           Flexible(
                                             child: Text(
-                                              widget.authorName,
+                                              _effectiveAuthorName,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: textTheme.labelMedium
@@ -558,7 +712,11 @@ class _PtiloNovelSeriesWorkspaceHostState
                                           ),
                                           if (canOpenArtist) ...[
                                             const SizedBox(width: 2),
-                                            GlyphIcon(AppGlyphs.chevronForward, size: 14, color: scheme.onSurfaceVariant),
+                                            GlyphIcon(
+                                              AppGlyphs.chevronForward,
+                                              size: 14,
+                                              color: scheme.onSurfaceVariant,
+                                            ),
                                           ],
                                         ],
                                       ),
@@ -572,9 +730,13 @@ class _PtiloNovelSeriesWorkspaceHostState
                                 runSpacing: 6,
                                 children: [
                                   DetailMiniPill(
-                                    label: '共 ${_chapters.length} 章',
+                                    label: '共 $displayCount 章',
                                     highlighted: true,
                                   ),
+                                  if (_remoteIsConcluded != null)
+                                    DetailMiniPill(
+                                      label: _remoteIsConcluded! ? '已完结' : '连载中',
+                                    ),
                                   if (totalChars > 0)
                                     DetailMiniPill(label: '$totalChars 字'),
                                   if (estMinutes > 0)
@@ -623,7 +785,11 @@ class _PtiloNovelSeriesWorkspaceHostState
                                 shape: VenireShapeTokens.pill(),
                                 minimumSize: const Size(0, 40),
                               ),
-                              icon: const GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 17),
+                              icon: const GlyphIcon(
+                                AppGlyphs.openBook,
+                                fill: 1.0,
+                                size: 17,
+                              ),
                               label: const Text('从第 1 章开读'),
                             ),
                           ),
@@ -656,9 +822,12 @@ class _PtiloNovelSeriesWorkspaceHostState
                                   ? scheme.secondaryContainer
                                   : scheme.surfaceContainerHigh,
                             ),
-                            icon: VenireAutoGlyphIcon.fromIconData(_reversedOrder
+                            icon: VenireAutoGlyphIcon.fromIconData(
+                              _reversedOrder
                                   ? Icons.arrow_upward_rounded
-                                  : Icons.arrow_downward_rounded, size: 16),
+                                  : Icons.arrow_downward_rounded,
+                              size: 16,
+                            ),
                             label: Text(_reversedOrder ? '倒序' : '正序'),
                           ),
                         ],
@@ -669,7 +838,7 @@ class _PtiloNovelSeriesWorkspaceHostState
               ),
             ),
             const SizedBox(height: 10),
-            // 工具条：ConnectedButtonGroup（合并工坊 / 下载系列 / 导入 TXT）
+            // 工具条：ConnectedButtonGroup（合并工坊 / 下载系列 / 刷新目录 / 导入 TXT）
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: ConnectedButtonGroup(
@@ -689,6 +858,14 @@ class _PtiloNovelSeriesWorkspaceHostState
                       label: Text(context.t.novelDownloadStudio.downloadSeries),
                       onPressed: () => _openDownloadStudio(merge: false),
                     ),
+                  if (_remoteSeriesId != null)
+                    ConnectedButtonItem(
+                      key: const ValueKey('novel_series_refresh_btn'),
+                      icon: const GlyphIcon(AppGlyphs.refresh),
+                      label: const Text('刷新目录'),
+                      enabled: !_isLoadingRemoteSeries,
+                      onPressed: () => _loadRemoteSeries(forceRefresh: true),
+                    ),
                   ConnectedButtonItem(
                     key: const ValueKey('novel_series_import_txt_btn'),
                     icon: const GlyphIcon(AppGlyphs.folder),
@@ -698,9 +875,40 @@ class _PtiloNovelSeriesWorkspaceHostState
                 ],
               ),
             ),
-            if (isLoadingArtistNovels) ...[
+            if (isLoading) ...[
               const SizedBox(height: 8),
               const M3EProgressIndicator.linear(),
+            ],
+            if (_remoteSeriesError != null && !_isLoadingRemoteSeries) ...[
+              const SizedBox(height: 8),
+              Material(
+                color: scheme.errorContainer,
+                shape: VenireShapeTokens.all(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '远程目录拉取失败，当前展示本地缓存：$_remoteSeriesError',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => _loadRemoteSeries(forceRefresh: true),
+                        child: const Text('重试'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
             const SizedBox(height: 10),
             Padding(
@@ -715,7 +923,7 @@ class _PtiloNovelSeriesWorkspaceHostState
                     ),
                   ),
                   Text(
-                    '点击直达阅读器',
+                    _isLoadingRemoteSeries ? '正在同步完整目录…' : '点击直达阅读器',
                     style: textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -730,8 +938,8 @@ class _PtiloNovelSeriesWorkspaceHostState
                       child: Padding(
                         padding: const EdgeInsets.all(24),
                         child: Text(
-                          isLoadingArtistNovels
-                              ? '正在拉取同系列章节…'
+                          isLoading
+                              ? '正在拉取完整系列章节…'
                               : '暂无章节记录，打开系列任一章节后将自动收录至此工作空间。',
                           style: TextStyle(color: scheme.onSurfaceVariant),
                         ),

@@ -442,6 +442,42 @@ class _PresetRankBadgeOverlay extends StatelessWidget {
       _ => Colors.white,
     };
 
+    if (rank <= 3) {
+      return Tooltip(
+        message: siteStrings(context).rankMetrics(rank: rank),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: ValueKey('ptilo_local_rank_$rank'),
+            customBorder: VenireEntityShape.honorScoreSelected.toShapeBorder(),
+            onTap: onTap,
+            child: Ink(
+              decoration: ShapeDecoration(
+                color: bg,
+                shape: VenireEntityShape.honorScoreSelected.toShapeBorder(),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      metricText == null ? '$rank' : '#$rank',
+                      maxLines: 1,
+                      style: tt.labelMedium?.copyWith(
+                        color: fg,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Tooltip(
       message: siteStrings(context).rankMetrics(rank: rank),
       child: FilledButton(
