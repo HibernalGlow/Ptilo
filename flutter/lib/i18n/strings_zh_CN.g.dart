@@ -54,6 +54,18 @@ class Translations$ptilo$zh_CN {
 
 	// Translations
 
+	/// zh-CN: '已创建并检查 $path'
+	String download_folder_ready({required Object path}) => '已创建并检查 ${path}';
+
+	/// zh-CN: '已准备好 $path。迁移旧文件还需要在系统设置中允许访问所有文件。'
+	String download_migration_needs_access({required Object path}) => '已准备好 ${path}。迁移旧文件还需要在系统设置中允许访问所有文件。';
+
+	/// zh-CN: '无法创建下载目录，请检查存储权限和可用空间。'
+	String get download_folder_unavailable => '无法创建下载目录，请检查存储权限和可用空间。';
+
+	/// zh-CN: '没有找到可迁移的旧下载文件。'
+	String get download_migration_no_files => '没有找到可迁移的旧下载文件。';
+
 	/// zh-CN: '并发任务'
 	String get stage_queue => '并发任务';
 
@@ -1619,6 +1631,111 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '删除'
 	String get download_center_confirm_delete => '删除';
+
+	/// zh-CN: '清理已完成任务记录？'
+	String get download_center_clear_completed_confirm_title => '清理已完成任务记录？';
+
+	/// zh-CN: '将从当前队列移除 ${count} 条已完成任务记录。本地已下载的文件不会被删除，所有记录仍会保留在「下载记录」中供随时查看或重新下载。'
+	String download_center_clear_completed_confirm_body({required Object count}) => '将从当前队列移除 ${count} 条已完成任务记录。本地已下载的文件不会被删除，所有记录仍会保留在「下载记录」中供随时查看或重新下载。';
+
+	/// zh-CN: '确认清理'
+	String get download_center_clear_completed_confirm_action => '确认清理';
+
+	/// zh-CN: '已清理已完成记录'
+	String get download_center_cleared_notice_title => '已清理已完成记录';
+
+	/// zh-CN: '共移除 ${count} 项，本地文件已保留，可在「下载记录」中查看或重下'
+	String download_center_cleared_notice_body({required Object count}) => '共移除 ${count} 项，本地文件已保留，可在「下载记录」中查看或重下';
+
+	/// zh-CN: '重新下载'
+	String get download_center_redownload => '重新下载';
+
+	/// zh-CN: '下载记录'
+	String get download_history_tab => '下载记录';
+
+	/// zh-CN: '记录 ${count}'
+	String download_history_stats_pill({required Object count}) => '记录 ${count}';
+
+	/// zh-CN: '搜索标题、ID、来源或路径'
+	String get download_history_search_hint => '搜索标题、ID、来源或路径';
+
+	/// zh-CN: '全部'
+	String get download_history_filter_all => '全部';
+
+	/// zh-CN: '本地可用'
+	String get download_history_filter_exists => '本地可用';
+
+	/// zh-CN: '文件缺失'
+	String get download_history_filter_missing => '文件缺失';
+
+	/// zh-CN: '清空记录'
+	String get download_history_clear_action => '清空记录';
+
+	/// zh-CN: '清空下载记录？'
+	String get download_history_clear_confirm_title => '清空下载记录？';
+
+	/// zh-CN: '将清空 ${count} 条下载记录。本地已下载的文件不会被删除，但清空后将无法再从此列表查找或一键重新下载。'
+	String download_history_clear_confirm_body({required Object count}) => '将清空 ${count} 条下载记录。本地已下载的文件不会被删除，但清空后将无法再从此列表查找或一键重新下载。';
+
+	/// zh-CN: '确认清空'
+	String get download_history_clear_confirm_action => '确认清空';
+
+	/// zh-CN: '已清空 ${count} 条下载记录（本地文件已保留）'
+	String download_history_cleared_notice({required Object count}) => '已清空 ${count} 条下载记录（本地文件已保留）';
+
+	/// zh-CN: '本地文件可用'
+	String get download_history_status_exists => '本地文件可用';
+
+	/// zh-CN: '本地文件已移除'
+	String get download_history_status_missing => '本地文件已移除';
+
+	/// zh-CN: '上次失败'
+	String get download_history_status_failed => '上次失败';
+
+	/// zh-CN: '已取消'
+	String get download_history_status_cancelled => '已取消';
+
+	/// zh-CN: '已下 ${count} 次'
+	String download_history_count_badge({required Object count}) => '已下 ${count} 次';
+
+	/// zh-CN: '暂无匹配的下载记录'
+	String get download_history_empty => '暂无匹配的下载记录';
+
+	/// zh-CN: '查看下载记录 (${count})'
+	String download_history_empty_shortcut({required Object count}) => '查看下载记录 (${count})';
+
+	/// zh-CN: '删除此条记录'
+	String get download_history_delete_entry => '删除此条记录';
+
+	/// zh-CN: '查看作品详情'
+	String get download_history_view_detail => '查看作品详情';
+
+	/// zh-CN: '该条目为本地合并小说导出产物，无法从单一远端源直接重新下载'
+	String get download_history_merged_local_only => '该条目为本地合并小说导出产物，无法从单一远端源直接重新下载';
+
+	/// zh-CN: '正在重新下载'
+	String get download_history_redownload_started => '正在重新下载';
+
+	/// zh-CN: '重新下载完成'
+	String get download_history_redownload_completed => '重新下载完成';
+
+	/// zh-CN: '重新下载失败'
+	String get download_history_redownload_failed => '重新下载失败';
+
+	/// zh-CN: '已移出队列'
+	String get download_history_cleared_from_queue => '已移出队列';
+
+	/// zh-CN: '刚刚'
+	String get download_history_just_now => '刚刚';
+
+	/// zh-CN: '${count} 分钟前'
+	String download_history_minutes_ago({required Object count}) => '${count} 分钟前';
+
+	/// zh-CN: '${count} 小时前'
+	String download_history_hours_ago({required Object count}) => '${count} 小时前';
+
+	/// zh-CN: '昨天 ${time}'
+	String download_history_yesterday({required Object time}) => '昨天 ${time}';
 
 	/// zh-CN: '失败 ${ph1}'
 	String failed_failed({required Object ph1}) => '失败 ${ph1}';
@@ -4737,6 +4854,54 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '已将画师评价应用到 ${count} 件作品'
 	String reaction_artist_apply_all_done({required Object count}) => '已将画师评价应用到 ${count} 件作品';
 
+	/// zh-CN: '评分'
+	String get reaction_rating_label => '评分';
+
+	/// zh-CN: '清除评分'
+	String get reaction_rating_clear => '清除评分';
+
+	/// zh-CN: '未评分'
+	String get reaction_rating_unrated => '未评分';
+
+	/// zh-CN: '已评分 ${score}'
+	String reaction_rating_set_toast({required Object score}) => '已评分 ${score}';
+
+	/// zh-CN: '已清除评分'
+	String get reaction_rating_cleared_toast => '已清除评分';
+
+	/// zh-CN: '已清除评分并移出留存'
+	String get reaction_rating_cleared_with_keep_exit => '已清除评分并移出留存';
+
+	/// zh-CN: '已评分'
+	String get reaction_vault_rated_only => '已评分';
+
+	/// zh-CN: '评分筛选'
+	String get reaction_filter_rating_title => '评分筛选';
+
+	/// zh-CN: '全部'
+	String get reaction_filter_rating_all => '全部';
+
+	/// zh-CN: '已评分'
+	String get reaction_filter_rating_rated => '已评分';
+
+	/// zh-CN: '未评分'
+	String get reaction_filter_rating_unrated => '未评分';
+
+	/// zh-CN: '评分区间 ${min}–${max}'
+	String reaction_filter_rating_range({required Object min, required Object max}) => '评分区间 ${min}–${max}';
+
+	/// zh-CN: '按评分'
+	String get reaction_sort_rating => '按评分';
+
+	/// zh-CN: '评分'
+	String get reaction_sort_rating_short => '评分';
+
+	/// zh-CN: '评分 ${score}（点击调整）'
+	String reaction_rating_badge_tooltip({required Object score}) => '评分 ${score}（点击调整）';
+
+	/// zh-CN: '点击打分（0–10）'
+	String get reaction_rating_unrated_tooltip => '点击打分（0–10）';
+
 	/// zh-CN: '视频'
 	String get x_video_label => '视频';
 
@@ -4998,6 +5163,10 @@ class Translations$searchDatePreview$zh_CN {
 extension on Translations {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'ptilo.download_folder_ready' => ({required Object path}) => '已创建并检查 ${path}',
+			'ptilo.download_migration_needs_access' => ({required Object path}) => '已准备好 ${path}。迁移旧文件还需要在系统设置中允许访问所有文件。',
+			'ptilo.download_folder_unavailable' => '无法创建下载目录，请检查存储权限和可用空间。',
+			'ptilo.download_migration_no_files' => '没有找到可迁移的旧下载文件。',
 			'ptilo.stage_queue' => '并发任务',
 			'ptilo.stage_output' => '输出示例',
 			'ptilo.stage_folder' => '默认目录',
@@ -5506,12 +5675,12 @@ extension on Translations {
 			'ptilo.download_center_resume_all' => '全部开始',
 			'ptilo.download_center_pause_all' => '全部暂停',
 			'ptilo.download_center_cancel_all' => '全部取消',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.download_center_retry_failed' => '重试失败',
 			'ptilo.download_center_clear_completed' => '清理已完成',
 			'ptilo.download_center_open' => '打开',
 			'ptilo.download_center_open_folder' => '打开所在目录',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.download_center_copy_path' => '复制路径',
 			'ptilo.download_center_delete_record' => '删除记录',
 			'ptilo.download_center_delete_with_files' => '删除记录和文件',
@@ -5522,6 +5691,41 @@ extension on Translations {
 			'ptilo.download_center_delete_confirm_body' => '本地文件（目录会连同内容）将被永久删除，无法恢复：',
 			'ptilo.download_center_cancel' => '取消',
 			'ptilo.download_center_confirm_delete' => '删除',
+			'ptilo.download_center_clear_completed_confirm_title' => '清理已完成任务记录？',
+			'ptilo.download_center_clear_completed_confirm_body' => ({required Object count}) => '将从当前队列移除 ${count} 条已完成任务记录。本地已下载的文件不会被删除，所有记录仍会保留在「下载记录」中供随时查看或重新下载。',
+			'ptilo.download_center_clear_completed_confirm_action' => '确认清理',
+			'ptilo.download_center_cleared_notice_title' => '已清理已完成记录',
+			'ptilo.download_center_cleared_notice_body' => ({required Object count}) => '共移除 ${count} 项，本地文件已保留，可在「下载记录」中查看或重下',
+			'ptilo.download_center_redownload' => '重新下载',
+			'ptilo.download_history_tab' => '下载记录',
+			'ptilo.download_history_stats_pill' => ({required Object count}) => '记录 ${count}',
+			'ptilo.download_history_search_hint' => '搜索标题、ID、来源或路径',
+			'ptilo.download_history_filter_all' => '全部',
+			'ptilo.download_history_filter_exists' => '本地可用',
+			'ptilo.download_history_filter_missing' => '文件缺失',
+			'ptilo.download_history_clear_action' => '清空记录',
+			'ptilo.download_history_clear_confirm_title' => '清空下载记录？',
+			'ptilo.download_history_clear_confirm_body' => ({required Object count}) => '将清空 ${count} 条下载记录。本地已下载的文件不会被删除，但清空后将无法再从此列表查找或一键重新下载。',
+			'ptilo.download_history_clear_confirm_action' => '确认清空',
+			'ptilo.download_history_cleared_notice' => ({required Object count}) => '已清空 ${count} 条下载记录（本地文件已保留）',
+			'ptilo.download_history_status_exists' => '本地文件可用',
+			'ptilo.download_history_status_missing' => '本地文件已移除',
+			'ptilo.download_history_status_failed' => '上次失败',
+			'ptilo.download_history_status_cancelled' => '已取消',
+			'ptilo.download_history_count_badge' => ({required Object count}) => '已下 ${count} 次',
+			'ptilo.download_history_empty' => '暂无匹配的下载记录',
+			'ptilo.download_history_empty_shortcut' => ({required Object count}) => '查看下载记录 (${count})',
+			'ptilo.download_history_delete_entry' => '删除此条记录',
+			'ptilo.download_history_view_detail' => '查看作品详情',
+			'ptilo.download_history_merged_local_only' => '该条目为本地合并小说导出产物，无法从单一远端源直接重新下载',
+			'ptilo.download_history_redownload_started' => '正在重新下载',
+			'ptilo.download_history_redownload_completed' => '重新下载完成',
+			'ptilo.download_history_redownload_failed' => '重新下载失败',
+			'ptilo.download_history_cleared_from_queue' => '已移出队列',
+			'ptilo.download_history_just_now' => '刚刚',
+			'ptilo.download_history_minutes_ago' => ({required Object count}) => '${count} 分钟前',
+			'ptilo.download_history_hours_ago' => ({required Object count}) => '${count} 小时前',
+			'ptilo.download_history_yesterday' => ({required Object time}) => '昨天 ${time}',
 			'ptilo.failed_failed' => ({required Object ph1}) => '失败 ${ph1}',
 			'ptilo.failed_to_reuse_the_creds_sourcedisplayname_webdav_account_e' => ({required Object ph1, required Object ph2}) => '复用 ${ph1} WebDAV 账户失败：${ph2}',
 			'ptilo.favorite_tags_controller_favoritetags_length' => ({required Object ph1}) => '收藏标签（${ph1}）',
@@ -5985,6 +6189,8 @@ extension on Translations {
 			'ptilo.this_exits_the_current_batch_view_read_records_and_history_batches_are_kept' => '会退出当前批次视图，已读记录与历史批次仍会保留。',
 			'ptilo.this_novel_has_not_loaded_its_body_text_the_novel_reader_cannot_be_handed_off_yet' => '该小说尚未加载正文，暂时无法移交小说阅读器',
 			'ptilo.this_request_does_not_support_ech_yet' => '此请求暂不支持 ECH。',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.this_review_follows_the_current_browse_source_adjust_batch_size_and_read_filter_in_review_settings' => '此回顾沿用当前浏览来源；可在「回顾设置」调整每批数量和已读过滤。',
 			'ptilo.thumbnails_shown_visiblecount' => ({required Object ph1}) => '显示缩略图数量：${ph1}',
 			'ptilo.timeoutsec_s' => ({required Object ph1}) => '${ph1} 秒',
@@ -6024,8 +6230,6 @@ extension on Translations {
 			'ptilo.widget_layout_or_full_settings_json_file_path' => '小组件布局或完整设置 JSON 文件路径',
 			'ptilo.widget_layout_restore_failed_e' => ({required Object ph1}) => '小组件布局恢复失败：${ph1}',
 			'ptilo.widget_section_title_full_advanced_fields' => ({required Object ph1}) => '${ph1}完整高级字段',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.widget_title_widget_fields_length_full_fields' => ({required Object ph1, required Object ph2}) => '${ph1}（${ph2} 项全量字段）',
 			'ptilo.work_chapters_length_chapters' => ({required Object ph1}) => ' · ${ph1} 话',
 			'ptilo.write_the_current_account_token_into_the_backup_so_it_can_be_restored_on_another_device_without_sign_in' => '将当前账号 Token 写入备份，换设备导入后可免登录恢复',
@@ -6499,6 +6703,8 @@ extension on Translations {
 			'ptilo.reaction_settings_second_ring_desc' => '按住拖过外圈边界可触发固定方位第二环槽位',
 			'ptilo.reaction_settings_slot_count' => '槽位数量',
 			'ptilo.reaction_settings_haptics' => '扇区与越环触觉反馈',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.reaction_settings_show_labels' => '轮盘下方显示含义',
 			'ptilo.reaction_settings_show_labels_short' => '下方含义',
 			'ptilo.reaction_settings_twitter_font' => '推特 Emoji 字体',
@@ -6539,8 +6745,6 @@ extension on Translations {
 			'ptilo.reaction_batch_remove' => '批量移除评价',
 			'ptilo.reaction_batch_add_title' => ({required Object count}) => '为已选 ${count} 件作品追加 Emoji',
 			'ptilo.reaction_batch_add_hint' => '追加所选 Emoji，不会覆盖各作品已有的其他评价。',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.reaction_batch_remove_title' => ({required Object count}) => '从已选 ${count} 件作品移除 Emoji',
 			'ptilo.reaction_batch_remove_hint' => '仅显示当前选中作品已有的 Emoji 并集。',
 			'ptilo.reaction_batch_remove_empty' => '已选作品当前没有任何 Emoji 评价。',
@@ -6565,6 +6769,22 @@ extension on Translations {
 			'ptilo.reaction_artist_apply_all_title' => '一键应用到该画师全部作品',
 			'ptilo.reaction_artist_apply_all_body' => ({required Object emojis, required Object count}) => '将把画师当前的 ${emojis} 追加到已加载的 ${count} 件作品（不覆盖各作品已有评价，并自动纳入本地留存）。操作可在 5 秒内撤销。',
 			'ptilo.reaction_artist_apply_all_done' => ({required Object count}) => '已将画师评价应用到 ${count} 件作品',
+			'ptilo.reaction_rating_label' => '评分',
+			'ptilo.reaction_rating_clear' => '清除评分',
+			'ptilo.reaction_rating_unrated' => '未评分',
+			'ptilo.reaction_rating_set_toast' => ({required Object score}) => '已评分 ${score}',
+			'ptilo.reaction_rating_cleared_toast' => '已清除评分',
+			'ptilo.reaction_rating_cleared_with_keep_exit' => '已清除评分并移出留存',
+			'ptilo.reaction_vault_rated_only' => '已评分',
+			'ptilo.reaction_filter_rating_title' => '评分筛选',
+			'ptilo.reaction_filter_rating_all' => '全部',
+			'ptilo.reaction_filter_rating_rated' => '已评分',
+			'ptilo.reaction_filter_rating_unrated' => '未评分',
+			'ptilo.reaction_filter_rating_range' => ({required Object min, required Object max}) => '评分区间 ${min}–${max}',
+			'ptilo.reaction_sort_rating' => '按评分',
+			'ptilo.reaction_sort_rating_short' => '评分',
+			'ptilo.reaction_rating_badge_tooltip' => ({required Object score}) => '评分 ${score}（点击调整）',
+			'ptilo.reaction_rating_unrated_tooltip' => '点击打分（0–10）',
 			'ptilo.x_video_label' => '视频',
 			'ptilo.x_video_play' => '播放视频',
 			'ptilo.x_video_pause' => '暂停',

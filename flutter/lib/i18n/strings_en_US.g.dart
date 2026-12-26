@@ -51,6 +51,10 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	final TranslationsEnUs _root; // ignore: unused_field
 
 	// Translations
+	@override String download_folder_ready({required Object path}) => 'Created and checked ${path}';
+	@override String download_migration_needs_access({required Object path}) => 'The folder ${path} is ready. Allow all files access in system settings to migrate old files.';
+	@override String get download_folder_unavailable => 'Unable to create the download folder. Check storage access and available space.';
+	@override String get download_migration_no_files => 'No legacy downloads found to migrate.';
 	@override String get stage_queue => 'Parallel tasks';
 	@override String get stage_output => 'Example output';
 	@override String get stage_folder => 'Default folder';
@@ -573,6 +577,41 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get download_center_delete_confirm_body => 'Local files (folders with their contents) will be permanently deleted:';
 	@override String get download_center_cancel => 'Cancel';
 	@override String get download_center_confirm_delete => 'Delete';
+	@override String get download_center_clear_completed_confirm_title => 'Clear completed task records?';
+	@override String download_center_clear_completed_confirm_body({required Object count}) => 'This will remove ${count} completed task records from the current queue. Downloaded files on disk will not be deleted, and all entries stay in Download History for viewing or re-downloading.';
+	@override String get download_center_clear_completed_confirm_action => 'Clear records';
+	@override String get download_center_cleared_notice_title => 'Cleared completed records';
+	@override String download_center_cleared_notice_body({required Object count}) => 'Removed ${count} items. Local files are kept and entries remain in Download History.';
+	@override String get download_center_redownload => 'Redownload';
+	@override String get download_history_tab => 'History';
+	@override String download_history_stats_pill({required Object count}) => 'History ${count}';
+	@override String get download_history_search_hint => 'Search title, ID, source, or path';
+	@override String get download_history_filter_all => 'All';
+	@override String get download_history_filter_exists => 'Available';
+	@override String get download_history_filter_missing => 'Missing';
+	@override String get download_history_clear_action => 'Clear history';
+	@override String get download_history_clear_confirm_title => 'Clear download history?';
+	@override String download_history_clear_confirm_body({required Object count}) => 'This will delete ${count} download history entries. Local files on disk will not be deleted, but you will no longer be able to look up or re-download them here.';
+	@override String get download_history_clear_confirm_action => 'Clear history';
+	@override String download_history_cleared_notice({required Object count}) => 'Cleared ${count} history entries (local files kept)';
+	@override String get download_history_status_exists => 'File available';
+	@override String get download_history_status_missing => 'File missing';
+	@override String get download_history_status_failed => 'Last failed';
+	@override String get download_history_status_cancelled => 'Cancelled';
+	@override String download_history_count_badge({required Object count}) => 'Downloaded ${count}x';
+	@override String get download_history_empty => 'No matching download history';
+	@override String download_history_empty_shortcut({required Object count}) => 'View download history (${count})';
+	@override String get download_history_delete_entry => 'Delete entry';
+	@override String get download_history_view_detail => 'View artwork details';
+	@override String get download_history_merged_local_only => 'This entry is a local merged novel export and cannot be re-downloaded from a single remote source.';
+	@override String get download_history_redownload_started => 'Redownloading';
+	@override String get download_history_redownload_completed => 'Redownload completed';
+	@override String get download_history_redownload_failed => 'Redownload failed';
+	@override String get download_history_cleared_from_queue => 'Cleared from queue';
+	@override String get download_history_just_now => 'Just now';
+	@override String download_history_minutes_ago({required Object count}) => '${count}m ago';
+	@override String download_history_hours_ago({required Object count}) => '${count}h ago';
+	@override String download_history_yesterday({required Object time}) => 'Yesterday ${time}';
 	@override String failed_failed({required Object ph1}) => 'Failed ${ph1}';
 	@override String failed_to_reuse_the_creds_sourcedisplayname_webdav_account_e({required Object ph1, required Object ph2}) => 'Failed to reuse the ${ph1} WebDAV account: ${ph2}';
 	@override String favorite_tags_controller_favoritetags_length({required Object ph1}) => 'Favorite tags (${ph1})';
@@ -1612,6 +1651,22 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get reaction_artist_apply_all_title => 'Apply to all works by this artist';
 	@override String reaction_artist_apply_all_body({required Object emojis, required Object count}) => 'Appends ${emojis} to all ${count} loaded works without overwriting existing reactions (auto-enters local Keep). Undoable for 5 seconds.';
 	@override String reaction_artist_apply_all_done({required Object count}) => 'Applied artist reactions to ${count} works';
+	@override String get reaction_rating_label => 'Rating';
+	@override String get reaction_rating_clear => 'Clear rating';
+	@override String get reaction_rating_unrated => 'Unrated';
+	@override String reaction_rating_set_toast({required Object score}) => 'Rated ${score}';
+	@override String get reaction_rating_cleared_toast => 'Cleared rating';
+	@override String get reaction_rating_cleared_with_keep_exit => 'Cleared rating and removed from Keep';
+	@override String get reaction_vault_rated_only => 'Rated';
+	@override String get reaction_filter_rating_title => 'Rating filter';
+	@override String get reaction_filter_rating_all => 'All';
+	@override String get reaction_filter_rating_rated => 'Rated';
+	@override String get reaction_filter_rating_unrated => 'Unrated';
+	@override String reaction_filter_rating_range({required Object min, required Object max}) => 'Score ${min}–${max}';
+	@override String get reaction_sort_rating => 'By rating';
+	@override String get reaction_sort_rating_short => 'Score';
+	@override String reaction_rating_badge_tooltip({required Object score}) => 'Rated ${score} (tap to adjust)';
+	@override String get reaction_rating_unrated_tooltip => 'Tap to rate (0–10)';
 	@override String get x_video_label => 'Video';
 	@override String get x_video_play => 'Play video';
 	@override String get x_video_pause => 'Pause';
@@ -1718,6 +1773,10 @@ class _Translations$searchDatePreview$en_US extends Translations$searchDatePrevi
 extension on TranslationsEnUs {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'ptilo.download_folder_ready' => ({required Object path}) => 'Created and checked ${path}',
+			'ptilo.download_migration_needs_access' => ({required Object path}) => 'The folder ${path} is ready. Allow all files access in system settings to migrate old files.',
+			'ptilo.download_folder_unavailable' => 'Unable to create the download folder. Check storage access and available space.',
+			'ptilo.download_migration_no_files' => 'No legacy downloads found to migrate.',
 			'ptilo.stage_queue' => 'Parallel tasks',
 			'ptilo.stage_output' => 'Example output',
 			'ptilo.stage_folder' => 'Default folder',
@@ -2226,12 +2285,12 @@ extension on TranslationsEnUs {
 			'ptilo.download_center_resume_all' => 'Start all',
 			'ptilo.download_center_pause_all' => 'Pause all',
 			'ptilo.download_center_cancel_all' => 'Cancel all',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.download_center_retry_failed' => 'Retry failed',
 			'ptilo.download_center_clear_completed' => 'Clear completed',
 			'ptilo.download_center_open' => 'Open',
 			'ptilo.download_center_open_folder' => 'Open folder',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.download_center_copy_path' => 'Copy path',
 			'ptilo.download_center_delete_record' => 'Delete record',
 			'ptilo.download_center_delete_with_files' => 'Delete record and files',
@@ -2242,6 +2301,41 @@ extension on TranslationsEnUs {
 			'ptilo.download_center_delete_confirm_body' => 'Local files (folders with their contents) will be permanently deleted:',
 			'ptilo.download_center_cancel' => 'Cancel',
 			'ptilo.download_center_confirm_delete' => 'Delete',
+			'ptilo.download_center_clear_completed_confirm_title' => 'Clear completed task records?',
+			'ptilo.download_center_clear_completed_confirm_body' => ({required Object count}) => 'This will remove ${count} completed task records from the current queue. Downloaded files on disk will not be deleted, and all entries stay in Download History for viewing or re-downloading.',
+			'ptilo.download_center_clear_completed_confirm_action' => 'Clear records',
+			'ptilo.download_center_cleared_notice_title' => 'Cleared completed records',
+			'ptilo.download_center_cleared_notice_body' => ({required Object count}) => 'Removed ${count} items. Local files are kept and entries remain in Download History.',
+			'ptilo.download_center_redownload' => 'Redownload',
+			'ptilo.download_history_tab' => 'History',
+			'ptilo.download_history_stats_pill' => ({required Object count}) => 'History ${count}',
+			'ptilo.download_history_search_hint' => 'Search title, ID, source, or path',
+			'ptilo.download_history_filter_all' => 'All',
+			'ptilo.download_history_filter_exists' => 'Available',
+			'ptilo.download_history_filter_missing' => 'Missing',
+			'ptilo.download_history_clear_action' => 'Clear history',
+			'ptilo.download_history_clear_confirm_title' => 'Clear download history?',
+			'ptilo.download_history_clear_confirm_body' => ({required Object count}) => 'This will delete ${count} download history entries. Local files on disk will not be deleted, but you will no longer be able to look up or re-download them here.',
+			'ptilo.download_history_clear_confirm_action' => 'Clear history',
+			'ptilo.download_history_cleared_notice' => ({required Object count}) => 'Cleared ${count} history entries (local files kept)',
+			'ptilo.download_history_status_exists' => 'File available',
+			'ptilo.download_history_status_missing' => 'File missing',
+			'ptilo.download_history_status_failed' => 'Last failed',
+			'ptilo.download_history_status_cancelled' => 'Cancelled',
+			'ptilo.download_history_count_badge' => ({required Object count}) => 'Downloaded ${count}x',
+			'ptilo.download_history_empty' => 'No matching download history',
+			'ptilo.download_history_empty_shortcut' => ({required Object count}) => 'View download history (${count})',
+			'ptilo.download_history_delete_entry' => 'Delete entry',
+			'ptilo.download_history_view_detail' => 'View artwork details',
+			'ptilo.download_history_merged_local_only' => 'This entry is a local merged novel export and cannot be re-downloaded from a single remote source.',
+			'ptilo.download_history_redownload_started' => 'Redownloading',
+			'ptilo.download_history_redownload_completed' => 'Redownload completed',
+			'ptilo.download_history_redownload_failed' => 'Redownload failed',
+			'ptilo.download_history_cleared_from_queue' => 'Cleared from queue',
+			'ptilo.download_history_just_now' => 'Just now',
+			'ptilo.download_history_minutes_ago' => ({required Object count}) => '${count}m ago',
+			'ptilo.download_history_hours_ago' => ({required Object count}) => '${count}h ago',
+			'ptilo.download_history_yesterday' => ({required Object time}) => 'Yesterday ${time}',
 			'ptilo.failed_failed' => ({required Object ph1}) => 'Failed ${ph1}',
 			'ptilo.failed_to_reuse_the_creds_sourcedisplayname_webdav_account_e' => ({required Object ph1, required Object ph2}) => 'Failed to reuse the ${ph1} WebDAV account: ${ph2}',
 			'ptilo.favorite_tags_controller_favoritetags_length' => ({required Object ph1}) => 'Favorite tags (${ph1})',
@@ -2705,6 +2799,8 @@ extension on TranslationsEnUs {
 			'ptilo.this_exits_the_current_batch_view_read_records_and_history_batches_are_kept' => 'This exits the current batch view; read records and history batches are kept.',
 			'ptilo.this_novel_has_not_loaded_its_body_text_the_novel_reader_cannot_be_handed_off_yet' => 'This novel has not loaded its body text; the novel reader cannot be handed off yet',
 			'ptilo.this_request_does_not_support_ech_yet' => 'This request does not support ECH yet.',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.this_review_follows_the_current_browse_source_adjust_batch_size_and_read_filter_in_review_settings' => 'This review follows the current browse source; adjust batch size and read filter in "Review Settings".',
 			'ptilo.thumbnails_shown_visiblecount' => ({required Object ph1}) => 'Thumbnails shown: ${ph1}',
 			'ptilo.timeoutsec_s' => ({required Object ph1}) => '${ph1} s',
@@ -2744,8 +2840,6 @@ extension on TranslationsEnUs {
 			'ptilo.widget_layout_or_full_settings_json_file_path' => 'Widget layout or full settings JSON file path',
 			'ptilo.widget_layout_restore_failed_e' => ({required Object ph1}) => 'Widget layout restore failed: ${ph1}',
 			'ptilo.widget_section_title_full_advanced_fields' => ({required Object ph1}) => '${ph1} full advanced fields',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.widget_title_widget_fields_length_full_fields' => ({required Object ph1, required Object ph2}) => '${ph1} (${ph2} full fields)',
 			'ptilo.work_chapters_length_chapters' => ({required Object ph1}) => ' · ${ph1} chapters',
 			'ptilo.write_the_current_account_token_into_the_backup_so_it_can_be_restored_on_another_device_without_sign_in' => 'Write the current account token into the backup so it can be restored on another device without sign-in',
@@ -3219,6 +3313,8 @@ extension on TranslationsEnUs {
 			'ptilo.reaction_settings_second_ring_desc' => 'Drag past the outer boundary to trigger fixed outer-ring slots',
 			'ptilo.reaction_settings_slot_count' => 'Slot count',
 			'ptilo.reaction_settings_haptics' => 'Sector & ring boundary haptics',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.reaction_settings_show_labels' => 'Show meaning below wheel slots',
 			'ptilo.reaction_settings_show_labels_short' => 'Slot labels',
 			'ptilo.reaction_settings_twitter_font' => 'Twitter Emoji font',
@@ -3259,8 +3355,6 @@ extension on TranslationsEnUs {
 			'ptilo.reaction_batch_remove' => 'Batch Remove',
 			'ptilo.reaction_batch_add_title' => ({required Object count}) => 'Add emoji to ${count} works',
 			'ptilo.reaction_batch_add_hint' => 'Appends chosen emoji without overwriting existing reactions.',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.reaction_batch_remove_title' => ({required Object count}) => 'Remove emoji from ${count} works',
 			'ptilo.reaction_batch_remove_hint' => 'Showing only the union of emoji currently on selected works.',
 			'ptilo.reaction_batch_remove_empty' => 'Selected works have no emoji reactions.',
@@ -3285,6 +3379,22 @@ extension on TranslationsEnUs {
 			'ptilo.reaction_artist_apply_all_title' => 'Apply to all works by this artist',
 			'ptilo.reaction_artist_apply_all_body' => ({required Object emojis, required Object count}) => 'Appends ${emojis} to all ${count} loaded works without overwriting existing reactions (auto-enters local Keep). Undoable for 5 seconds.',
 			'ptilo.reaction_artist_apply_all_done' => ({required Object count}) => 'Applied artist reactions to ${count} works',
+			'ptilo.reaction_rating_label' => 'Rating',
+			'ptilo.reaction_rating_clear' => 'Clear rating',
+			'ptilo.reaction_rating_unrated' => 'Unrated',
+			'ptilo.reaction_rating_set_toast' => ({required Object score}) => 'Rated ${score}',
+			'ptilo.reaction_rating_cleared_toast' => 'Cleared rating',
+			'ptilo.reaction_rating_cleared_with_keep_exit' => 'Cleared rating and removed from Keep',
+			'ptilo.reaction_vault_rated_only' => 'Rated',
+			'ptilo.reaction_filter_rating_title' => 'Rating filter',
+			'ptilo.reaction_filter_rating_all' => 'All',
+			'ptilo.reaction_filter_rating_rated' => 'Rated',
+			'ptilo.reaction_filter_rating_unrated' => 'Unrated',
+			'ptilo.reaction_filter_rating_range' => ({required Object min, required Object max}) => 'Score ${min}–${max}',
+			'ptilo.reaction_sort_rating' => 'By rating',
+			'ptilo.reaction_sort_rating_short' => 'Score',
+			'ptilo.reaction_rating_badge_tooltip' => ({required Object score}) => 'Rated ${score} (tap to adjust)',
+			'ptilo.reaction_rating_unrated_tooltip' => 'Tap to rate (0–10)',
 			'ptilo.x_video_label' => 'Video',
 			'ptilo.x_video_play' => 'Play video',
 			'ptilo.x_video_pause' => 'Pause',

@@ -31,6 +31,126 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	// Translations
 
+	/// zh-CN: '搜索名称或标签'
+	String get presetSearch => '搜索名称或标签';
+
+	/// zh-CN: '没有匹配的预设'
+	String get presetNothing => '没有匹配的预设';
+
+	/// zh-CN: '继续浏览'
+	String get presetContinue => '继续浏览';
+
+	/// zh-CN: '本地热度预设'
+	String get presetHeading => '本地热度预设';
+
+	/// zh-CN: '${count} 个'
+	String presetCount({required Object count}) => '${count} 个';
+
+	/// zh-CN: '搜索标签'
+	String get presetTags => '搜索标签';
+
+	/// zh-CN: '多个标签用空格或逗号分隔'
+	String get presetTagsHelp => '多个标签用空格或逗号分隔';
+
+	/// zh-CN: '预设名称'
+	String get presetName => '预设名称';
+
+	/// zh-CN: '最低收藏数'
+	String get presetMinimum => '最低收藏数';
+
+	/// zh-CN: '不限'
+	String get presetUnlimited => '不限';
+
+	/// zh-CN: '发布日期'
+	String get presetDates => '发布日期';
+
+	/// zh-CN: '请检查日期及起止顺序'
+	String get presetDateError => '请检查日期及起止顺序';
+
+	/// zh-CN: '自动监测更新'
+	String get presetMonitor => '自动监测更新';
+
+	/// zh-CN: '默认站点'
+	String get presetPrimary => '默认站点';
+
+	/// zh-CN: '添加站点'
+	String get presetMoreSites => '添加站点';
+
+	/// zh-CN: '附加站点'
+	String get presetExtraSites => '附加站点';
+
+	/// zh-CN: '点选加入同预设跨站对照，仍按单站独立采集'
+	String get presetExtraSitesHint => '点选加入同预设跨站对照，仍按单站独立采集';
+
+	/// zh-CN: '${count} 个标签'
+	String presetTagCount({required Object count}) => '${count} 个标签';
+
+	/// zh-CN: '常用标签'
+	String get presetQuickTags => '常用标签';
+
+	/// zh-CN: '筛选与追踪'
+	String get presetFilters => '筛选与追踪';
+
+	/// zh-CN: '隐藏 AI'
+	String get presetHideAi => '隐藏 AI';
+
+	/// zh-CN: '隐藏 R-18'
+	String get presetHideR18 => '隐藏 R-18';
+
+	/// zh-CN: '删除预设'
+	String get presetDelete => '删除预设';
+
+	/// zh-CN: '开启自动监测'
+	String get presetAutoCheckOn => '开启自动监测';
+
+	/// zh-CN: '暂停自动监测'
+	String get presetAutoCheckOff => '暂停自动监测';
+
+	/// zh-CN: '${count} 站'
+	String presetSitesCount({required Object count}) => '${count} 站';
+
+	/// zh-CN: '按站轮流展示，切到单站可采集'
+	String get presetMixHint => '按站轮流展示，切到单站可采集';
+
+	/// zh-CN: '新建预设'
+	String get presetNew => '新建预设';
+
+	/// zh-CN: '更新预设'
+	String get presetUpdate => '更新预设';
+
+	/// zh-CN: '更新已有'
+	String get presetReplace => '更新已有';
+
+	/// zh-CN: '保存预设'
+	String get presetSave => '保存预设';
+
+	/// zh-CN: '保存'
+	String get presetSaveChanges => '保存';
+
+	/// zh-CN: '取消'
+	String get presetCancel => '取消';
+
+	/// zh-CN: '保存失败，请重试'
+	String get presetError => '保存失败，请重试';
+
+	/// zh-CN: '开始日期'
+	String get presetStart => '开始日期';
+
+	/// zh-CN: '结束日期'
+	String get presetEnd => '结束日期';
+
+	/// zh-CN: '清除筛选'
+	String get presetClear => '清除筛选';
+
+	/// zh-CN: '编辑标签'
+	String get presetEditTags => '编辑标签';
+
+	/// zh-CN: '预设操作'
+	String get presetMore => '预设操作';
+
+	/// zh-CN: '轮播张数'
+	String get presetDisplay => '轮播张数';
+
 	/// zh-CN: '综合'
 	String get combinedSite => '综合';
 
