@@ -15,6 +15,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_artwork_transition.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_context_menu_and_ugoira.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_feed_card_adapter.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_artwork_magnifier_lens.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_tag_action_menu.dart';
@@ -57,6 +58,7 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
     this.aspectRatio,
     this.rankBadge,
     this.rankAction,
+    this.adapter,
     this.metaBadge,
     this.onOpenPage,
     this.onToggleKeep,
@@ -91,6 +93,7 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
   final double? aspectRatio;
   final int? rankBadge;
   final Widget? rankAction;
+  final PtiloFeedCardAdapter? adapter;
   final String? metaBadge;
   final ValueChanged<int>? onOpenPage;
   final VoidCallback? onToggleKeep;
@@ -342,7 +345,12 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
           return Stack(
             fit: StackFit.expand,
             children: [
-              if (useCarousel)
+              if (widget.adapter case final adapter?)
+                adapter.preview(
+                  BoxFit.cover,
+                  _needsIntrinsicAspect ? _handleImageSize : null,
+                )
+              else if (useCarousel)
                 PageStorage(
                   bucket: _ensureCarouselStorage(),
                   child: CarouselView.weighted(
@@ -682,6 +690,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
           canRequestFocus: false,
           onFocusChange: (focused) => _updateReactionActive(focused: focused),
           child: PtiloSceneContextMenuRegion(
+            onShowMenu: widget.adapter?.showMenu,
             title: art.title,
             artworkId: art.id,
             bookmarked: widget.bookmarked,
@@ -739,7 +748,8 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
     );
     final draggable = isPreviewing
         ? wrappedCard
-        : wrapArtworkDrag(art, widget.client, wrappedCard);
+        : widget.adapter?.wrapDrag(wrappedCard) ??
+              wrapArtworkDrag(art, widget.client, wrappedCard);
     if (!widget.enableHoverMagnifier || !cardInfo.masonryHoverMagnifier) {
       return draggable;
     }

@@ -433,7 +433,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.byKey(const ValueKey('ptilo_search_save_preset_chip')),
+      find.byKey(const ValueKey('ptilo_search_results_title')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('ptilo_search_results_more_btn')),
       findsOneWidget,
     );
 
@@ -450,7 +454,7 @@ void main() {
     expect(find.byType(PtiloLiveDetailHost), findsNothing);
     expect(find.byType(PtiloSearchView), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('ptilo_search_save_preset_chip')),
+      find.byKey(const ValueKey('ptilo_search_results_title')),
       findsOneWidget,
     );
     expect(bubbles.isWorkspaceFocused, isTrue);

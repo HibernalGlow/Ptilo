@@ -280,8 +280,11 @@ class _PtiloSettingsDetailScrollScaffoldState
           color: widget.backgroundColor,
           child: LayoutBuilder(
             builder: (context, constraints) {
+              final padH = constraints.maxWidth < 600
+                  ? widget.horizontalPadding.clamp(0.0, 12.0)
+                  : widget.horizontalPadding;
               final fullWidths = _adaptiveWidths(
-                constraints.maxWidth - widget.horizontalPadding * 2,
+                constraints.maxWidth - padH * 2,
               );
 
               return CustomScrollView(
@@ -290,9 +293,9 @@ class _PtiloSettingsDetailScrollScaffoldState
                 slivers: [
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(
-                      widget.horizontalPadding,
+                      padH,
                       widget.topPadding,
-                      widget.horizontalPadding,
+                      padH,
                       12,
                     ),
                     sliver: SliverToBoxAdapter(
@@ -309,9 +312,9 @@ class _PtiloSettingsDetailScrollScaffoldState
                   ),
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(
-                      widget.horizontalPadding,
+                      padH,
                       0,
-                      widget.horizontalPadding,
+                      padH,
                       remainingBuckets.isEmpty ? widget.bottomPadding : 8,
                     ),
                     sliver: SliverToBoxAdapter(
@@ -332,9 +335,9 @@ class _PtiloSettingsDetailScrollScaffoldState
                   if (remainingBuckets.isNotEmpty)
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(
-                        widget.horizontalPadding,
+                        padH,
                         0,
-                        widget.horizontalPadding,
+                        padH,
                         widget.bottomPadding,
                       ),
                       sliver: SliverList.list(

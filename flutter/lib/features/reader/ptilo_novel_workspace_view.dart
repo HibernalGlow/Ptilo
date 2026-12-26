@@ -11,6 +11,7 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_novel_external_open.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_reader_view.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
@@ -261,10 +262,7 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
           (tag) {
             c.setSearchQuery(tag);
             c.executeRemoteSearch(refresh: true);
-            c.openSpecialPanelBubble(
-              SpecialPanelKind.search,
-              initialWindowMode: WorkspaceWindowMode.floating,
-            );
+            c.openSpecialPanelBubble(SpecialPanelKind.search);
           },
     );
 
@@ -354,32 +352,36 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    key: const ValueKey('ptilo_novel_minimize_bubble_btn'),
-                    tooltip: '收起到气泡栏',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: c.bubbles.collapseToFeed,
-                    icon: const GlyphIcon(AppGlyphs.chevronDown, size: 20),
-                  ),
-                  IconButton(
-                    key: const ValueKey('ptilo_novel_toggle_floating_btn'),
-                    tooltip:
-                        c.bubbles.windowMode == WorkspaceWindowMode.floating
-                        ? '切换为独占全屏'
-                        : '切换为悬浮台',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: c.bubbles.toggleFloatingMode,
-                    icon: VenireAutoGlyphIcon.fromIconData(c.bubbles.windowMode == WorkspaceWindowMode.floating
-                          ? Icons.open_in_full_rounded
-                          : Icons.picture_in_picture_alt_rounded, size: 18),
-                  ),
-                  IconButton(
-                    tooltip: '关闭气泡',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () =>
-                        c.bubbles.dismissWorkspace(current.workspaceId),
-                    icon: const GlyphIcon(AppGlyphs.close, size: 19),
-                  ),
+                  if (!(WorkspaceStageScope.maybeOf(context)
+                          ?.hostsWindowActions ??
+                      false)) ...[
+                    IconButton(
+                      key: const ValueKey('ptilo_novel_minimize_bubble_btn'),
+                      tooltip: '收起到气泡栏',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: c.bubbles.collapseToFeed,
+                      icon: const GlyphIcon(AppGlyphs.chevronDown, size: 20),
+                    ),
+                    IconButton(
+                      key: const ValueKey('ptilo_novel_toggle_floating_btn'),
+                      tooltip:
+                          c.bubbles.windowMode == WorkspaceWindowMode.floating
+                          ? '切换为独占全屏'
+                          : '切换为悬浮台',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: c.bubbles.toggleFloatingMode,
+                      icon: VenireAutoGlyphIcon.fromIconData(c.bubbles.windowMode == WorkspaceWindowMode.floating
+                            ? Icons.open_in_full_rounded
+                            : Icons.picture_in_picture_alt_rounded, size: 18),
+                    ),
+                    IconButton(
+                      tooltip: '关闭气泡',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () =>
+                          c.bubbles.dismissWorkspace(current.workspaceId),
+                      icon: const GlyphIcon(AppGlyphs.close, size: 19),
+                    ),
+                  ],
                   VenireMoreMenuButton(
                     key: const ValueKey('ptilo_novel_more_menu'),
                     tooltip: '作品工具',
@@ -397,6 +399,20 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
                         icon: Icons.merge_type_rounded,
                         label: t.ptilo.batch_novel_merge_studio,
                         onPressed: openMergeStudio,
+                      ),
+                      VenireMoreMenuItem(
+                        key: const ValueKey('novel_workspace_open_system_btn'),
+                        icon: Icons.open_in_new_rounded,
+                        label: '用系统默认程序打开小说',
+                        onPressed: () => openPtiloNovelWithSystem(
+                          controller: c,
+                          novelId: novelId,
+                          title: novel.title,
+                          authorName: novel.authorName,
+                          seriesTitle: novel.seriesTitle,
+                          preloadedText: novel.text,
+                          context: context,
+                        ),
                       ),
                       VenireMoreMenuItem(
                         key: const ValueKey('novel_workspace_export_txt_btn'),

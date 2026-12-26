@@ -404,8 +404,6 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                                       }
                                       _controller.openSpecialPanelBubble(
                                         SpecialPanelKind.search,
-                                        initialWindowMode:
-                                            WorkspaceWindowMode.floating,
                                       );
                                     },
                                     onPopOutLocalRankingToBubble: () {
@@ -414,8 +412,6 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                                       }
                                       _controller.openSpecialPanelBubble(
                                         SpecialPanelKind.localRanking,
-                                        initialWindowMode:
-                                            WorkspaceWindowMode.floating,
                                       );
                                     },
                                   ),
@@ -609,8 +605,6 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                                       }
                                       _controller.openSpecialPanelBubble(
                                         SpecialPanelKind.quickReview,
-                                        initialWindowMode:
-                                            WorkspaceWindowMode.floating,
                                       );
                                     },
                                   ),
@@ -725,8 +719,6 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                                       }
                                       _controller.openSpecialPanelBubble(
                                         SpecialPanelKind.settings,
-                                        initialWindowMode:
-                                            WorkspaceWindowMode.floating,
                                       );
                                     },
                                   ),
@@ -783,6 +775,8 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                                             ? 244.0
                                             : 96.0,
                                         hideCollapsedPhoneBubble:
+                                            _controller.bubbles
+                                                .isWorkspaceFocused ||
                                             !mobileBubbleDecision
                                                 .showFloatingCapsule ||
                                             (_activeTab ==

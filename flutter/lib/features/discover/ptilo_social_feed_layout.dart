@@ -6,6 +6,7 @@ import 'package:venire_bento_detail/venire_bento_detail.dart';
 
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_feed_card_adapter.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_horizontal_feed_pager.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_post_card.dart';
@@ -346,6 +347,8 @@ Widget buildPtiloStandardSocialFeedSliver(
   String? Function(PtiloArtworkItem art)? metaBadgeOf,
   String? Function(PtiloArtworkItem art)? statusBadgeOf,
   Widget? Function(PtiloArtworkItem art)? headerWidgetOf,
+  PtiloFeedCardAdapter Function(PtiloArtworkItem art)? adapterOf,
+  ValueChanged<PtiloArtworkItem>? onOpenArtistFor,
   void Function(PtiloArtworkItem art, int page)? onOpenPage,
   ValueChanged<PtiloArtworkItem>? onToggleKeep,
   ValueChanged<PtiloArtworkItem>? onQuickDownload,
@@ -393,12 +396,15 @@ Widget buildPtiloStandardSocialFeedSliver(
       metaBadge: metaBadgeOf?.call(art),
       statusBadge: statusBadgeOf?.call(art),
       headerWidget: headerWidgetOf?.call(art),
+      adapter: adapterOf?.call(art),
       showQuickDownload: showQuickDownload,
       onOpenDetail: () => onOpenDetail(art),
       onOpenPage: onOpenPage == null ? null : (page) => onOpenPage(art, page),
       onToggleBookmark: () => onToggleBookmark(art),
       onToggleKeep: onToggleKeep == null ? null : () => onToggleKeep(art),
-      onOpenArtist: () => onOpenArtist(art.artistId, art.artistName),
+      onOpenArtist: onOpenArtistFor == null
+          ? () => onOpenArtist(art.artistId, art.artistName)
+          : () => onOpenArtistFor(art),
       onQuickDownload: onQuickDownload == null
           ? null
           : () => onQuickDownload(art),
@@ -450,11 +456,14 @@ Widget buildPtiloStandardSocialFeedSliver(
       metaBadge: metaBadgeOf?.call(art),
       statusBadge: statusBadgeOf?.call(art),
       headerWidget: headerWidgetOf?.call(art),
+      adapter: adapterOf?.call(art),
       showQuickDownload: showQuickDownload,
       onOpenDetail: () => onOpenDetail(art),
       onToggleBookmark: () => onToggleBookmark(art),
       onToggleKeep: onToggleKeep == null ? null : () => onToggleKeep(art),
-      onOpenArtist: () => onOpenArtist(art.artistId, art.artistName),
+      onOpenArtist: onOpenArtistFor == null
+          ? () => onOpenArtist(art.artistId, art.artistName)
+          : () => onOpenArtistFor(art),
       onQuickDownload: onQuickDownload == null
           ? null
           : () => onQuickDownload(art),

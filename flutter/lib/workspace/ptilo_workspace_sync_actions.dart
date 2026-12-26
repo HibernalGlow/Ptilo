@@ -411,25 +411,10 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
         activeWorkspace?.kind == WorkspaceBubbleKind.artist &&
         activeArtistId == artistId &&
         activeWorkspace!.localDetailStack.isNotEmpty;
-    var resolvedMode = initialWindowMode;
-    if (resolvedMode == null) {
-      if (bubbles.windowMode == WorkspaceWindowMode.floating) {
-        resolvedMode = WorkspaceWindowMode.floating;
-      } else if (bubbles.windowMode == WorkspaceWindowMode.collapsed) {
-        WorkspaceBubbleItem? existing;
-        WorkspaceBubbleItem? mostRecent;
-        for (final ws in bubbles.workspaces) {
-          if (ws.workspaceId == artistId) existing = ws;
-          if (mostRecent == null || ws.lastUsedAt > mostRecent.lastUsedAt) {
-            mostRecent = ws;
-          }
-        }
-        if (existing?.preferredWindowMode == WorkspaceWindowMode.floating ||
-            mostRecent?.preferredWindowMode == WorkspaceWindowMode.floating) {
-          resolvedMode = WorkspaceWindowMode.floating;
-        }
-      }
-    }
+    final resolvedMode = initialWindowMode ??
+        (bubbles.windowMode == WorkspaceWindowMode.floating
+            ? WorkspaceWindowMode.floating
+            : WorkspaceWindowMode.fullscreen);
     if (openFromSameArtistDetail) {
       // A work detail can already occupy the same artist bubble. Reusing that
       // bubble would leave its detail surface above the artist page. Open a
@@ -439,7 +424,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
         artistName: artistName,
         avatarUrl: activeWorkspace.avatarUrl ?? '',
         forceNew: true,
-        initialWindowMode: resolvedMode ?? WorkspaceWindowMode.fullscreen,
+        initialWindowMode: resolvedMode,
       );
     } else {
       bubbles.openOrFocus(
@@ -450,7 +435,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
           itemCount: knownArtworksPool
               .where((a) => a.artistId == artistId)
               .length,
-          preferredWindowMode: resolvedMode ?? WorkspaceWindowMode.fullscreen,
+          preferredWindowMode: resolvedMode,
         ),
       );
     }
@@ -465,7 +450,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
   /// 将小说挂入阅读气泡栏并加载正文（1:1 对齐原版 `pinNovelBubble`）。
   void openNovelBubble(
     PtiloArtworkItem novel, {
-    WorkspaceWindowMode initialWindowMode = WorkspaceWindowMode.floating,
+    WorkspaceWindowMode initialWindowMode = WorkspaceWindowMode.fullscreen,
   }) {
     unawaited(recordBrowseHistory(novel));
     final workspaceId = novel.id.startsWith('novel:')
@@ -487,10 +472,10 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     loadNovelContent(workspaceId);
   }
 
-  /// 将作品详情主动转为悬浮气泡：小说挂入小说阅读气泡，插画/漫画挂入对应画师悬浮气泡并保留当前作品页码。
+  /// 将作品详情主动转为工作区气泡：小说挂入小说阅读气泡，插画/漫画挂入对应画师气泡并保留当前作品页码。
   void pinArtworkToBubble(PtiloArtworkItem art, {int page = 0}) {
     if (art.mediaType == PtiloMediaLens.novel) {
-      openNovelBubble(art, initialWindowMode: WorkspaceWindowMode.floating);
+      openNovelBubble(art);
       return;
     }
     final artistKey = art.artistId.trim().isNotEmpty
@@ -499,11 +484,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     final artistName = art.artistName.trim().isNotEmpty
         ? art.artistName
         : art.title;
-    openArtistBubble(
-      artistKey,
-      artistName,
-      initialWindowMode: WorkspaceWindowMode.floating,
-    );
+    openArtistBubble(artistKey, artistName);
     openBubbleDetail(artistKey, art, page: page);
   }
 }

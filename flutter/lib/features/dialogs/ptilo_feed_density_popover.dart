@@ -31,6 +31,7 @@ Future<void> showPtiloFeedDensityPopover({
   required PtiloWorkspaceController controller,
   required PtiloSettingsStore store,
   String? destination,
+  bool showTimeline = true,
 }) {
   return showVenireAnchoredPopover<void>(
     context: context,
@@ -41,6 +42,7 @@ Future<void> showPtiloFeedDensityPopover({
         controller: controller,
         store: store,
         destination: destination,
+        showTimeline: showTimeline,
       ),
     ),
   );
@@ -52,11 +54,13 @@ class PtiloFeedDensityPanel extends StatelessWidget {
     required this.controller,
     required this.store,
     this.destination,
+    this.showTimeline = true,
   });
 
   final PtiloWorkspaceController controller;
   final PtiloSettingsStore store;
   final String? destination;
+  final bool showTimeline;
 
   String _tierWaterfall(BuildContext c, int w) => w <= 170
       ? ptiloL10n(c, '紧凑', 'Compact')
@@ -90,7 +94,7 @@ class PtiloFeedDensityPanel extends StatelessWidget {
     });
     controller.setCardAspectMode(PtiloCardAspectMode.masonry);
     controller.setMasonryMultiImageCarousel(true);
-    if (destination != null) {
+    if (showTimeline && destination != null) {
       controller.setTimelineConfigFor(
         destination!,
         VenireTimelineConfig.disabled,
@@ -415,7 +419,7 @@ class PtiloFeedDensityPanel extends StatelessWidget {
                   ),
                 ],
               ),
-              if (destination != null) ...[
+              if (showTimeline && destination != null) ...[
                 const SizedBox(height: 10),
                 _TimelineConfigSection(
                   destination: destination!,

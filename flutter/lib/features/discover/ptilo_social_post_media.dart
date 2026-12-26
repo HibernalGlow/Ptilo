@@ -3,6 +3,7 @@ part of 'ptilo_social_post_card.dart';
 class _SocialPostMedia extends StatefulWidget {
   const _SocialPostMedia({
     required this.artwork,
+    this.adapter,
     required this.client,
     required this.sourcePrefix,
     required this.bookmarkCue,
@@ -20,6 +21,7 @@ class _SocialPostMedia extends StatefulWidget {
   });
 
   final PtiloArtworkItem artwork;
+  final PtiloFeedCardAdapter? adapter;
   final PtiloCoreClient? client;
   final String sourcePrefix;
   final BookmarkArtistCueStore bookmarkCue;
@@ -76,20 +78,22 @@ class _SocialPostMediaState extends State<_SocialPostMedia> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _openIndex(index),
-        child: PtiloAsyncImage(
-          isThumbnail: true,
-          url: url,
-          client: widget.client,
-          fit: BoxFit.contain,
-          headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
-          fallbackTopColor: art.topColor,
-          fallbackBottomColor: art.bottomColor,
-        ),
+        child:
+            widget.adapter?.preview(BoxFit.contain, null) ??
+            PtiloAsyncImage(
+              isThumbnail: true,
+              url: url,
+              client: widget.client,
+              fit: BoxFit.contain,
+              headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
+              fallbackTopColor: art.topColor,
+              fallbackBottomColor: art.bottomColor,
+            ),
       ),
     );
 
     Widget mediaBody;
-    if (urls.isEmpty) {
+    if (urls.isEmpty && widget.adapter == null) {
       mediaBody = Container(
         height: 96,
         decoration: BoxDecoration(
@@ -104,7 +108,7 @@ class _SocialPostMediaState extends State<_SocialPostMedia> {
           ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
         ),
       );
-    } else if (urls.length == 1) {
+    } else if (urls.length <= 1) {
       mediaBody = LayoutBuilder(
         builder: (context, constraints) {
           final maxWidth = constraints.maxWidth.isFinite
@@ -116,7 +120,7 @@ class _SocialPostMediaState extends State<_SocialPostMedia> {
               width: imageWidth,
               child: AspectRatio(
                 aspectRatio: ratio,
-                child: buildImageTile(urls.first, index: 0),
+                child: buildImageTile(urls.firstOrNull ?? '', index: 0),
               ),
             ),
           );

@@ -337,6 +337,7 @@ class PtiloNavigationShell extends StatelessWidget {
     this.bottomDockVisible = true,
     this.hideBottomDockOnScroll = false,
     this.showBottomDockBubble = false,
+    this.useTactileDockCluster = false,
     this.showWorkspaceDockEntry = false,
     this.embedBubblesInSidebar = false,
     this.sidebarMaterialEnabled = false,
@@ -383,6 +384,9 @@ class PtiloNavigationShell extends StatelessWidget {
 
   /// 手机端气泡配置为 `IN_BOTTOM_DOCK` 时在底栏旁嵌入紧凑气泡芯片。
   final bool showBottomDockBubble;
+
+  /// 是否在手机端底栏气泡位启用新版 [VenireTactileDockCluster]（默认关闭以保留老版）。
+  final bool useTactileDockCluster;
 
   /// 是否在底栏右侧（桌面端为右下角）显示工作空间切换入口。
   /// 默认关闭：左上角标题标签已能打开同一切换器，避免重复入口。
@@ -483,6 +487,12 @@ class PtiloNavigationShell extends StatelessWidget {
         bottomDockVisible: bottomDockVisible,
         hideOnScroll: hideBottomDockOnScroll,
         showBottomDockBubble: showBottomDockBubble,
+        useTactileDockCluster:
+            settingsStore?.boolValue(
+              'navigation.tactileDockCluster',
+              useTactileDockCluster,
+            ) ??
+            useTactileDockCluster,
         showWorkspaceDockEntry: showWorkspaceDockEntry,
         bubbleController: bubbleController,
         bubbleImageBuilder: bubbleImageBuilder,
@@ -950,6 +960,7 @@ class _PhoneBottomDockScaffold extends StatefulWidget {
     required this.bottomDockVisible,
     required this.hideOnScroll,
     required this.showBottomDockBubble,
+    required this.useTactileDockCluster,
     required this.showWorkspaceDockEntry,
     required this.bubbleController,
     this.bubbleImageBuilder,
@@ -972,6 +983,7 @@ class _PhoneBottomDockScaffold extends StatefulWidget {
   final Map<String, VenireNavigationLayers> layers;
   final bool layeredIcons;
   final bool showBottomDockBubble;
+  final bool useTactileDockCluster;
   final bool showWorkspaceDockEntry;
   final WorkspaceBubbleController bubbleController;
   final BubbleAvatarImageBuilder? bubbleImageBuilder;
@@ -1077,63 +1089,71 @@ class _PhoneBottomDockScaffoldState extends State<_PhoneBottomDockScaffold> {
             if (effectiveVisible && widget.showBottomDockBubble)
               Positioned(
                 right: 12,
-                bottom: hasMobileSpaceOrb ? 92 : 84,
+                bottom: widget.useTactileDockCluster
+                    ? (hasMobileSpaceOrb ? 92 : 84)
+                    : (hasMobileSpaceOrb ? 84 : 18),
                 child: SafeArea(
                   top: false,
-                  child: ListenableBuilder(
-                    listenable: widget.bubbleController,
-                    builder: (context, _) {
-                      final spaces = widget.bubbleController.workspaces;
-                      if (spaces.isEmpty) {
-                        return const SizedBox.shrink();
-                      }
-                      final active = spaces.first;
-                      final avatarUrl = active.avatarUrl;
-                      final thumbnail =
-                          (avatarUrl != null && avatarUrl.isNotEmpty
-                              ? widget.bubbleImageBuilder?.call(
-                                  context,
-                                  avatarUrl,
-                                  BoxFit.cover,
-                                )
-                              : null) ??
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .secondaryContainer,
-                            ),
-                            child: Center(
-                              child: Icon(
-                                Icons.bubble_chart_rounded,
-                                size: 22,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSecondaryContainer,
+                  child: widget.useTactileDockCluster
+                      ? ListenableBuilder(
+                          listenable: widget.bubbleController,
+                          builder: (context, _) {
+                            final spaces = widget.bubbleController.workspaces;
+                            if (spaces.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            final active = spaces.first;
+                            final avatarUrl = active.avatarUrl;
+                            final thumbnail =
+                                (avatarUrl != null && avatarUrl.isNotEmpty
+                                    ? widget.bubbleImageBuilder?.call(
+                                        context,
+                                        avatarUrl,
+                                        BoxFit.cover,
+                                      )
+                                    : null) ??
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .secondaryContainer,
+                                  ),
+                                  child: Center(
+                                    child: Icon(
+                                      Icons.bubble_chart_rounded,
+                                      size: 22,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSecondaryContainer,
+                                    ),
+                                  ),
+                                );
+                            return VenireTactileDockCluster(
+                              mode: VenireTactileDockMode.compactFloating,
+                              thumbnail: thumbnail,
+                              thumbnailTooltip: active.displayTitle,
+                              onThumbnailTap: () =>
+                                  widget.onSelectBubble(active.workspaceId),
+                              primaryAction: VenireTactileDockAction(
+                                icon: Icons.open_in_full_rounded,
+                                tooltip: active.displayTitle,
+                                onPressed: () =>
+                                    widget.onSelectBubble(active.workspaceId),
                               ),
-                            ),
-                          );
-                      return VenireTactileDockCluster(
-                        mode: VenireTactileDockMode.compactFloating,
-                        thumbnail: thumbnail,
-                        thumbnailTooltip: active.displayTitle,
-                        onThumbnailTap: () =>
-                            widget.onSelectBubble(active.workspaceId),
-                        primaryAction: VenireTactileDockAction(
-                          icon: Icons.open_in_full_rounded,
-                          tooltip: active.displayTitle,
-                          onPressed: () =>
-                              widget.onSelectBubble(active.workspaceId),
+                              leadingAction: VenireTactileDockAction(
+                                icon: Icons.close_rounded,
+                                tooltip: 'Close',
+                                onPressed: () =>
+                                    widget.onDismissBubble(active.workspaceId),
+                              ),
+                            );
+                          },
+                        )
+                      : BottomBarWorkspaceChip(
+                          controller: widget.bubbleController,
+                          onSelectWorkspace: widget.onSelectBubble,
+                          imageBuilder: widget.bubbleImageBuilder,
                         ),
-                        leadingAction: VenireTactileDockAction(
-                          icon: Icons.close_rounded,
-                          tooltip: 'Close',
-                          onPressed: () =>
-                              widget.onDismissBubble(active.workspaceId),
-                        ),
-                      );
-                    },
-                  ),
                 ),
               ),
           ],

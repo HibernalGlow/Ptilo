@@ -145,6 +145,10 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
       kPtiloUseUnifiedSiteGlyphIconsKey,
       true,
     );
+    final tactileDockCluster = _store.boolValue(
+      'navigation.tactileDockCluster',
+      false,
+    );
     final maxLiveSites = resolvePtiloMaxLiveSites(_store);
 
     final isSideRail = dockStyle == PtiloDockStyle.sideRail;
@@ -592,6 +596,23 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                       ),
                     ),
                   ),
+                  PtiloExpressiveToggleChip(
+                    key: const ValueKey('stage_tactile_dock_cluster'),
+                    label: ptiloL10n(
+                      context,
+                      '触感停靠积木',
+                      'Tactile Dock Cluster',
+                    ),
+                    icon: Icons.widgets_rounded,
+                    selected: tactileDockCluster,
+                    accentColor: scheme.tertiary,
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'navigation.tactileDockCluster',
+                        !tactileDockCluster,
+                      ),
+                    ),
+                  ),
                   Builder(
                     builder: (btnCtx) => FilledButton.tonalIcon(
                       key: const ValueKey('stage_jump_dock_customize'),
@@ -675,6 +696,7 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _workspaceIslandOptions(context),
               const SizedBox(height: 6),
               Wrap(
                 spacing: 6,

@@ -60,6 +60,48 @@ String? resolvePtiloWorkspaceSearchSourceId({
 }
 
 extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
+  void _openTagSearch(String tag) {
+    final clean = tag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+    _controller.setSearchQuery(
+      clean.isEmpty ? tag.trim() : clean,
+      triggerExternal: false,
+    );
+    _controller.executeRemoteSearch(refresh: true);
+    _onSelectTab(PtiloTab.search);
+  }
+
+  /// 按 `navigation.tagSearchInBubble` 设置决定标签菜单搜索走搜索气泡还是内联搜索页（GAP-SET-006）。
+  void _openTagSearchInBubble(String tag) {
+    if (!_settingsStore.boolValue('navigation.tagSearchInBubble', true)) {
+      _openTagSearch(tag);
+      return;
+    }
+    final clean = tag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+    _controller.setSearchQuery(
+      clean.isEmpty ? tag.trim() : clean,
+      triggerExternal: false,
+    );
+    _controller.executeRemoteSearch(refresh: true);
+    _controller.openSpecialPanelBubble(SpecialPanelKind.search);
+  }
+
+  /// 按对应 `navigation.*InBubble` 开关决定特殊面板走气泡还是主 Tab（GAP-SET-006）。
+  void _openSpecialPanelOrTab(
+    PtiloTab tab,
+    SpecialPanelKind kind,
+    String settingKey, {
+    bool defaultInBubble = false,
+  }) {
+    if (tab == PtiloTab.search) {
+      _ensureSingleSiteSearchSourceSynced();
+    }
+    if (_settingsStore.boolValue(settingKey, defaultInBubble)) {
+      _controller.openSpecialPanelBubble(kind);
+      return;
+    }
+    _onSelectTab(tab);
+  }
+
   /// 溢出菜单等无按钮锚点的入口：锚定在视图顶部居中。
   Rect? _fallbackDensityAnchor() {
     if (!mounted) return null;

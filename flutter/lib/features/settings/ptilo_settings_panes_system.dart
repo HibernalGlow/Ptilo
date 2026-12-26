@@ -10,14 +10,12 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_gesture_commands/venire_gesture_commands.dart';
 
 import 'package:ptilo_flutter/features/dialogs/ptilo_booru_and_filter_dialogs.dart';
-import 'package:ptilo_flutter/features/downloads/ptilo_download_path_planner_card.dart';
-import 'package:ptilo_flutter/features/downloads/ptilo_download_storage_panel.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_diagnostics_center_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_fushi_media_player_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart';
 import 'package:ptilo_flutter/features/library/ptilo_site_tag_panel.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_ai_translate_live_stage.dart';
-import 'package:ptilo_flutter/features/settings/ptilo_settings_bookmark_novel_download_stage.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_download_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_mute_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_permission_center_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_qjs_site_override_dialog.dart';
@@ -39,7 +37,6 @@ import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 part 'ptilo_settings_panes_system_more.dart';
 part 'ptilo_settings_panes_system_about.dart';
-part 'ptilo_system_stage_actions.dart';
 
 /// 网络、图源、手势、AI、屏蔽、同步备份、下载与关于 8 个系统级设置详情面板
 /// （1:1 复刻原版 CMP 基线 + 直连 `PtiloSettingsStore` / Bridge）。
@@ -66,21 +63,6 @@ class PtiloSystemSettingsDetailPane extends StatefulWidget {
 
 class _PtiloSystemSettingsDetailPaneState
     extends State<PtiloSystemSettingsDetailPane> {
-  final TextEditingController _dirCtrl = TextEditingController();
-  final List<GlobalKey> _jumpKeys = List.generate(5, (_) => GlobalKey());
-
-  @override
-  void initState() {
-    super.initState();
-    _dirCtrl.text = widget.settingsStore.stringValue('download.dir', '');
-  }
-
-  @override
-  void dispose() {
-    _dirCtrl.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     if (widget.section == PtiloSettingSection.network) {
@@ -132,19 +114,12 @@ class _PtiloSystemSettingsDetailPaneState
       _ => const <Widget>[],
     };
 
-    final download = widget.section == PtiloSettingSection.download
-        ? _downloadStage(context)
-        : null;
     return VenireExpressiveThemeBridge(
       child: PtiloSettingsDetailScrollScaffold(
         section: widget.section,
         scrollViewKey: ValueKey('settings_pane_${widget.section.name}'),
         restorationId: 'section_${widget.section.name}_scroll',
         backgroundColor: ptiloSettingsPaneBackground(scheme),
-        anchorKeys: _jumpKeys,
-        stageValues: download?.values,
-        stagePreview: download?.preview,
-        stageActions: download?.actions ?? const {},
         declaredSections: declaredSections,
         header: PtiloSettingsPaneHeader(
           section: widget.section,

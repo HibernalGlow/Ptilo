@@ -62,6 +62,7 @@ export 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 
 part 'ptilo_workspace_controller_actions.dart';
 part 'ptilo_workspace_download_enqueue.dart';
+part 'ptilo_workspace_download_history.dart';
 part 'ptilo_workspace_hydration.dart';
 part 'ptilo_workspace_download_notify.dart';
 part 'ptilo_workspace_sync_actions.dart';
@@ -470,6 +471,11 @@ final class PtiloWorkspaceController extends ChangeNotifier
   String? previousPathTemplate;
   String defaultDownloadDir = '';
   List<PtiloDownloadTaskSummary> downloadTasks = [];
+  List<PtiloDownloadHistoryItem> downloadHistory = [];
+  int downloadHistoryTotalCount = 0;
+  int downloadHistoryExistingCount = 0;
+  int downloadHistoryMissingCount = 0;
+  bool loadingDownloadHistory = false;
   String downloadDateGroupingMode = 'NONE';
   String downloadDateGroupingSource = 'DOWNLOADED';
   bool downloadCreateIllustSubfolder = false;

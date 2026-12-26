@@ -112,6 +112,7 @@ class PtiloSiteMenu extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.includeCombined = false,
+    this.allowedSites,
     this.extraSites = const [],
   });
 
@@ -119,6 +120,7 @@ class PtiloSiteMenu extends StatelessWidget {
   final String value;
   final ValueChanged<String> onChanged;
   final bool includeCombined;
+  final Iterable<String>? allowedSites;
   final Iterable<String> extraSites;
 
   @override
@@ -135,6 +137,11 @@ class PtiloSiteMenu extends StatelessWidget {
       selected,
     };
     if (!includeCombined) ids.remove(ptiloCombinedSite);
+    if (allowedSites != null) {
+      final allowed = allowedSites!.map(ptiloCanonicalSiteKey).toSet();
+      ids.retainWhere((id) => id == ptiloCombinedSite || allowed.contains(id));
+      ids.addAll(allowed);
+    }
     String label(String id) => id == ptiloCombinedSite
         ? s.combinedSite
         : ptiloSiteLabel(controller, id);
@@ -163,7 +170,9 @@ class PtiloSiteMenu extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                Icons.public_rounded,
+                selected == ptiloCombinedSite
+                    ? Icons.hub_outlined
+                    : Icons.public_rounded,
                 size: 16,
                 color: scheme.onSecondaryContainer,
               ),

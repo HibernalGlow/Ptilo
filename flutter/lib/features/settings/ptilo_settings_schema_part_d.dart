@@ -194,6 +194,16 @@ const List<PtiloSettingFieldSpec> kPtiloSettingsSchemaPartD = [
     defaultValue: 'FLOATING',
   ),
   PtiloSettingFieldSpec(
+    key: 'navigation.workspaceIslandPresentation',
+    groupKey: 'navigation',
+    sectionName: 'navigation',
+    fieldName: 'workspaceIslandPresentation',
+    label: 'Workspace Island Presentation',
+    ktType: 'WorkspaceIslandPresentation',
+    kind: PtiloSettingFieldKind.choice,
+    defaultValue: 'pill',
+  ),
+  PtiloSettingFieldSpec(
     key: 'navigation.inAppNotificationsEnabled',
     groupKey: 'navigation',
     sectionName: 'navigation',

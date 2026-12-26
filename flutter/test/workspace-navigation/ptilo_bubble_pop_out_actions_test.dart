@@ -38,17 +38,11 @@ void main() {
           onOpenDetail: (_) {},
           onPopOutToBubble: () {
             poppedKind = SpecialPanelKind.search;
-            c.bubbles.openSpecialPanel(
-              SpecialPanelKind.search,
-              initialWindowMode: WorkspaceWindowMode.floating,
-            );
+            c.openSpecialPanelBubble(SpecialPanelKind.search);
           },
           onPopOutLocalRankingToBubble: () {
             poppedKind = SpecialPanelKind.localRanking;
-            c.bubbles.openSpecialPanel(
-              SpecialPanelKind.localRanking,
-              initialWindowMode: WorkspaceWindowMode.floating,
-            );
+            c.openSpecialPanelBubble(SpecialPanelKind.localRanking);
           },
         ),
       ),
@@ -65,11 +59,16 @@ void main() {
       c.bubbles.activeWorkspace?.specialPanelKind,
       SpecialPanelKind.search,
     );
-    expect(c.bubbles.windowMode, WorkspaceWindowMode.floating);
+    expect(c.bubbles.windowMode, WorkspaceWindowMode.fullscreen);
 
     // 切到本地热度榜 Tab 再弹出本地热度榜气泡
-    await tester.tap(find.text('本地').first);
+    final localTab = find.descendant(
+      of: find.byKey(const ValueKey('ptilo_search_top_tabs')),
+      matching: find.byTooltip('本地'),
+    );
+    await tester.tap(localTab);
     await tester.pumpAndSettle();
+    expect(popBtn, findsOneWidget);
     await tester.tap(popBtn);
     await tester.pumpAndSettle();
     expect(poppedKind, SpecialPanelKind.localRanking);
@@ -77,9 +76,10 @@ void main() {
       c.bubbles.activeWorkspace?.specialPanelKind,
       SpecialPanelKind.localRanking,
     );
+    expect(c.bubbles.windowMode, WorkspaceWindowMode.fullscreen);
   });
 
-  testWidgets('插画详情页与小说详情页均提供主动转为悬浮气泡按钮', (tester) async {
+  testWidgets('插画与小说详情页挂入气泡后默认全屏', (tester) async {
     final c = PtiloWorkspaceController();
     addTearDown(c.dispose);
     final illust = PtiloWorkspaceController.catalog.firstWhere(
@@ -126,7 +126,7 @@ void main() {
     expect(c.bubbles.activeWorkspace?.kind, WorkspaceBubbleKind.artist);
     expect(c.bubbles.activeWorkspace?.workspaceId, illust.artistId);
     expect(c.bubbles.activeWorkspace?.activeLocalDetailId, illust.id);
-    expect(c.bubbles.windowMode, WorkspaceWindowMode.floating);
+    expect(c.bubbles.windowMode, WorkspaceWindowMode.fullscreen);
 
     // 2. 小说详情页（顶栏 + 主卡挂入阅读气泡栏按钮）
     await tester.pumpWidget(
@@ -163,7 +163,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(c.bubbles.activeWorkspace?.kind, WorkspaceBubbleKind.novel);
-    expect(c.bubbles.windowMode, WorkspaceWindowMode.floating);
+    expect(c.bubbles.windowMode, WorkspaceWindowMode.fullscreen);
   });
 
   testWidgets('设置页、快速回顾与推荐画师均支持弹出气泡并在气泡宿主完整渲染', (tester) async {

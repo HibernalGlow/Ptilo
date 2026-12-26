@@ -4,9 +4,12 @@ part of 'ptilo_workspace_controller.dart';
 extension PtiloWorkspaceBrowserActions on PtiloWorkspaceController {
   static const _pixivHost = 'www.pixiv.net';
 
-  /// 在系统默认浏览器中打开外部链接。
-  Future<bool> openExternalUrl(String url) async {
-    final outcome = await PtiloDownloadOpener.openExternalUrl(url);
+  /// 在系统默认浏览器或指定程序中打开外部链接。
+  Future<bool> openExternalUrl(String url, {String? programPath}) async {
+    final outcome = await PtiloDownloadOpener.openExternalUrl(
+      url,
+      programPath: programPath,
+    );
     if (!outcome.ok && outcome.reason != null && outcome.reason!.isNotEmpty) {
       VenireNotifyGateway.instance.submit(
         VenireNotifyEvent(
@@ -25,13 +28,16 @@ extension PtiloWorkspaceBrowserActions on PtiloWorkspaceController {
     return outcome.ok;
   }
 
-  /// 在浏览器中打开作品原站页面（Pixiv 走 artworks/{id}，外站走 Rust `build_canonical_web_links`）。
-  Future<bool> openArtworkInBrowser(PtiloArtworkItem art) async {
+  /// 在浏览器中打开作品原站页面（Pixiv 走 artworks/{id} / novel/show.php，外站走 Rust `build_canonical_web_links`）。
+  Future<bool> openArtworkInBrowser(
+    PtiloArtworkItem art, {
+    String? programPath,
+  }) async {
     if (sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0) {
       final uri = art.mediaType == PtiloMediaLens.novel
           ? Uri.https(_pixivHost, '/novel/show.php', {'id': '${art.numericId}'})
           : Uri.https(_pixivHost, '/artworks/${art.numericId}');
-      return openExternalUrl(uri.toString());
+      return openExternalUrl(uri.toString(), programPath: programPath);
     }
     final links = await _safeCall(() => fetchCanonicalWebLinksForArtwork(art));
     final postUrl = (links?['postUrl'] as String?)?.trim() ?? '';
@@ -41,7 +47,7 @@ extension PtiloWorkspaceBrowserActions on PtiloWorkspaceController {
         ? postUrl
         : (sourceUrl.isNotEmpty ? sourceUrl : homeUrl);
     if (target.isEmpty) return false;
-    return openExternalUrl(target);
+    return openExternalUrl(target, programPath: programPath);
   }
 
   /// 在浏览器中打开画师原站主页（Pixiv 走 users/{id}，外站走 Rust `build_canonical_web_links`）。

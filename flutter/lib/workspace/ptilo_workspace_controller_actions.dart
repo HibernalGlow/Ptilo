@@ -83,12 +83,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   Future<PtiloArtworkItem> resolveArtworkForDownloadTask(
     PtiloDownloadTaskSummary task,
   ) async {
-    final source = task.sourceId.trim().isNotEmpty
-        ? task.sourceId.trim()
-        : 'pixiv';
-    final idStr = task.nativeId.trim().isNotEmpty
-        ? task.nativeId.trim()
-        : (task.workId > 0 ? '${task.workId}' : task.taskId);
+    final (source, idStr) = _downloadWorkKey(task);
 
     for (final item in knownArtworksPool) {
       if (item.sourceId == source &&
@@ -202,6 +197,26 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       }
     }
 
+    return downloadFeedArtwork(task);
+  }
+
+  (String, String) _downloadWorkKey(PtiloDownloadTaskSummary task) {
+    final source = task.sourceId.trim().isNotEmpty
+        ? task.sourceId.trim()
+        : 'pixiv';
+    final idStr = task.nativeId.trim().isNotEmpty
+        ? task.nativeId.trim()
+        : (task.workId > 0 ? '${task.workId}' : task.taskId);
+    return (source, idStr);
+  }
+
+  /// 同一作品可以有多个下载任务。每项使用独立对象，同时保留真实作品 ID。
+  PtiloArtworkItem downloadFeedArtwork(PtiloDownloadTaskSummary task) {
+    final (source, idStr) = _downloadWorkKey(task);
+    final summary = source == 'pixiv' ? detailCache[idStr]?.summary : null;
+    final sourceLabel = task.sourceDisplayName.isNotEmpty
+        ? task.sourceDisplayName
+        : (source == 'pixiv' ? 'Pixiv' : source);
     final fallbackTitle = task.title.trim().isNotEmpty
         ? task.title.trim()
         : '#$idStr';
@@ -210,18 +225,20 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       id: idStr,
       title: fallbackTitle,
       translatedTitle: fallbackTitle,
-      artistId: 'artist:0',
-      artistName: task.sourceDisplayName.isNotEmpty
-          ? task.sourceDisplayName
-          : 'Pixiv',
-      translatedArtistName: task.sourceDisplayName.isNotEmpty
-          ? task.sourceDisplayName
-          : 'Pixiv',
-      width: 0,
-      height: 0,
-      pageCount: 1,
-      bookmarkCount: 0,
-      tags: const [],
+      artistId: 'artist:${summary?.authorId ?? 0}',
+      artistName: summary?.authorName ?? sourceLabel,
+      translatedArtistName: summary?.authorName ?? sourceLabel,
+      authorAvatarUrl: summary?.authorAvatarUrl ?? '',
+      width: summary?.width ?? 0,
+      height: summary?.height ?? 0,
+      pageCount: summary?.pageCount ?? 1,
+      bookmarkCount: summary?.totalBookmarks ?? 0,
+      tags: summary?.tags ?? task.tags,
+      isAi: summary?.isAi ?? false,
+      isR18: summary?.isR18 ?? false,
+      mediaType: idStr.startsWith('novel:')
+          ? PtiloMediaLens.novel
+          : PtiloMediaLens.illust,
       topColor: const Color(0xFF4A6648),
       bottomColor: const Color(0xFF222E21),
       artistStatus: const ArtistStatusSnapshot(
@@ -583,20 +600,27 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     downloadTasks = downloadTasks
         .where((t) => t.taskId != taskId)
         .toList(growable: false);
+    unawaited(refreshDownloadHistory());
     _notifyWorkspaceListeners();
   }
 
-  Future<int> clearCompletedDownloads() async {
+  Future<int> clearCompletedDownloads({
+    String? sourceId,
+    List<String>? taskIds,
+  }) async {
     final removed =
-        await _safeCall(() => client.clearCompletedDownloadTasks()) ?? 0;
-    if (stateStore.revision > 0) {
-      unawaited(_safeCall(() => stateStore.clearFinishedDownloads()));
-    }
-    await refreshDownloadTasks();
+        await _safeCall(
+          () => client.clearCompletedDownloadTasks(
+            sourceId: sourceId,
+            taskIds: taskIds,
+          ),
+        ) ??
+        0;
+    await Future.wait([refreshDownloadTasks(), refreshDownloadHistory()]);
     if (removed > 0) {
       _notifyDownloadStatus(
-        '已清理已完成记录',
-        '共移除 $removed 项（本地文件已保留）',
+        t.ptilo.download_center_cleared_notice_title,
+        t.ptilo.download_center_cleared_notice_body(count: removed),
         emitSystemNotification: false,
       );
     }
@@ -656,7 +680,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   PtiloFeedLayoutMode layoutModeFor(String destination) {
     final stored =
         layoutModesByDestination[destination] ??
-        (destination == 'following' || destination == 'artist'
+        (destination == 'following' ||
+                destination == 'artist' ||
+                destination == 'downloads'
             ? PtiloFeedLayoutMode.masonry
             : layoutMode);
     return destination == kPtiloPresetGalleryDestination

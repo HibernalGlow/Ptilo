@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 /// 1:1 复刻原版 `PtiloSpecialPanelBubbleActions.kt`：
@@ -29,7 +30,8 @@ class PtiloSpecialPanelBubbleActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final inBubble = onMinimizeBubble != null || onCloseBubble != null;
     if (!inBubble && onPopOutToBubble == null) return const SizedBox.shrink();
-    if (inBubble && isFloating && hideWhenFloatingHosted) {
+    final hosted = WorkspaceStageScope.maybeOf(context)?.hostsWindowActions ?? false;
+    if (inBubble && (isFloating || hosted) && hideWhenFloatingHosted) {
       return const SizedBox.shrink();
     }
 

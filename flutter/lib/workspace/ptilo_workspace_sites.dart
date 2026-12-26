@@ -611,6 +611,12 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
       'sidebar' => FloatingStageStyle.sidebar,
       _ => FloatingStageStyle.floating,
     };
+    final islandPresentation = _settingsStore.stringValue(
+      'navigation.workspaceIslandPresentation',
+      'pill',
+    ) == 'full'
+        ? WorkspaceIslandPresentation.full
+        : WorkspaceIslandPresentation.pill;
     const telegramSearchSidebarKey =
         'navigation.telegramSearchBubbleSidebarExpanded';
     final selectedBubble = _controller.bubbles.activeWorkspace;
@@ -625,6 +631,8 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
       controller: _controller.bubbles,
       isPhone: isPhoneViewport,
       stageStyle: stageStyle,
+      islandPresentation: islandPresentation,
+      onSelectWorkspace: _selectAndHydrateBubble,
       predictiveBackEnabled: predictiveBackEnabled,
       imageBuilder: _buildBubbleAvatarImage,
       child: PtiloBubbleWorkspaceHost(

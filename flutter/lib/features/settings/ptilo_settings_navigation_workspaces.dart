@@ -1,6 +1,53 @@
 part of 'ptilo_settings_navigation_live_stage.dart';
 
 extension _NavigationWorkspaces on _PtiloNavigationLiveStageState {
+  Widget _workspaceIslandOptions(BuildContext context) {
+    final workspaceIslandPresentation = _store.stringValue(
+      'navigation.workspaceIslandPresentation',
+      'pill',
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+        Text(
+          ptiloL10n(context, '气泡条展示', 'Workspace bubble display'),
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            for (final option in [
+              ('pill', ptiloL10n(context, '小白条', 'Pill handle')),
+              ('full', ptiloL10n(context, '完整气泡', 'Full island')),
+            ])
+              Expanded(
+                child: PtiloVisualOptionTile(
+                  key: ValueKey('workspace_island_option_${option.$1}'),
+                  height: 34,
+                  label: option.$2,
+                  glyph: Icon(
+                    option.$1 == 'pill'
+                        ? Icons.horizontal_rule_rounded
+                        : Icons.view_agenda_outlined,
+                  ),
+                  selected: workspaceIslandPresentation == option.$1,
+                  accentColor: Theme.of(context).colorScheme.primary,
+                  onTap: () => unawaited(
+                    _store.setValue(
+                      'navigation.workspaceIslandPresentation',
+                      option.$1,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _navigationHeader(
     BuildContext context, {
     required PtiloWorkspaceSwitcherScope? workspace,

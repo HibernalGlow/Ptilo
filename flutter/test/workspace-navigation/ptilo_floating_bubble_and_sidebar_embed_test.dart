@@ -24,6 +24,7 @@ void main() {
     final c = PtiloWorkspaceController();
     addTearDown(c.dispose);
 
+    c.openArtistBubble('artist:ptilopsis', 'Ptilopsis');
     // 1. 先打开画师 A 并切换为悬浮态
     c.openArtistBubble(
       'artist:mojo',
@@ -43,12 +44,12 @@ void main() {
     expect(c.bubbles.selectedWorkspaceId, 'artist:ptilopsis');
     expect(c.bubbles.windowMode, WorkspaceWindowMode.floating);
 
-    // 4. 从悬浮态收起回主信息流后，再打开新画师 C，延续悬浮态
+    // 4. 从悬浮态收起回主信息流后，再打开新画师 C，恢复默认全屏
     c.bubbles.collapseToFeed();
     expect(c.bubbles.windowMode, WorkspaceWindowMode.collapsed);
     c.openArtistBubble('artist:gamma', 'gamma');
     expect(c.bubbles.selectedWorkspaceId, 'artist:gamma');
-    expect(c.bubbles.windowMode, WorkspaceWindowMode.floating);
+    expect(c.bubbles.windowMode, WorkspaceWindowMode.fullscreen);
 
     // 5. 主动切换为全屏后再打开画师 D，保持全屏态
     c.bubbles.setWindowMode(WorkspaceWindowMode.fullscreen);

@@ -23,7 +23,6 @@ extension PtiloSearchBubbles on PtiloWorkspaceController {
       workspaceId: workspaceId,
       displayTitle: cleanTitle,
       customKind: 'telegram_profile',
-      preferredWindowMode: WorkspaceWindowMode.floating,
       metadata: {
         'chatId': '$chatId',
         'messageId': '$messageId',
@@ -40,9 +39,6 @@ extension PtiloSearchBubbles on PtiloWorkspaceController {
   void selectTelegramSearchBubble(String workspaceId) {
     if (!workspaceId.startsWith('telegram_search:')) return;
     bubbles.selectWorkspace(workspaceId, collapseBar: true);
-    if (bubbles.windowMode != WorkspaceWindowMode.floating) {
-      bubbles.setWindowMode(WorkspaceWindowMode.floating);
-    }
   }
 
   void openTelegramSearchBubble(
@@ -103,7 +99,6 @@ extension PtiloSearchBubbles on PtiloWorkspaceController {
       workspaceId: id,
       displayTitle: cleanTitle,
       customKind: 'telegram_profile',
-      preferredWindowMode: WorkspaceWindowMode.floating,
       metadata: {
         'chatId': '$chatId',
         'title': cleanTitle,
@@ -134,7 +129,6 @@ extension PtiloSearchBubbles on PtiloWorkspaceController {
       workspaceId: id,
       displayTitle: query,
       customKind: 'search_query',
-      preferredWindowMode: WorkspaceWindowMode.floating,
       metadata: {'query': query, 'sourceId': source, 'mode': '$mode'},
     );
   }
@@ -152,7 +146,6 @@ extension PtiloSearchBubbles on PtiloWorkspaceController {
       workspaceId: id,
       displayTitle: clean,
       customKind: 'search_query',
-      preferredWindowMode: WorkspaceWindowMode.floating,
       metadata: {'query': clean, 'sourceId': 'pixiv', 'mode': '1'},
     );
   }

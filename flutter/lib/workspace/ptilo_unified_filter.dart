@@ -8,13 +8,14 @@ final class PtiloSortRule {
   final String field;
   final bool descending;
 
-  static const supportedFields = <(String, String)>[
+  static List<(String, String)> get supportedFields => <(String, String)>[
     ('bookmarks', '收藏数'),
     ('rate', '收藏率'),
     ('views', '浏览量'),
     ('published', '发布时间'),
     ('pages', '页数'),
     ('title', '标题'),
+    ('rating', t.ptilo.reaction_sort_rating_short),
     ('formula', '综合公式'),
   ];
 
@@ -25,6 +26,7 @@ final class PtiloSortRule {
     'published' || 'date_desc' || 'date_asc' => '时间',
     'pages' || 'pages_desc' => '页数',
     'title' || 'title_asc' => '标题',
+    'rating' || 'rating_desc' || 'rating_asc' => t.ptilo.reaction_sort_rating_short,
     'formula' => '公式',
     _ => field,
   };
@@ -127,7 +129,7 @@ final class PtiloFormulaWeights {
   int get hashCode => Object.hash(bookmarks, views, rate);
 }
 
-/// Emoji Reaction filter dimension across artwork & artist scopes plus keep bucket.
+/// Emoji Reaction & personal rating filter dimension across artwork & artist scopes plus keep bucket.
 final class PtiloReactionFilter {
   const PtiloReactionFilter({
     this.artworkEmojiIds = const [],
@@ -135,6 +137,9 @@ final class PtiloReactionFilter {
     this.artistEmojiIds = const [],
     this.artistMatchMode = 'any',
     this.keepScope = 'all',
+    this.ratingScope = 'all',
+    this.minRating,
+    this.maxRating,
   });
 
   static const empty = PtiloReactionFilter();
@@ -144,11 +149,20 @@ final class PtiloReactionFilter {
   final List<String> artistEmojiIds;
   final String artistMatchMode;
   final String keepScope;
+  final String ratingScope;
+  final double? minRating;
+  final double? maxRating;
+
+  bool get hasRatingFilter =>
+      (ratingScope != 'all' && ratingScope.isNotEmpty) ||
+      minRating != null ||
+      maxRating != null;
 
   bool get isActive =>
       artworkEmojiIds.isNotEmpty ||
       artistEmojiIds.isNotEmpty ||
-      (keepScope != 'all' && keepScope.isNotEmpty);
+      (keepScope != 'all' && keepScope.isNotEmpty) ||
+      hasRatingFilter;
 
   PtiloReactionFilter copyWith({
     List<String>? artworkEmojiIds,
@@ -156,12 +170,20 @@ final class PtiloReactionFilter {
     List<String>? artistEmojiIds,
     String? artistMatchMode,
     String? keepScope,
+    String? ratingScope,
+    double? minRating,
+    bool clearMinRating = false,
+    double? maxRating,
+    bool clearMaxRating = false,
   }) => PtiloReactionFilter(
     artworkEmojiIds: artworkEmojiIds ?? this.artworkEmojiIds,
     artworkMatchMode: artworkMatchMode ?? this.artworkMatchMode,
     artistEmojiIds: artistEmojiIds ?? this.artistEmojiIds,
     artistMatchMode: artistMatchMode ?? this.artistMatchMode,
     keepScope: keepScope ?? this.keepScope,
+    ratingScope: ratingScope ?? this.ratingScope,
+    minRating: clearMinRating ? null : (minRating ?? this.minRating),
+    maxRating: clearMaxRating ? null : (maxRating ?? this.maxRating),
   );
 
   Map<String, Object?> toJson() => {
@@ -172,6 +194,10 @@ final class PtiloReactionFilter {
     if (artistEmojiIds.isNotEmpty && artistMatchMode != 'any')
       'artistMatchMode': artistMatchMode,
     if (keepScope != 'all' && keepScope.isNotEmpty) 'keepScope': keepScope,
+    if (ratingScope != 'all' && ratingScope.isNotEmpty)
+      'ratingScope': ratingScope,
+    if (minRating != null) 'minRating': minRating,
+    if (maxRating != null) 'maxRating': maxRating,
   };
 
   factory PtiloReactionFilter.fromJson(Object? raw) {
@@ -182,12 +208,16 @@ final class PtiloReactionFilter {
           if ('${item ?? ''}'.trim().isNotEmpty) '$item'.trim(),
     ];
     final scopeRaw = raw['keepScope']?.toString().trim() ?? 'all';
+    final ratingRaw = raw['ratingScope']?.toString().trim() ?? 'all';
     return PtiloReactionFilter(
       artworkEmojiIds: strList(raw['artworkEmojiIds']),
       artworkMatchMode: raw['artworkMatchMode']?.toString().trim() ?? 'any',
       artistEmojiIds: strList(raw['artistEmojiIds']),
       artistMatchMode: raw['artistMatchMode']?.toString().trim() ?? 'any',
       keepScope: scopeRaw.isEmpty ? 'all' : scopeRaw,
+      ratingScope: ratingRaw.isEmpty ? 'all' : ratingRaw,
+      minRating: (raw['minRating'] as num?)?.toDouble(),
+      maxRating: (raw['maxRating'] as num?)?.toDouble(),
     );
   }
 
@@ -207,7 +237,10 @@ final class PtiloReactionFilter {
       artworkMatchMode == other.artworkMatchMode &&
       _listEq(artistEmojiIds, other.artistEmojiIds) &&
       artistMatchMode == other.artistMatchMode &&
-      keepScope == other.keepScope;
+      keepScope == other.keepScope &&
+      ratingScope == other.ratingScope &&
+      minRating == other.minRating &&
+      maxRating == other.maxRating;
 
   @override
   int get hashCode => Object.hash(
@@ -216,6 +249,9 @@ final class PtiloReactionFilter {
     Object.hashAll(artistEmojiIds),
     artistMatchMode,
     keepScope,
+    ratingScope,
+    minRating,
+    maxRating,
   );
 }
 
@@ -321,6 +357,12 @@ final class PtiloUnifiedFilter {
       'title_asc' || 'title' => const [
         PtiloSortRule(field: 'title', descending: false),
       ],
+      'rating' || 'rating_desc' => const [
+        PtiloSortRule(field: 'rating', descending: true),
+      ],
+      'rating_asc' => const [
+        PtiloSortRule(field: 'rating', descending: false),
+      ],
       'formula' => const [PtiloSortRule(field: 'formula', descending: true)],
       _ => const [],
     };
@@ -353,6 +395,8 @@ final class PtiloUnifiedFilter {
         'bookmark_rate_desc' || 'rate' => '按收藏率',
         'pages_desc' || 'pages' => '按页数',
         'title_asc' || 'title' => '按标题',
+        'rating' || 'rating_desc' => t.ptilo.reaction_sort_rating,
+        'rating_asc' => '${t.ptilo.reaction_sort_rating}↑',
         'formula' => '按综合公式',
         _ => sort,
       };
@@ -460,6 +504,19 @@ final class PtiloUnifiedFilter {
       };
       chips.add(('reaction_keep_scope', label));
     }
+    if (reactionFilter.hasRatingFilter) {
+      final min = reactionFilter.minRating;
+      final max = reactionFilter.maxRating;
+      final label = (min != null || max != null)
+          ? t.ptilo.reaction_filter_rating_range(
+              min: (min ?? 0).toStringAsFixed(1),
+              max: (max ?? 10).toStringAsFixed(1),
+            )
+          : (reactionFilter.ratingScope == 'unrated_only'
+                ? t.ptilo.reaction_filter_rating_unrated
+                : t.ptilo.reaction_filter_rating_rated);
+      chips.add(('reaction_rating', label));
+    }
     return chips;
   }
 
@@ -495,6 +552,13 @@ final class PtiloUnifiedFilter {
     ),
     'reaction_keep_scope' => copyWith(
       reactionFilter: reactionFilter.copyWith(keepScope: 'all'),
+    ),
+    'reaction_rating' => copyWith(
+      reactionFilter: reactionFilter.copyWith(
+        ratingScope: 'all',
+        clearMinRating: true,
+        clearMaxRating: true,
+      ),
     ),
     _ => this,
   };

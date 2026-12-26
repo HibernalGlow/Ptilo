@@ -57,7 +57,6 @@ void openPtiloBrowserBubble(
     workspaceId: id,
     customKind: ptiloBrowserWorkspaceKind,
     displayTitle: browserLabel(context),
-    preferredWindowMode: WorkspaceWindowMode.floating,
   );
   forgetClosed();
 }

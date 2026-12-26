@@ -91,6 +91,7 @@ final class PtiloSearchPreset {
     required this.name,
     required this.query,
     this.providerId = 'pixiv',
+    this._providerIds = const [],
     this.autoCheckEnabled = true,
     this.unreadNewCount = 0,
     this.collectedCount,
@@ -111,6 +112,14 @@ final class PtiloSearchPreset {
 
   /// 归属站点 ID（如 `pixiv`、`danbooru`、`yandere`、`gelbooru`），用于按网站隔离。
   final String providerId;
+  final List<String> _providerIds;
+
+  /// First site is the default. Older presets only stored providerId.
+  List<String> get providerIds => <String>{
+    providerId.trim().isEmpty ? 'pixiv' : providerId.trim(),
+    for (final site in _providerIds)
+      if (site.trim().isNotEmpty) site.trim(),
+  }.toList(growable: false);
   final bool autoCheckEnabled;
   final int unreadNewCount;
   final int? collectedCount;
@@ -132,7 +141,8 @@ final class PtiloSearchPreset {
   int get effectiveTimelineAt => updatedAt > 0 ? updatedAt : lastCheckedAt;
 
   factory PtiloSearchPreset.fromJson(Map<dynamic, dynamic> raw) {
-    final rawProvider = (raw['providerId'] as String?)?.trim() ??
+    final rawProvider =
+        (raw['providerId'] as String?)?.trim() ??
         (raw['sourceId'] as String?)?.trim() ??
         '';
     return PtiloSearchPreset(
@@ -140,6 +150,9 @@ final class PtiloSearchPreset {
       name: (raw['name'] as String?) ?? (raw['query'] as String?) ?? '',
       query: (raw['query'] as String?) ?? '',
       providerId: rawProvider.isEmpty ? 'pixiv' : rawProvider,
+      providerIds:
+          (raw['providerIds'] as List?)?.whereType<String>().toList() ??
+          const [],
       autoCheckEnabled: (raw['autoCheckEnabled'] as bool?) ?? true,
       unreadNewCount: (raw['unreadNewCount'] as num?)?.toInt() ?? 0,
       collectedCount: (raw['collectedCount'] as num?)?.toInt(),
@@ -160,6 +173,7 @@ final class PtiloSearchPreset {
     'name': name,
     'query': query,
     'providerId': providerId.trim().isEmpty ? 'pixiv' : providerId,
+    'providerIds': providerIds,
     'autoCheckEnabled': autoCheckEnabled,
     'unreadNewCount': unreadNewCount,
     'collectedCount': collectedCount ?? 0,
@@ -178,6 +192,7 @@ final class PtiloSearchPreset {
     String? name,
     String? query,
     String? providerId,
+    List<String>? providerIds,
     bool? autoCheckEnabled,
     int? unreadNewCount,
     int? collectedCount,
@@ -196,6 +211,11 @@ final class PtiloSearchPreset {
     name: name ?? this.name,
     query: query ?? this.query,
     providerId: providerId ?? this.providerId,
+    providerIds:
+        providerIds ??
+        (providerId != null && providerId != this.providerId
+            ? const []
+            : _providerIds),
     autoCheckEnabled: autoCheckEnabled ?? this.autoCheckEnabled,
     unreadNewCount: unreadNewCount ?? this.unreadNewCount,
     collectedCount: collectedCount ?? this.collectedCount,
@@ -203,8 +223,8 @@ final class PtiloSearchPreset {
     hideR18: hideR18 ?? this.hideR18,
     sort: sort ?? this.sort,
     minBookmarks: minBookmarks ?? this.minBookmarks,
-    startDate: clearDateRange ? null : (startDate ?? this.startDate),
-    endDate: clearDateRange ? null : (endDate ?? this.endDate),
+    startDate: startDate ?? (clearDateRange ? null : this.startDate),
+    endDate: endDate ?? (clearDateRange ? null : this.endDate),
     lastCheckedAt: lastCheckedAt ?? this.lastCheckedAt,
     lastKnownCount: lastKnownCount ?? this.lastKnownCount,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -281,7 +301,8 @@ final class PtiloArtworkItem {
     required Set<String> mutedTags,
   }) {
     final artistKey = 'artist:${dto.authorId}';
-    final isFollowed = followedArtistIds.contains(artistKey) || dto.authorFollowed == true;
+    final isFollowed =
+        followedArtistIds.contains(artistKey) || dto.authorFollowed == true;
     final lowerMuted = {for (final m in mutedTags) m.trim().toLowerCase()};
     final isMuted = dto.tags.any(
       (t) => lowerMuted.contains(t.trim().toLowerCase()),
@@ -333,7 +354,8 @@ final class PtiloArtworkItem {
       artistStatusAccountId: artistStatusAccountId,
       tagTranslations: {
         for (final tag in dto.tagDetails)
-          if (tag.translatedName?.trim() case final name? when name.isNotEmpty && name != tag.name)
+          if (tag.translatedName?.trim() case final name?
+              when name.isNotEmpty && name != tag.name)
             tag.name: name,
       },
       previewUrl: dto.previewUrl,
@@ -362,7 +384,8 @@ final class PtiloArtworkItem {
   }) {
     final artistKey = 'artist:${dto.authorId}';
     final itemKey = 'novel:${dto.id}';
-    final isFollowed = followedArtistIds.contains(artistKey) || dto.authorFollowed == true;
+    final isFollowed =
+        followedArtistIds.contains(artistKey) || dto.authorFollowed == true;
     final lowerMuted = {for (final m in mutedTags) m.trim().toLowerCase()};
     final isMuted = dto.tags.any(
       (t) => lowerMuted.contains(t.trim().toLowerCase()),
@@ -403,7 +426,8 @@ final class PtiloArtworkItem {
       artistStatusAccountId: artistStatusAccountId,
       tagTranslations: {
         for (final tag in dto.tagDetails)
-          if (tag.translatedName?.trim() case final name? when name.isNotEmpty && name != tag.name)
+          if (tag.translatedName?.trim() case final name?
+              when name.isNotEmpty && name != tag.name)
             tag.name: name,
       },
       previewUrl: dto.coverUrl,
@@ -481,7 +505,8 @@ final class PtiloArtworkItem {
       final mediaUrl = media[i];
       final rawPreview = pagePreviewUrls.elementAtOrNull(i)?.trim() ?? '';
       final isVid = videoUrls.contains(mediaUrl);
-      final isGif = animatedGifUrls.contains(mediaUrl) ||
+      final isGif =
+          animatedGifUrls.contains(mediaUrl) ||
           mediaUrl
               .split('?')
               .first
@@ -537,7 +562,13 @@ final class PtiloArtworkItem {
   }
 
   static bool _isGifUrl(String raw) {
-    final withoutQuery = raw.trim().toLowerCase().split('?').first.split('#').first;
+    final withoutQuery = raw
+        .trim()
+        .toLowerCase()
+        .split('?')
+        .first
+        .split('#')
+        .first;
     return withoutQuery.endsWith('.gif');
   }
 

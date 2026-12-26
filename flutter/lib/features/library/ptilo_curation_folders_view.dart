@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 跨站本地画单分组管理视图（纯薄 UI，所有持久化、排序、去重与封面回退均由 Rust 驱动）。
 class PtiloCurationFoldersView extends StatefulWidget {
@@ -246,12 +247,29 @@ class _PtiloCurationFoldersViewState extends State<PtiloCurationFoldersView> {
     await _reload();
   }
 
-  Future<void> _openFolderDetail(PtiloCurationFolder folder) async {
+  Future<void> _openFolderDetail(
+    PtiloCurationFolder folder,
+    BuildContext anchorContext,
+  ) async {
     final detail = await widget.client.getCurationFolder(folder.id, limit: 100);
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
+    if (!mounted || !anchorContext.mounted) return;
+    final box = anchorContext.findRenderObject() as RenderBox?;
+    final overlay =
+        Navigator.of(anchorContext).overlay?.context.findRenderObject()
+            as RenderBox?;
+    final anchorRect = (box != null && box.hasSize)
+        ? (box.localToGlobal(Offset.zero, ancestor: overlay) & box.size)
+        : Rect.zero;
+    await showVenireAdaptivePanel<void>(
+      context: anchorContext,
+      anchorRect: anchorRect,
+      desktopMinWidth: 360,
+      desktopMaxWidth: 420,
+      mobileSheetBuilder: (ctx, builder) => showModalBottomSheet<void>(
+        context: ctx,
+        isScrollControlled: true,
+        builder: builder,
+      ),
       builder: (ctx) => _FolderItemsSheet(
         client: widget.client,
         folder: detail.folder,
@@ -395,11 +413,13 @@ class _PtiloCurationFoldersViewState extends State<PtiloCurationFoldersView> {
                   itemCount: _folders.length,
                   itemBuilder: (ctx, idx) {
                     final f = _folders[idx];
-                    return _FolderCard(
-                      folder: f,
-                      onTap: () => _openFolderDetail(f),
-                      onEdit: () => _openFolderEditor(existing: f),
-                      onDelete: () => _deleteFolder(f),
+                    return Builder(
+                      builder: (cardCtx) => _FolderCard(
+                        folder: f,
+                        onTap: () => _openFolderDetail(f, cardCtx),
+                        onEdit: () => _openFolderEditor(existing: f),
+                        onDelete: () => _deleteFolder(f),
+                      ),
                     );
                   },
                 ),

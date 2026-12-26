@@ -38,6 +38,7 @@ extension _PtiloWorkspaceHydration on PtiloWorkspaceController {
         'following',
         'artist',
         'library',
+        'downloads',
         'watchLater',
         'r18',
         'search',

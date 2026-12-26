@@ -449,10 +449,18 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
       'sidebar' => FloatingStageStyle.sidebar,
       _ => FloatingStageStyle.floating,
     };
+    final islandPresentation = _settingsStore.stringValue(
+      'navigation.workspaceIslandPresentation',
+      'pill',
+    ) == 'full'
+        ? WorkspaceIslandPresentation.full
+        : WorkspaceIslandPresentation.pill;
     final bubble = WorkspaceFloatingStage(
       controller: _controller.bubbles,
       isPhone: isPhone,
       stageStyle: stageStyle,
+      islandPresentation: islandPresentation,
+      onSelectWorkspace: _selectAndHydrateBubble,
       predictiveBackEnabled: predictiveBackEnabled,
       imageBuilder: _buildBubbleAvatarImage,
       child: PtiloBubbleWorkspaceHost(

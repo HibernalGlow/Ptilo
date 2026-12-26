@@ -202,6 +202,7 @@ void main() {
                   activeTab: PtiloTab.discover,
                   sidebarExpanded: false,
                   showBottomDockBubble: true,
+                  useTactileDockCluster: true,
                   bottomDockVisible: true,
                   bubbleController: bubbles,
                   onTabSelect: (_) {},

@@ -12,6 +12,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_context_menu_and_ugoira.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_tag_action_menu.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_feed_card_adapter.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
@@ -131,6 +132,7 @@ class PtiloSocialIllustPost extends StatelessWidget {
     this.metaBadge,
     this.statusBadge,
     this.headerWidget,
+    this.adapter,
     this.onOpenPage,
     this.onToggleKeep,
     this.onQuickDownload,
@@ -186,6 +188,7 @@ class PtiloSocialIllustPost extends StatelessWidget {
   final String? metaBadge;
   final String? statusBadge;
   final Widget? headerWidget;
+  final PtiloFeedCardAdapter? adapter;
   final ValueChanged<int>? onOpenPage;
   final VoidCallback? onToggleKeep;
   final VoidCallback? onQuickDownload;
@@ -326,6 +329,7 @@ class PtiloSocialIllustPost extends StatelessWidget {
                 const SizedBox(height: 6),
               ],
               _SocialPostMedia(
+                adapter: adapter,
                 artwork: artwork,
                 client: client,
                 sourcePrefix: sourcePrefix,
@@ -380,7 +384,8 @@ class PtiloSocialIllustPost extends StatelessWidget {
         (artwork.mediaType != PtiloMediaLens.novel && rossiHandoff != null
             ? () => unawaited(rossiHandoff(artwork))
             : null);
-    return PtiloSceneContextMenuRegion(
+    final post = PtiloSceneContextMenuRegion(
+      onShowMenu: adapter?.showMenu,
       title: artwork.title,
       artworkId: artwork.id,
       bookmarked: bookmarked,
@@ -394,6 +399,7 @@ class PtiloSocialIllustPost extends StatelessWidget {
       onOpenInBubble: onOpenInBubble,
       child: card,
     );
+    return adapter?.wrapDrag(post) ?? post;
   }
 }
 
@@ -500,6 +506,7 @@ class PtiloCompactSocialPostTile extends StatelessWidget {
     this.metaBadge,
     this.statusBadge,
     this.headerWidget,
+    this.adapter,
     this.onToggleKeep,
     this.onQuickDownload,
     this.showQuickDownload = false,
@@ -527,6 +534,7 @@ class PtiloCompactSocialPostTile extends StatelessWidget {
   final String? metaBadge;
   final String? statusBadge;
   final Widget? headerWidget;
+  final PtiloFeedCardAdapter? adapter;
   final VoidCallback? onToggleKeep;
   final VoidCallback? onQuickDownload;
   final bool showQuickDownload;
@@ -591,33 +599,34 @@ class PtiloCompactSocialPostTile extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      url.isEmpty
-                          ? ColoredBox(
-                              color: scheme.surfaceContainer,
-                              child: Center(
-                                child: Text(
-                                  '暂无预览',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                ),
-                              ),
-                            )
-                          : ColoredBox(
-                              color: scheme.surfaceContainer,
-                              child: PtiloAsyncImage(
-                                isThumbnail: true,
-                                url: url,
-                                client: client,
-                                fit: BoxFit.contain,
-                                headers: artwork.mediaHeaders.isEmpty
-                                    ? null
-                                    : artwork.mediaHeaders,
-                                fallbackTopColor: artwork.topColor,
-                                fallbackBottomColor: artwork.bottomColor,
-                              ),
+                      if (adapter case final local?)
+                        local.preview(BoxFit.contain, null)
+                      else if (url.isEmpty)
+                        ColoredBox(
+                          color: scheme.surfaceContainer,
+                          child: Center(
+                            child: Text(
+                              '暂无预览',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
                             ),
+                          ),
+                        )
+                      else
+                        ColoredBox(
+                          color: scheme.surfaceContainer,
+                          child: PtiloAsyncImage(
+                            isThumbnail: true,
+                            url: url,
+                            client: client,
+                            fit: BoxFit.contain,
+                            headers: artwork.mediaHeaders.isEmpty
+                                ? null
+                                : artwork.mediaHeaders,
+                            fallbackTopColor: artwork.topColor,
+                            fallbackBottomColor: artwork.bottomColor,
+                          ),
+                        ),
                       if (info.showBadges && artwork.isAnimatedGif)
                         Positioned(
                           top: 8,
@@ -680,7 +689,8 @@ class PtiloCompactSocialPostTile extends StatelessWidget {
         (artwork.mediaType != PtiloMediaLens.novel && rossiHandoff != null
             ? () => unawaited(rossiHandoff(artwork))
             : null);
-    return PtiloSceneContextMenuRegion(
+    final post = PtiloSceneContextMenuRegion(
+      onShowMenu: adapter?.showMenu,
       title: artwork.title,
       artworkId: artwork.id,
       bookmarked: bookmarked,
@@ -694,6 +704,7 @@ class PtiloCompactSocialPostTile extends StatelessWidget {
       onOpenInBubble: onOpenInBubble,
       child: tile,
     );
+    return adapter?.wrapDrag(post) ?? post;
   }
 }
 

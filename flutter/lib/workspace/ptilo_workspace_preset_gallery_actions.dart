@@ -78,6 +78,7 @@ extension PtiloWorkspacePresetGalleryActions on PtiloWorkspaceController {
   Future<List<PtiloArtworkItem>> loadPresetTopArtworks(
     String presetId, {
     required int count,
+    String? sourceId,
   }) async {
     final limit = clampPtiloPresetCarouselCount(count);
     if (!isLiveBackend) {
@@ -94,6 +95,7 @@ extension PtiloWorkspacePresetGalleryActions on PtiloWorkspaceController {
     final res = await _safeCall(
       () => client.listLocalRankingWorksRust(
         presetId: presetId,
+        sourceId: sourceId,
         sort: 'bookmarks',
         limit: limit,
       ),
@@ -106,13 +108,15 @@ extension PtiloWorkspacePresetGalleryActions on PtiloWorkspaceController {
   Future<List<PtiloArtworkItem>> loadHottestCollectedArtworks(
     int count, {
     List<PtiloSearchPreset>? scopedPresets,
+    String? sourceId,
   }) async {
     final limit = clampPtiloPresetCarouselCount(count);
     final presets = (scopedPresets ?? searchPresets).where(
       (p) => !isLiveBackend || (p.collectedCount ?? 0) > 0,
     );
     final lists = await Future.wait([
-      for (final p in presets) loadPresetTopArtworks(p.id, count: limit),
+      for (final p in presets)
+        loadPresetTopArtworks(p.id, count: limit, sourceId: sourceId),
     ]);
     final seen = <String>{};
     final all = [

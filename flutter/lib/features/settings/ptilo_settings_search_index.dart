@@ -55,8 +55,8 @@ const _settingsEntries = <PtiloSettingSearchEntry>[
   ),
   PtiloSettingSearchEntry(
     title: '三形态侧栏与 Dock 布局',
-    description: 'Fushi 侧栏、双悬浮岛、经典左侧轨与展开标签',
-    keywords: 'dock sidebar rail topbar 导航 侧栏 悬浮岛 顶栏',
+    description: 'Fushi 侧栏、双悬浮岛、经典左侧轨、展开标签与触感停靠积木底栏开关',
+    keywords: 'dock sidebar rail topbar tactile cluster 导航 侧栏 悬浮岛 顶栏 触感 停靠 积木 底栏',
     section: PtiloSettingSection.navigation,
   ),
   PtiloSettingSearchEntry(
@@ -75,6 +75,12 @@ const _settingsEntries = <PtiloSettingSearchEntry>[
     title: '单气泡全屏',
     description: '多气泡减少到单个气泡时默认切换为独占全屏，可改为保持悬浮台',
     keywords: 'single bubble fullscreen floating workspace 单气泡 全屏 悬浮 窗口模式',
+    section: PtiloSettingSection.navigation,
+  ),
+  PtiloSettingSearchEntry(
+    title: '工作区气泡条展示',
+    description: '全屏时点彩色分段切换气泡，点当前段管理，也可常显完整气泡',
+    keywords: 'workspace bubble island pill handle full 气泡 白条 灵动岛 展示 数量',
     section: PtiloSettingSection.navigation,
   ),
   PtiloSettingSearchEntry(
