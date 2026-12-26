@@ -17,8 +17,7 @@ import 'package:ptilo_flutter/features/search/ptilo_search_translation_scope.dar
 import 'package:ptilo_flutter/features/web_media/ptilo_browser_bubble.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-import '../../shell/ptilo_local_site_picker.dart';
-import '../../workspace/ptilo_external_engine_resolver.dart';
+import 'ptilo_search_preset_edit_dialog.dart';
 import '../../shell/ptilo_site_strings.dart';
 
 part 'ptilo_search_scope_controls.dart';
@@ -52,6 +51,10 @@ class PtiloSearchBar extends StatefulWidget {
     this.onSavePreset,
     this.showChipTray = true,
     this.trailingAccessory,
+    this.leadingAccessory,
+    this.idleTrailingAction,
+    this.compactResultsStyle = false,
+    this.isQueryDirty = false,
     this.leadingTrayChips = const <Widget>[],
     this.booruChipMode = false,
     this.onToggleBooruChipMode,
@@ -76,6 +79,10 @@ class PtiloSearchBar extends StatefulWidget {
   final VoidCallback? onSavePreset;
   final bool showChipTray;
   final Widget? trailingAccessory;
+  final Widget? leadingAccessory;
+  final Widget? idleTrailingAction;
+  final bool compactResultsStyle;
+  final bool isQueryDirty;
 
   /// 与「存为预设 / 标签」同排渲染的前置胶囊（如激活筛选摘要），避免单独占行。
   final List<Widget> leadingTrayChips;
@@ -587,6 +594,11 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
           overlayChildBuilder: _buildDropdownOverlay,
           child: Row(
             children: [
+              if (widget.compactResultsStyle &&
+                  widget.leadingAccessory != null) ...[
+                widget.leadingAccessory!,
+                const SizedBox(width: 6),
+              ],
               Expanded(
                 child: TextFieldTapRegion(
                   child: TapRegion(
@@ -625,7 +637,9 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                           clipBehavior: Clip.antiAlias,
                           child: SizedBox(
                             key: const ValueKey('ptilo_search_bar_face'),
-                            height: widget.isCompact ? 46 : 48,
+                            height: widget.compactResultsStyle
+                                ? 44
+                                : (widget.isCompact ? 46 : 48),
                             child: Padding(
                               padding: const EdgeInsets.only(left: 8, right: 6),
                               child: Row(
@@ -633,6 +647,8 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                                   PtiloSearchTypeSwitcher(
                                     selectedType: widget.searchType,
                                     onSelectType: widget.onSearchTypeChange,
+                                    iconOnlyWhenDefault: widget.isCompact,
+                                    compact: widget.isCompact,
                                   ),
                                   const SizedBox(width: 6),
                                   Expanded(
@@ -705,28 +721,45 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                                               enabledBorder: InputBorder.none,
                                               focusedBorder: InputBorder.none,
                                               contentPadding:
-                                                  EdgeInsetsDirectional.only(
-                                                    end: empty ? 12 : 0,
-                                                  ),
-                                              prefixIcon: const Padding(
-                                                padding:
-                                                    EdgeInsetsDirectional.only(
-                                                      start: 12,
+                                                  widget.compactResultsStyle
+                                                  ? EdgeInsetsDirectional.only(
+                                                      start: 2,
+                                                      end: empty ? 8 : 0,
+                                                    )
+                                                  : EdgeInsetsDirectional.only(
+                                                      end: empty ? 12 : 0,
                                                     ),
-                                                child: GlyphIcon(
-                                                  AppGlyphs.search,
-                                                  size: 20,
-                                                ),
-                                              ),
+                                              prefixIcon:
+                                                  widget.compactResultsStyle
+                                                  ? null
+                                                  : const Padding(
+                                                      padding:
+                                                          EdgeInsetsDirectional.only(
+                                                            start: 12,
+                                                          ),
+                                                      child: GlyphIcon(
+                                                        AppGlyphs.search,
+                                                        size: 20,
+                                                      ),
+                                                    ),
                                               prefixIconConstraints:
-                                                  const BoxConstraints.tightFor(
-                                                    width: 41,
-                                                  ),
+                                                  widget.compactResultsStyle
+                                                  ? null
+                                                  : const BoxConstraints.tightFor(
+                                                      width: 41,
+                                                    ),
                                               suffixIcon: empty
                                                   ? null
                                                   : SizedBox(
-                                                      width: 49,
+                                                      width:
+                                                          widget.compactResultsStyle
+                                                          ? 36
+                                                          : 49,
                                                       child: IconButton(
+                                                        padding:
+                                                            widget.compactResultsStyle
+                                                            ? EdgeInsets.zero
+                                                            : null,
                                                         onPressed: () {
                                                           widget
                                                               .queryTextController
@@ -789,34 +822,88 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                                     ),
                                   ],
                                   const SizedBox(width: 4),
-                                  FilledButton(
-                                    key: const ValueKey(
-                                      'ptilo_search_submit_btn',
-                                    ),
-                                    onPressed: widget.isLoading
-                                        ? null
-                                        : _submit,
-                                    style: FilledButton.styleFrom(
-                                      shape: const StadiumBorder(),
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: widget.isCompact ? 14 : 16,
+                                  if (widget.compactResultsStyle &&
+                                      widget.idleTrailingAction != null)
+                                    AnimatedSwitcher(
+                                      duration: VenireMotion.fastEffects,
+                                      switchInCurve:
+                                          VenireMotion.fastSpatialCurve,
+                                      switchOutCurve: Curves.easeOutCubic,
+                                      child:
+                                          (_hasFocus || widget.isQueryDirty)
+                                          ? FilledButton(
+                                              key: const ValueKey(
+                                                'ptilo_search_submit_btn',
+                                              ),
+                                              onPressed: widget.isLoading
+                                                  ? null
+                                                  : _submit,
+                                              style: FilledButton.styleFrom(
+                                                shape: const StadiumBorder(),
+                                                padding: EdgeInsets.symmetric(
+                                                  horizontal: widget.isCompact
+                                                      ? 12
+                                                      : 16,
+                                                ),
+                                                minimumSize: Size.zero,
+                                                fixedSize: const Size.fromHeight(
+                                                  32,
+                                                ),
+                                                visualDensity:
+                                                    VisualDensity.standard,
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                                textStyle: textTheme.labelMedium
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                              ),
+                                              child: Text(
+                                                widget.searchType ==
+                                                        PtiloSearchType.urlJump
+                                                    ? t.ptilo.search_go_to
+                                                    : t.ptilo.search,
+                                              ),
+                                            )
+                                          : KeyedSubtree(
+                                              key: const ValueKey(
+                                                'ptilo_search_idle_trailing',
+                                              ),
+                                              child: widget.idleTrailingAction!,
+                                            ),
+                                    )
+                                  else
+                                    FilledButton(
+                                      key: const ValueKey(
+                                        'ptilo_search_submit_btn',
                                       ),
-                                      minimumSize: Size.zero,
-                                      fixedSize: const Size.fromHeight(34),
-                                      visualDensity: VisualDensity.standard,
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.padded,
-                                      textStyle: textTheme.labelLarge?.copyWith(
-                                        fontWeight: FontWeight.w600,
+                                      onPressed: widget.isLoading
+                                          ? null
+                                          : _submit,
+                                      style: FilledButton.styleFrom(
+                                        shape: const StadiumBorder(),
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: widget.isCompact ? 14 : 16,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        fixedSize: const Size.fromHeight(34),
+                                        visualDensity: VisualDensity.standard,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.padded,
+                                        textStyle: textTheme.labelLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                      child: Text(
+                                        widget.searchType ==
+                                                PtiloSearchType.urlJump
+                                            ? t.ptilo.search_go_to
+                                            : t.ptilo.search,
                                       ),
                                     ),
-                                    child: Text(
-                                      widget.searchType ==
-                                              PtiloSearchType.urlJump
-                                          ? t.ptilo.search_go_to
-                                          : t.ptilo.search,
-                                    ),
-                                  ),
                                 ],
                               ),
                             ),

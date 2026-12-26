@@ -444,141 +444,245 @@ impl DictionaryStore {
         limit: usize,
     ) -> Result<Vec<ResolvedTagCard>, DictionaryError> {
         let mut candidates: BTreeMap<String, &'static str> = BTreeMap::new();
-        let like_pat = format!("%{query}%");
+        let query_norm = crate::fuzzy::normalize_for_match(query);
+        let simplified = crate::fuzzy::to_simplified(query);
+
+        let mut like_variants = Vec::new();
+        let mut push_variant = |s: &str| {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                let pat = format!("%{trimmed}%");
+                if !like_variants.contains(&pat) {
+                    like_variants.push(pat);
+                }
+            }
+        };
+        push_variant(query);
+        push_variant(&simplified);
+        if !query_norm.is_empty() {
+            push_variant(&query_norm);
+            if query_norm.contains(' ') {
+                push_variant(&query_norm.replace(' ', "_"));
+            }
+        }
+
+        let has_other_names = pub_conn.is_some_and(|conn| {
+            conn.query_row(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dict_other_names'",
+                [],
+                |_| Ok(()),
+            )
+            .is_ok()
+        });
 
         if let Some(conn) = pub_conn {
-            if let Some(fts_query) = build_fts_query(query) {
-                if let Ok(mut stmt) = conn.prepare(
-                    "SELECT canonical_tag FROM dict_search_fts WHERE dict_search_fts MATCH ?1 LIMIT ?2",
-                ) {
-                    if let Ok(rows) = stmt.query_map(params![fts_query, (limit * 3) as i64], |r| {
-                        r.get::<_, String>(0)
-                    }) {
-                        for r in rows.flatten() {
-                            candidates.entry(r).or_insert("fts5");
+            for fts_src in [query, simplified.as_str(), query_norm.as_str()] {
+                if let Some(fts_query) = build_fts_query(fts_src) {
+                    if let Ok(mut stmt) = conn.prepare(
+                        "SELECT canonical_tag FROM dict_search_fts WHERE dict_search_fts MATCH ?1 LIMIT ?2",
+                    ) {
+                        if let Ok(rows) =
+                            stmt.query_map(params![fts_query, (limit * 3) as i64], |r| {
+                                r.get::<_, String>(0)
+                            })
+                        {
+                            for r in rows.flatten() {
+                                candidates.entry(r).or_insert("fts5");
+                            }
                         }
                     }
                 }
             }
-            // Fallback LIKE scan catches CJK substrings not separated by whitespace
-            let mut stmt = conn.prepare(
-                "SELECT raw_tag, canonical_tag FROM dict_tags
-                 WHERE raw_tag LIKE ?1 OR canonical_tag LIKE ?1 OR en_name LIKE ?1
-                 ORDER BY post_count DESC LIMIT ?2",
-            )?;
-            for r in stmt.query_map(params![like_pat, (limit * 2) as i64], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            })? {
-                let (raw, canon) = r?;
-                candidates.entry(canon).or_insert(if raw == query {
-                    "raw_tag"
-                } else {
-                    "like_tag"
-                });
+
+            // Primary LIKE scan catches CJK substrings and simplified/normalized variants.
+            for like_pat in &like_variants {
+                collect_public_like_candidates(
+                    conn,
+                    like_pat,
+                    query,
+                    has_other_names,
+                    (limit * 2) as i64,
+                    &mut candidates,
+                )?;
             }
 
-            let mut astmt = conn
-                .prepare("SELECT canonical_tag FROM dict_aliases WHERE alias LIKE ?1 LIMIT ?2")?;
-            for r in astmt.query_map(params![like_pat, (limit * 2) as i64], |r| {
-                r.get::<_, String>(0)
-            })? {
-                candidates.entry(r?).or_insert("dict_alias");
-            }
-
-            let mut tstmt = conn.prepare(
-                "SELECT canonical_tag FROM dict_translations WHERE display_name LIKE ?1 LIMIT ?2",
-            )?;
-            for r in tstmt.query_map(params![like_pat, (limit * 2) as i64], |r| {
-                r.get::<_, String>(0)
-            })? {
-                candidates.entry(r?).or_insert("translation");
+            // Fault-tolerant fallback when direct FTS5 / LIKE recall is sparse:
+            // 1) Subsequence LIKE (`hmiku` -> `%h%m%i%k%u%`, `蔚档` -> `%蔚%档%`)
+            // 2) Typo fragment LIKE (`hatsune_mkui` -> `%hat%`, `%kui%`)
+            if candidates.len() < limit && !query_norm.is_empty() {
+                let mut fallback_pats = Vec::new();
+                if let Some(sub_pat) = crate::fuzzy::build_subsequence_like_pattern(&query_norm) {
+                    fallback_pats.push(sub_pat);
+                }
+                for typo_pat in crate::fuzzy::build_typo_like_patterns(&query_norm) {
+                    if !fallback_pats.contains(&typo_pat) {
+                        fallback_pats.push(typo_pat);
+                    }
+                }
+                let fallback_cap = (limit * 4).clamp(40, 160) as i64;
+                for pat in &fallback_pats {
+                    collect_public_like_candidates(
+                        conn,
+                        pat,
+                        query,
+                        has_other_names,
+                        fallback_cap,
+                        &mut candidates,
+                    )?;
+                    if candidates.len() >= limit * 6 {
+                        break;
+                    }
+                }
             }
         }
 
         // Layer 3 matches (user overrides, user aliases, online cache, observed archive tags)
         {
             let uconn = self.lock_user()?;
-            let mut ostmt = uconn.prepare(
-                "SELECT raw_tag FROM user_tag_overrides
-                 WHERE site_namespace = ?1 AND sub_scope = ?2 AND (raw_tag LIKE ?3 OR display_name LIKE ?3)
-                 LIMIT ?4",
-            )?;
-            for r in ostmt.query_map(params![ns, scope, like_pat, (limit * 2) as i64], |r| {
-                r.get::<_, String>(0)
-            })? {
-                candidates.entry(r?).or_insert("user_override");
-            }
-
-            let mut uastmt = uconn.prepare(
-                "SELECT target_canonical FROM user_tag_aliases
-                 WHERE site_namespace = ?1 AND sub_scope = ?2 AND alias LIKE ?3
-                 LIMIT ?4",
-            )?;
-            for r in uastmt.query_map(params![ns, scope, like_pat, (limit * 2) as i64], |r| {
-                r.get::<_, String>(0)
-            })? {
-                candidates.entry(r?).or_insert("user_alias");
-            }
-
-            let mut cstmt = uconn.prepare(
-                "SELECT raw_tag FROM online_tag_cache
-                 WHERE site_namespace = ?1 AND sub_scope = ?2 AND (raw_tag LIKE ?3 OR display_name LIKE ?3 OR en_name LIKE ?3)
-                 LIMIT ?4",
-            )?;
-            for r in cstmt.query_map(params![ns, scope, like_pat, (limit * 2) as i64], |r| {
-                r.get::<_, String>(0)
-            })? {
-                candidates.entry(r?).or_insert("online_cache");
-            }
-
-            if is_creator_archive_site(ns) {
-                let mut obs = uconn.prepare(
-                    "SELECT raw_tag FROM observed_archive_tags
-                     WHERE site_namespace = ?1 AND (?2 = '' OR service = ?2) AND raw_tag LIKE ?3
-                     ORDER BY post_count DESC LIMIT ?4",
+            for like_pat in &like_variants {
+                let mut ostmt = uconn.prepare(
+                    "SELECT raw_tag FROM user_tag_overrides
+                     WHERE site_namespace = ?1 AND sub_scope = ?2 AND (raw_tag LIKE ?3 OR display_name LIKE ?3)
+                     LIMIT ?4",
                 )?;
-                for r in obs.query_map(params![ns, scope, like_pat, (limit * 2) as i64], |r| {
+                for r in ostmt.query_map(params![ns, scope, like_pat, (limit * 2) as i64], |r| {
                     r.get::<_, String>(0)
                 })? {
-                    candidates.entry(r?).or_insert("observed_archive_tag");
+                    candidates.entry(r?).or_insert("user_override");
+                }
+
+                let mut uastmt = uconn.prepare(
+                    "SELECT target_canonical FROM user_tag_aliases
+                     WHERE site_namespace = ?1 AND sub_scope = ?2 AND alias LIKE ?3
+                     LIMIT ?4",
+                )?;
+                for r in uastmt.query_map(params![ns, scope, like_pat, (limit * 2) as i64], |r| {
+                    r.get::<_, String>(0)
+                })? {
+                    candidates.entry(r?).or_insert("user_alias");
+                }
+
+                let mut cstmt = uconn.prepare(
+                    "SELECT raw_tag FROM online_tag_cache
+                     WHERE site_namespace = ?1 AND sub_scope = ?2 AND (raw_tag LIKE ?3 OR display_name LIKE ?3 OR en_name LIKE ?3)
+                     LIMIT ?4",
+                )?;
+                for r in cstmt.query_map(params![ns, scope, like_pat, (limit * 2) as i64], |r| {
+                    r.get::<_, String>(0)
+                })? {
+                    candidates.entry(r?).or_insert("online_cache");
+                }
+
+                if is_creator_archive_site(ns) {
+                    let mut obs = uconn.prepare(
+                        "SELECT raw_tag FROM observed_archive_tags
+                         WHERE site_namespace = ?1 AND (?2 = '' OR service = ?2) AND raw_tag LIKE ?3
+                         ORDER BY post_count DESC LIMIT ?4",
+                    )?;
+                    for r in obs.query_map(params![ns, scope, like_pat, (limit * 2) as i64], |r| {
+                        r.get::<_, String>(0)
+                    })? {
+                        candidates.entry(r?).or_insert("observed_archive_tag");
+                    }
                 }
             }
         }
 
-        let mut cards = Vec::new();
+        let mut scored_cards: Vec<(i32, i64, ResolvedTagCard)> = Vec::new();
         for (key, _via) in candidates {
             if let Some(card) = self.resolve_exact_card(pub_conn, ns, scope, &key, locale)? {
-                cards.push(card);
+                let best_score = score_card(&query_norm, &card);
+                if let Some(m) = best_score {
+                    scored_cards.push((m.score, card.post_count, card));
+                } else if query_norm.is_empty() {
+                    scored_cards.push((0, card.post_count, card));
+                }
             }
         }
-        let q_lower = query.to_ascii_lowercase();
-        cards.sort_by(|a, b| {
-            let score = |c: &ResolvedTagCard| -> (i32, i64) {
-                let exact = i32::from(
-                    c.raw_tag.eq_ignore_ascii_case(query)
-                        || c.canonical_tag.eq_ignore_ascii_case(query)
-                        || c.preferred_display
-                            .as_ref()
-                            .is_some_and(|d| d.display_name.eq_ignore_ascii_case(query)),
-                );
-                let prefix = i32::from(
-                    c.raw_tag.to_ascii_lowercase().starts_with(&q_lower)
-                        || c.canonical_tag.to_ascii_lowercase().starts_with(&q_lower)
-                        || c.preferred_display.as_ref().is_some_and(|d| {
-                            d.display_name.to_ascii_lowercase().starts_with(&q_lower)
-                        }),
-                );
-                (exact * 10 + prefix * 5, c.post_count)
-            };
-            let (sa, pa) = score(a);
-            let (sb, pb) = score(b);
-            sb.cmp(&sa)
-                .then_with(|| pb.cmp(&pa))
+
+        scored_cards.sort_by(|(sa, pa, a), (sb, pb, b)| {
+            sb.cmp(sa)
+                .then_with(|| pb.cmp(pa))
                 .then_with(|| a.canonical_tag.cmp(&b.canonical_tag))
         });
-        cards.truncate(limit);
-        Ok(cards)
+        scored_cards.truncate(limit);
+        Ok(scored_cards.into_iter().map(|(_, _, card)| card).collect())
     }
+}
+
+fn collect_public_like_candidates(
+    conn: &Connection,
+    like_pat: &str,
+    raw_query: &str,
+    has_other_names: bool,
+    cap: i64,
+    candidates: &mut BTreeMap<String, &'static str>,
+) -> Result<(), DictionaryError> {
+    let mut stmt = conn.prepare(
+        "SELECT raw_tag, canonical_tag FROM dict_tags
+         WHERE raw_tag LIKE ?1 OR canonical_tag LIKE ?1 OR en_name LIKE ?1
+         ORDER BY post_count DESC LIMIT ?2",
+    )?;
+    for r in stmt.query_map(params![like_pat, cap], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })? {
+        let (raw, canon) = r?;
+        candidates.entry(canon).or_insert(if raw == raw_query {
+            "raw_tag"
+        } else {
+            "like_tag"
+        });
+    }
+
+    let mut astmt =
+        conn.prepare("SELECT canonical_tag FROM dict_aliases WHERE alias LIKE ?1 LIMIT ?2")?;
+    for r in astmt.query_map(params![like_pat, cap], |r| r.get::<_, String>(0))? {
+        candidates.entry(r?).or_insert("dict_alias");
+    }
+
+    let mut tstmt = conn.prepare(
+        "SELECT canonical_tag FROM dict_translations WHERE display_name LIKE ?1 LIMIT ?2",
+    )?;
+    for r in tstmt.query_map(params![like_pat, cap], |r| r.get::<_, String>(0))? {
+        candidates.entry(r?).or_insert("translation");
+    }
+
+    if has_other_names {
+        let mut ostmt = conn.prepare(
+            "SELECT canonical_tag FROM dict_other_names WHERE other_name LIKE ?1 LIMIT ?2",
+        )?;
+        for r in ostmt.query_map(params![like_pat, cap], |r| r.get::<_, String>(0))? {
+            candidates.entry(r?).or_insert("other_name");
+        }
+    }
+    Ok(())
+}
+
+fn score_card(query_norm: &str, card: &ResolvedTagCard) -> Option<crate::fuzzy::MatchScore> {
+    if query_norm.is_empty() {
+        return None;
+    }
+    let mut fields: Vec<&str> = Vec::with_capacity(
+        4 + card.translations.len() + card.aliases.len() + card.other_names.len(),
+    );
+    fields.push(card.raw_tag.as_str());
+    fields.push(card.canonical_tag.as_str());
+    if !card.en_name.is_empty() {
+        fields.push(card.en_name.as_str());
+    }
+    if let Some(pref) = &card.preferred_display {
+        fields.push(pref.display_name.as_str());
+    }
+    for tr in &card.translations {
+        fields.push(tr.display_name.as_str());
+    }
+    for alias in &card.aliases {
+        fields.push(alias.as_str());
+    }
+    for other in &card.other_names {
+        fields.push(other.as_str());
+    }
+    crate::fuzzy::score_best(query_norm, fields)
 }
 
 fn build_fts_query(raw: &str) -> Option<String> {

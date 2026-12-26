@@ -562,7 +562,7 @@ void main() {
     );
     await _settle(tester);
     expect(
-      find.byKey(const ValueKey('ptilo_search_save_preset_chip')).hitTestable(),
+      find.byKey(const ValueKey('ptilo_search_results_title')).hitTestable(),
       findsOneWidget,
     );
     await expectLater(
@@ -695,13 +695,18 @@ void main() {
     );
     await _settle(tester);
 
-    final tabs = find.byKey(const ValueKey('ptilo_search_top_tabs'));
-    final board = find.byKey(const ValueKey('ptilo_search_back_to_board_btn'));
-    final tabBounds = tester.getRect(tabs);
-    final boardBounds = tester.getRect(board);
-    expect(tabBounds.right, lessThanOrEqualTo(boardBounds.left));
-    expect(boardBounds.right, lessThanOrEqualTo(viewport.width));
-    for (final group in [tabs, board]) {
+    final back = find.byKey(const ValueKey('ptilo_search_back_to_board_btn'));
+    final bar = find.byKey(const ValueKey('ptilo_search_bar_face'));
+    final toolbar = find.byKey(
+      const ValueKey('ptilo_search_compact_context_strip'),
+    );
+    final backBounds = tester.getRect(back);
+    final barBounds = tester.getRect(bar);
+    final toolbarBounds = tester.getRect(toolbar);
+    expect(backBounds.right, lessThanOrEqualTo(barBounds.left));
+    expect(barBounds.right, lessThanOrEqualTo(viewport.width));
+    expect(toolbarBounds.right, lessThanOrEqualTo(viewport.width));
+    for (final group in [toolbar]) {
       final labels = tester.renderObjectList<RenderParagraph>(
         find.descendant(of: group, matching: find.byType(RichText)),
       );

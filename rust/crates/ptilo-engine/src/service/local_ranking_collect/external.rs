@@ -115,7 +115,7 @@ impl SiteSearch {
             let tx = conn
                 .unchecked_transaction()
                 .map_err(crate::search_presets_and_ranking::sql_err)?;
-            if !is_current(&tx, id, run_id)? {
+            if !is_current(&tx, id, run_id, &req.source_id)? {
                 return Ok(0);
             }
             let now = now_ms();
@@ -132,10 +132,17 @@ pub(super) fn is_current(
     conn: &rusqlite::Connection,
     id: &str,
     run_id: &str,
+    source: &str,
 ) -> Result<bool, PtiloError> {
+    let sites = crate::search_presets_and_ranking::preset_sources::stored(conn, id)?;
+    if !sites.iter().any(|site| site == source) {
+        return Ok(false);
+    }
     Ok(
-        crate::search_presets_and_ranking::collection_runs::last_run(conn, id)?.is_some_and(|r| {
-            r["id"] == run_id && matches!(r["status"].as_str(), Some("DISCOVERING" | "UPDATING"))
-        }),
+        crate::search_presets_and_ranking::collection_runs::last_run_for(conn, id, source)?
+            .is_some_and(|r| {
+                r["id"] == run_id
+                    && matches!(r["status"].as_str(), Some("DISCOVERING" | "UPDATING"))
+            }),
     )
 }

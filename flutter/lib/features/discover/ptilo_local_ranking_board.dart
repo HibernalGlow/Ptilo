@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/shell/ptilo_local_site_picker.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_local_ranking_toolbar.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
@@ -67,6 +69,75 @@ class _PtiloLocalRankingCollectedBoardState
       'pages' => '${art.pageCount}P',
       _ => _fmtCompact(art.bookmarkCount),
     };
+  }
+
+  Widget _buildRankHeroBentoCard(
+    BuildContext context,
+    PtiloArtworkItem art,
+    String primarySort, {
+    bool isMixed = false,
+  }) {
+    final s = siteStrings(context);
+    final isBookmarked = controller.bookmarkedIds.contains(art.id);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: VenireCoverTintedBentoCard(
+          key: const ValueKey('ptilo_local_ranking_hero_bento'),
+          variant: VenireCoverTintedBentoVariant.rankHero,
+          coverSeedColor: art.topColor,
+          rankBadgeText: '#1',
+          title: art.title,
+          subtitle: art.artistName,
+          onTap: () => widget.onOpenDetail?.call(art),
+          cover: PtiloAsyncImage(
+            isThumbnail: true,
+            url: art.cardThumbnailUrlFor(preferSample: true),
+            client: controller.client,
+            fit: BoxFit.cover,
+            headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
+            fallbackTopColor: art.topColor,
+            fallbackBottomColor: art.bottomColor,
+          ),
+          metrics: [
+            if (isMixed) Text(ptiloSiteLabel(controller, art.sourceId)),
+            Text('${s.byBookmarks} ${_fmtCompact(art.bookmarkCount)}'),
+            Text('${s.byViews} ${_fmtCompact(art.totalViews)}'),
+            if (art.pageCount > 1) Text('${art.pageCount}P'),
+          ],
+          actions: [
+            VenireCoverTintedBentoAction(
+              key: const ValueKey('ptilo_ranking_hero_bookmark'),
+              icon: GlyphIcon(
+                AppGlyphs.heart,
+                size: 16,
+              ),
+              label: s.byBookmarks,
+              selected: isBookmarked,
+              onPressed: () => controller.toggleBookmark(art),
+            ),
+            VenireCoverTintedBentoAction(
+              key: const ValueKey('ptilo_ranking_hero_download'),
+              icon: const GlyphIcon(AppGlyphs.download, size: 16),
+              tooltip: 'Download',
+              onPressed: () => controller.enqueueDownload(art),
+            ),
+            VenireCoverTintedBentoAction(
+              key: const ValueKey('ptilo_ranking_hero_bubble'),
+              icon: const GlyphIcon(AppGlyphs.sparkle, size: 16),
+              tooltip: 'Bubble',
+              onPressed: () => controller.pinArtworkToBubble(art),
+            ),
+            VenireCoverTintedBentoAction(
+              key: const ValueKey('ptilo_ranking_hero_metrics'),
+              icon: const GlyphIcon(AppGlyphs.info, size: 16),
+              label: _metricBadgeText(art, primarySort),
+              onPressed: () => _showWorkMetricsDialog(context, art, 1),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _showWorkMetricsDialog(
@@ -225,6 +296,7 @@ class _PtiloLocalRankingCollectedBoardState
         ? controller.localRankingTotalCount
         : items.length;
     final primarySort = _activePrimarySortField(filter);
+    final isMixed = controller.rankingSiteFor(preset.id) == ptiloCombinedSite;
 
     var scheduled = false;
     void prefetch(int index) {
@@ -281,6 +353,18 @@ class _PtiloLocalRankingCollectedBoardState
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
+              )
+            else if (items.isNotEmpty &&
+                controller.layoutModeFor('ranking') !=
+                    PtiloFeedLayoutMode.stream)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _buildRankHeroBentoCard(
+                  context,
+                  items.first,
+                  primarySort,
+                  isMixed: isMixed,
+                ),
               ),
           ],
         ),
@@ -311,7 +395,9 @@ class _PtiloLocalRankingCollectedBoardState
                         maxWidth: kPtiloSocialFeedMaxWidth,
                       ),
                       child: PtiloSocialIllustPost(
-                        key: ValueKey('local_ranking_stream_${art.id}'),
+                        key: ValueKey(
+                          'local_ranking_stream_${art.sourceId}_${art.id}',
+                        ),
                         artwork: art,
                         client: controller.client,
                         sourcePrefix: 'local_ranking',
@@ -365,6 +451,9 @@ class _PtiloLocalRankingCollectedBoardState
                     onTap: () => _showWorkMetricsDialog(context, art, rank),
                   ),
                   artwork: art,
+                  metaBadge: isMixed
+                      ? ptiloSiteLabel(controller, art.sourceId)
+                      : null,
                   onOpenInBubble: () => controller.pinArtworkToBubble(art),
                   client: controller.client,
                   sourcePrefix: 'local_ranking',
@@ -443,31 +532,28 @@ class _PresetRankBadgeOverlay extends StatelessWidget {
     };
 
     if (rank <= 3) {
+      final shape = VenireEntityShape.honorScoreSelected.toShapeBorder();
       return Tooltip(
         message: siteStrings(context).rankMetrics(rank: rank),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            key: ValueKey('ptilo_local_rank_$rank'),
-            customBorder: VenireEntityShape.honorScoreSelected.toShapeBorder(),
-            onTap: onTap,
-            child: Ink(
-              decoration: ShapeDecoration(
-                color: bg,
-                shape: VenireEntityShape.honorScoreSelected.toShapeBorder(),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: ValueKey('ptilo_local_rank_$rank'),
+              customBorder: shape,
+              onTap: onTap,
+              child: Ink(
+                decoration: ShapeDecoration(color: bg, shape: shape),
                 child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
-                      metricText == null ? '$rank' : '#$rank',
-                      maxLines: 1,
-                      style: tt.labelMedium?.copyWith(
-                        color: fg,
-                        fontWeight: FontWeight.w800,
-                      ),
+                  child: Text(
+                    '$rank',
+                    maxLines: 1,
+                    style: tt.labelLarge?.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w800,
+                      height: 1.0,
                     ),
                   ),
                 ),

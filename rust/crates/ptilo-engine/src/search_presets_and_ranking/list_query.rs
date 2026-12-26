@@ -51,7 +51,11 @@ pub(super) fn list_page(
         .clamp(1, 500) as usize;
     let offset = params.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
 
-    let all = super::load_collected_works_for_preset(conn, preset_id)?;
+    let sites = super::preset_sources::scope(conn, preset_id, params)?;
+    let mut all = Vec::new();
+    for site in &sites {
+        all.extend(super::load_site_works(conn, preset_id, site)?);
+    }
     let collected_count = all.len();
     let mut filtered: Vec<Value> = all
         .into_iter()
@@ -109,6 +113,9 @@ pub(super) fn list_page(
         let features =
             crate::collection_filter::CollectionFilterFeatures::for_scope("local_ranking");
         filtered = crate::collection_filter::filter_items(filter, filtered, &features);
+    }
+    if sites.len() > 1 {
+        filtered = super::preset_sources::interleave(filtered, &sites);
     }
     let total_count = filtered.len();
     let page: Vec<Value> = filtered.into_iter().skip(offset).take(limit).collect();

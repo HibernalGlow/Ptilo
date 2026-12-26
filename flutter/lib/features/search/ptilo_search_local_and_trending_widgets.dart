@@ -258,7 +258,7 @@ class _PtiloSearchLocalTabContentState
   bool _presetMatchesSite(PtiloSearchPreset preset, String siteId) {
     final canonical = ptiloCanonicalSiteKey(siteId);
     return canonical == ptiloCombinedSite ||
-        ptiloCanonicalSiteKey(preset.providerId) == canonical;
+        preset.providerIds.map(ptiloCanonicalSiteKey).contains(canonical);
   }
 
   @override
@@ -280,7 +280,7 @@ class _PtiloSearchLocalTabContentState
     builder: (context, _) => PtiloLocalSitePicker(
       controller: controller,
       menuKey: const ValueKey('local_ranking_site_menu'),
-      extraSites: controller.searchPresets.map((p) => p.providerId),
+      extraSites: controller.searchPresets.expand((p) => p.providerIds),
       builder: (context, site, menu) =>
           _buildContent(context, site.sourceId, menu),
     ),
@@ -308,9 +308,7 @@ class _PtiloSearchLocalTabContentState
     if (activeMatchesSite && _entered) {
       return PtiloLocalSitePicker(
         controller: controller,
-        initialSite: sourceId == ptiloCombinedSite
-            ? activePreset.providerId
-            : sourceId,
+        initialSite: controller.rankingSiteFor(activePreset.id),
         builder: (context, site, menu) => PtiloLocalRankingCollectedBoard(
           controller: controller,
           preset: activePreset,
@@ -321,14 +319,9 @@ class _PtiloSearchLocalTabContentState
         ),
       );
     }
-    final count = sitePresets.length;
-    final selector = PtiloSearchWidgetCardShell(
-      widgetId: 'local_ranking_strip',
-      icon: Icons.leaderboard_rounded,
-      title: '选择本地热度预设',
-      subtitle: '先选定预设再加载榜单与恢复阅读进度',
-      badgeText: presets.isNotEmpty ? '$count 个' : null,
-      accentRole: WidgetAccentRole.secondary,
+    final selector = Padding(
+      key: const ValueKey('local_ranking_strip'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: presets.isEmpty
           ? VenireAdaptiveActionBanner(
               breakpoint: 420,
@@ -348,6 +341,7 @@ class _PtiloSearchLocalTabContentState
               controller: controller,
               heroPreset: heroPreset!,
               siteMenu: menu,
+              onOpenDetail: widget.onOpenDetail,
               onSelected: (_) => setState(() => _entered = true),
             ),
     );

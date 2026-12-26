@@ -1,3 +1,5 @@
+import '../../shell/ptilo_local_site_picker.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -153,6 +155,8 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
     );
   }
 
+  bool get mixed => controller.rankingSiteFor(preset.id) == ptiloCombinedSite;
+
   Widget _menu(BuildContext context) {
     final s = siteStrings(context);
     return VenireMoreMenuButton(
@@ -160,7 +164,7 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
       tooltip: s.rankMore,
       size: 44,
       itemsBuilder: (_) => [
-        if (!controller.collectingLocalRanking)
+        if (!mixed && !controller.collectingLocalRanking)
           VenireMoreMenuItem(
             key: const ValueKey('ptilo_local_ranking_backfill_btn'),
             icon: Icons.calendar_month_rounded,
@@ -177,7 +181,7 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
             preset: preset,
           ),
         ),
-        if (controller.collectingRankingFor(preset.id) ||
+        if (controller.collectingVisibleRanking(preset.id) ||
             controller.localRankingRunControllable)
           VenireMoreMenuItem(
             key: const ValueKey('ptilo_local_ranking_cancel_btn'),
@@ -246,7 +250,9 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
           label: s.rankRevisions,
           onPressed: () => _openVersions(context),
         ),
-        if (total > 0 && !controller.collectingRankingFor(preset.id))
+        if (!mixed &&
+            total > 0 &&
+            !controller.collectingVisibleRanking(preset.id))
           VenireMoreMenuItem(
             dividerBefore: true,
             danger: true,
@@ -262,7 +268,7 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = siteStrings(context);
     final scheme = Theme.of(context).colorScheme;
-    final busy = controller.collectingRankingFor(preset.id);
+    final busy = controller.collectingVisibleRanking(preset.id);
     final other = !busy && controller.collectingLocalRanking;
     final run = controller.localRankingRun;
     final status = controller.localRankingRunStatus;
@@ -300,6 +306,7 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
     final changed = (run?['updatedWorks'] as num?)?.toInt() ?? 0;
     final error = controller.lastLocalRankingError;
     final details = [
+      if (mixed) s.presetMixHint,
       if (other) s.rankOther,
       if (statusText != null && error == null) statusText,
       if (busy || resume) ...[
@@ -342,7 +349,24 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
                     total: total,
                   ),
                 ),
-                if (!other)
+                if (preset.providerIds.length > 1)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.34,
+                    ),
+                    child: PtiloSiteMenu(
+                      key: const ValueKey('preset_ranking_site'),
+                      controller: controller,
+                      value: controller.rankingSiteFor(preset.id),
+                      allowedSites: preset.providerIds,
+                      includeCombined: true,
+                      onChanged: (site) => controller.loadLocalRankingForPreset(
+                        preset.id,
+                        sourceId: site,
+                      ),
+                    ),
+                  ),
+                if (!other && !mixed)
                   if (compact)
                     IconButton.filled(
                       key: key,

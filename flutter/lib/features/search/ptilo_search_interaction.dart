@@ -535,7 +535,6 @@ mixin _SearchInteraction on State<PtiloSearchView> {
       itemCount: activeResultCount,
       pinnedAsBubble: true,
       focus: false,
-      preferredWindowMode: WorkspaceWindowMode.floating,
       metadata: {
         'query': q,
         'sourceId': c.activeSearchSourceId,

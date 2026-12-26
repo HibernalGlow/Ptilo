@@ -168,3 +168,83 @@ fn local_ranking_sync_isolates_opaque_ids_and_headers() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn multi_site_preset_resumes_each_site_and_interleaves_before_paging() {
+    let s = VendorPixivService::with_db_path(Path::new(":memory:")).unwrap();
+    let saved = s.dispatch_json("search.presets.save",&json!({"preset":{
+        "id":"m","providerId":"danbooru","providerIds":["danbooru","gelbooru","booru.danbooru"],
+        "query":"sky blue"
+    }})).await.unwrap();
+    assert_eq!(
+        saved["data"]["providerIds"],
+        json!(["danbooru", "gelbooru"])
+    );
+    let (url, server) = fixture(vec![
+        json!((1..=100).map(post).collect::<Vec<_>>()),
+        json!([post(101)]),
+    ]);
+    let args = json!({"presetId":"m","maxPages":1,"sourceId":"danbooru","credentials":{"customBaseUrl":url}});
+    let first = s
+        .dispatch_json("local_ranking.collect", &args)
+        .await
+        .unwrap();
+    let mut gel = post(1);
+    gel["rating"] = json!("general");
+    let (url, gel_server) = fixture(vec![json!({"post":[gel,post(2)]})]);
+    let second = s
+        .dispatch_json(
+            "local_ranking.collect",
+            &json!({"presetId":"m","sourceId":"gelbooru","credentials":{"customBaseUrl":url}}),
+        )
+        .await
+        .unwrap();
+    assert_ne!(first["data"]["run"]["id"], second["data"]["run"]["id"]);
+    let next = s
+        .dispatch_json("local_ranking.collect", &args)
+        .await
+        .unwrap();
+    assert_eq!(next["data"]["run"]["pages"], 2);
+    let requests = server.join().unwrap();
+    assert!(requests[0].contains("sky") && requests[0].contains("blue"));
+    assert!(requests[1].contains("&page=2&"));
+    assert!(gel_server.join().unwrap()[0].contains("sky"));
+    let mixed = json!({"presetId":"m","sourceId":"all_prisma","limit":3,"offset":1});
+    let page = s.dispatch_json("local_ranking.list", &mixed).await.unwrap();
+    assert_eq!(page["data"]["totalCount"], 103);
+    assert_eq!(page["data"]["items"][0]["sourceId"], "gelbooru");
+    assert_eq!(page["data"]["items"][1]["sourceId"], "danbooru");
+    assert_eq!(page["data"]["items"][2]["sourceId"], "gelbooru");
+    assert!(
+        s.dispatch_json(
+            "local_ranking.list",
+            &json!({"presetId":"m","sourceId":"pixiv"})
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(
+        s.dispatch_json(
+            "local_ranking.list",
+            &json!({"presetId":"m","sourceId":"booru.danbooru"})
+        )
+        .await
+        .unwrap()["data"]["totalCount"],
+        101
+    );
+    assert!(
+        s.dispatch_json("local_ranking.collect", &mixed)
+            .await
+            .is_err()
+    );
+    s.dispatch_json(
+        "local_ranking.clear",
+        &json!({"presetId":"m","sourceId":"gelbooru"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        s.dispatch_json("local_ranking.list", &mixed).await.unwrap()["data"]["totalCount"],
+        101
+    );
+}

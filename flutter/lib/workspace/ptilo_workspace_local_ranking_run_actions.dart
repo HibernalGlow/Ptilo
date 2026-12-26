@@ -1,7 +1,8 @@
 part of 'ptilo_workspace_controller.dart';
 
 class _RankingCollection {
-  _RankingCollection(this.presetId);
+  _RankingCollection(this.presetId, this.source);
+  final String source;
   final String presetId;
   bool stopped = false;
   Timer? _timer;
@@ -55,6 +56,10 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
   bool collectingRankingFor(String presetId) =>
       _rankingCollection?.presetId == presetId;
 
+  bool collectingVisibleRanking(String presetId) =>
+      collectingRankingFor(presetId) &&
+      _rankingCollection?.source == rankingSiteFor(presetId);
+
   Future<void> refreshLocalRankingRun(
     String presetId, {
     bool resumePending = false,
@@ -62,8 +67,10 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
     if (!isLiveBackend) return;
     final account = activeAccountId;
     final generation = _rankingPages.generation;
+    final site = rankingSiteFor(presetId);
+    if (site == 'all_prisma') return;
     final res = await _safeCall(
-      () => client.localRankingRunStatusRust(presetId),
+      () => client.localRankingRunStatusRust(presetId, sourceId: site),
     );
     if (_disposed ||
         activeAccountId != account ||
@@ -85,16 +92,21 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
   /// action: `pause` / `resume` / `cancel`。
   Future<void> controlLocalRankingRun(String presetId, String action) async {
     if (!isLiveBackend) return;
+    final site = rankingSiteFor(presetId);
+    if (site == 'all_prisma') return;
     final res = await _safeCall(
-      () => client.controlLocalRankingRunRust(presetId, action),
+      () => client.controlLocalRankingRunRust(presetId, action, sourceId: site),
     );
     if (_disposed) return;
     if (res?['changed'] == true &&
         action != 'resume' &&
+        _rankingCollection?.source == site &&
         collectingRankingFor(presetId)) {
       _rankingCollection?.stop();
     }
-    if (activeSearchPresetId != presetId) return;
+    if (activeSearchPresetId != presetId || site != rankingSiteFor(presetId)) {
+      return;
+    }
     final run = res?['run'];
     if (run is Map) localRankingRun = run.cast<String, Object?>();
     _notifyWorkspaceListeners();
@@ -127,17 +139,20 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
     Map<String, Object?>? pending,
   }) async {
     if (_disposed || collectingLocalRanking || !isLiveBackend) return;
-    final driver = _rankingCollection = _RankingCollection(presetId);
+    final source = rankingSiteFor(presetId);
+    if (source == 'all_prisma') return;
+    final driver = _rankingCollection = _RankingCollection(presetId, source);
     var collected = false;
     final account = activeAccountId;
     bool running() =>
         !_disposed && !driver.stopped && activeAccountId == account;
-    bool visible() => activeSearchPresetId == presetId;
+    bool visible() =>
+        activeSearchPresetId == presetId && rankingSiteFor(presetId) == source;
     lastLocalRankingError = null;
     _notifyWorkspaceListeners();
     try {
       final preset = searchPresets.where((p) => p.id == presetId).firstOrNull;
-      final source = ptiloCanonicalSiteKey(preset?.providerId);
+
       var next = pending;
       while (running()) {
         final retryAt = (next?['retryAt'] as num?)?.toInt();
@@ -185,7 +200,7 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
         final idx = searchPresets.indexWhere((p) => p.id == presetId);
         if (idx >= 0) {
           searchPresets[idx] = searchPresets[idx].copyWith(
-            collectedCount: count,
+            collectedCount: (res['presetTotal'] as num?)?.toInt() ?? count,
             unreadNewCount: 0,
           );
         }
@@ -198,7 +213,11 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
     } finally {
       // The collection response is only a preview in default order.
       // Refresh in place so the existing waterfall & scroll position are never destroyed.
-      if (collected && !_disposed && activeAccountId == account && visible()) {
+      if (collected &&
+          !_disposed &&
+          activeAccountId == account &&
+          activeSearchPresetId == presetId &&
+          (visible() || rankingSiteFor(presetId) == 'all_prisma')) {
         await _requestLocalRankingPage(
           presetId,
           refreshInPlace: localRankingItems.isNotEmpty,

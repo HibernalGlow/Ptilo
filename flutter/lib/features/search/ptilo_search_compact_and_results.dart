@@ -22,11 +22,13 @@ class PtiloSearchLayoutToggleButton extends StatelessWidget {
     required this.layoutMode,
     required this.onCycleLayout,
     this.onOpenLayoutPopover,
+    this.compact = false,
   });
 
   final PtiloFeedLayoutMode layoutMode;
   final VoidCallback onCycleLayout;
   final void Function(Rect? Function() anchorOf)? onOpenLayoutPopover;
+  final bool compact;
 
   IconData _iconFor(PtiloFeedLayoutMode mode) => switch (mode) {
     PtiloFeedLayoutMode.masonry => Icons.dashboard_outlined,
@@ -35,17 +37,46 @@ class PtiloSearchLayoutToggleButton extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => VenireActionIconButton(
-    key: const ValueKey('ptilo_search_layout_toggle_btn'),
-    tooltip: siteStrings(context).layoutDensity,
-    icon: Icon(_iconFor(layoutMode)),
-    onPressed: onCycleLayout,
-    onLongPress: onOpenLayoutPopover == null
-        ? null
-        : () => onOpenLayoutPopover!(() {
-            final box = context.findRenderObject() as RenderBox?;
-            if (box == null || !box.hasSize) return null;
-            return box.localToGlobal(Offset.zero) & box.size;
-          }),
-  );
+  Widget build(BuildContext context) {
+    void openPopover() => onOpenLayoutPopover!(() {
+      final box = context.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return null;
+      return box.localToGlobal(Offset.zero) & box.size;
+    });
+    if (compact) {
+      final scheme = Theme.of(context).colorScheme;
+      return Tooltip(
+        message: siteStrings(context).layoutDensity,
+        child: Material(
+          key: const ValueKey('ptilo_search_layout_toggle_btn'),
+          color: Colors.transparent,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onCycleLayout,
+            onLongPress: onOpenLayoutPopover == null ? null : openPopover,
+            child: SizedBox.square(
+              dimension: 32,
+              child: Center(
+                child: Icon(
+                  _iconFor(layoutMode),
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return VenireActionIconButton(
+      key: const ValueKey('ptilo_search_layout_toggle_btn'),
+      tooltip: siteStrings(context).layoutDensity,
+      icon: Icon(_iconFor(layoutMode)),
+      onPressed: onCycleLayout,
+      onLongPress: onOpenLayoutPopover == null ? null : openPopover,
+    );
+  }
 }

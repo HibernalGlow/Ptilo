@@ -6,15 +6,23 @@ class PtiloSearchTypeSwitcher extends StatelessWidget {
     super.key,
     required this.selectedType,
     required this.onSelectType,
+    this.iconOnlyWhenDefault = false,
+    this.compact = false,
   });
 
   final PtiloSearchType selectedType;
   final ValueChanged<PtiloSearchType> onSelectType;
+  final bool iconOnlyWhenDefault;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final hideLabel =
+        iconOnlyWhenDefault &&
+        (selectedType == PtiloSearchType.smart ||
+            selectedType == PtiloSearchType.keyword);
 
     return VenireMoreMenuButton(
       key: const ValueKey('ptilo_search_type_switcher'),
@@ -35,29 +43,35 @@ class PtiloSearchTypeSwitcher extends StatelessWidget {
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: SizedBox(
-          height: 32,
+          height: compact ? 28 : 32,
           child: Padding(
-            padding: const EdgeInsets.only(left: 8, right: 6),
+            padding: EdgeInsets.only(
+              left: hideLabel ? 7 : 8,
+              right: hideLabel ? 5 : 6,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 VenireAutoGlyphIcon.fromIconData(
                   selectedType.icon,
-                  size: 16,
+                  size: compact ? 14 : 16,
                   color: scheme.primary,
                 ),
-                const SizedBox(width: 4),
-                Text(
-                  selectedType.shortLabel,
-                  style: textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurface,
+                if (!hideLabel) ...[
+                  const SizedBox(width: 4),
+                  Text(
+                    selectedType.shortLabel,
+                    style: textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 2),
+                  const SizedBox(width: 2),
+                ] else
+                  const SizedBox(width: 1),
                 GlyphIcon(
                   AppGlyphs.chevronDown,
-                  size: 14,
+                  size: hideLabel ? 13 : 14,
                   color: scheme.onSurfaceVariant,
                 ),
               ],

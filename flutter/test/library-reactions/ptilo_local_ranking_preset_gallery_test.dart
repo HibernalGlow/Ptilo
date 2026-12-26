@@ -68,32 +68,27 @@ void main() {
     expect(find.byType(PtiloFeedDensityPanel), findsOneWidget);
   });
 
-  testWidgets('轮播数量可增减且限制在 1–10', (tester) async {
+  testWidgets('轮播张数在显示菜单中选择，保留上下限', (tester) async {
     final c = PtiloWorkspaceController();
     addTearDown(c.dispose);
     await tester.pumpWidget(_wrap(c));
     await tester.pumpAndSettle();
-
     expect(c.presetCarouselCount, kPtiloPresetCarouselDefaultCount);
-    final plus = find.byKey(const ValueKey('preset_gallery_count_plus'));
-    final minus = find.byKey(const ValueKey('preset_gallery_count_minus'));
-
-    await tester.tap(plus);
-    await tester.pumpAndSettle();
-    expect(c.presetCarouselCount, kPtiloPresetCarouselDefaultCount + 1);
-
-    for (var i = 0; i < 20; i++) {
-      if (c.presetCarouselCount == kPtiloPresetCarouselMinCount) break;
-      await tester.tap(minus);
+    for(final n in [1,6,10]){
+      final item=find.byKey(ValueKey('preset_gallery_count_$n'));
+      expect(item,findsNothing);
+      await tester.tap(find.byKey(const ValueKey('preset_gallery_display_menu')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      expect(c.presetCarouselCount,n);
     }
-    expect(c.presetCarouselCount, kPtiloPresetCarouselMinCount);
-    expect(tester.widget<IconButton>(minus).onPressed, isNull);
-
     await c.setPresetCarouselCount(99);
-    await tester.pumpAndSettle();
-    expect(c.presetCarouselCount, kPtiloPresetCarouselMaxCount);
-    expect(tester.widget<IconButton>(plus).onPressed, isNull);
+    expect(c.presetCarouselCount,kPtiloPresetCarouselMaxCount);
+    await c.setPresetCarouselCount(-1);
+    expect(c.presetCarouselCount,kPtiloPresetCarouselMinCount);
   });
 
   test('热门轮播按收藏数降序且不覆盖当前榜单', () async {

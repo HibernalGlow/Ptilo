@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS ptilo_preset_collection_revisions (
     id TEXT NOT NULL PRIMARY KEY,
     presetId TEXT NOT NULL,
     fingerprint TEXT NOT NULL,
+    sourceId TEXT NOT NULL DEFAULT '',
     createdAt INTEGER NOT NULL,
     archivedAt INTEGER,
     seenAt INTEGER NOT NULL DEFAULT 0
@@ -54,6 +55,9 @@ fn sql_err(e: rusqlite::Error) -> PtiloError {
 /// 建表并为旧库补齐断点续采列（checkpointJson / attempts / retryAt）。
 pub fn ensure_runs_schema(conn: &Connection) -> Result<(), PtiloError> {
     conn.execute_batch(COLLECTION_RUNS_SQL).map_err(sql_err)?;
+    if !conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('ptilo_preset_collection_revisions') WHERE name='sourceId')", [], |r| r.get::<_,bool>(0)).map_err(sql_err)? {
+        conn.execute_batch("ALTER TABLE ptilo_preset_collection_revisions ADD COLUMN sourceId TEXT NOT NULL DEFAULT '';").map_err(sql_err)?;
+    }
     let mut stmt = conn
         .prepare("PRAGMA table_info(ptilo_preset_collection_runs);")
         .map_err(sql_err)?;
@@ -99,7 +103,11 @@ fn preset_id(params: &Value) -> Result<String, PtiloError> {
 }
 
 /// 预设筛选条件指纹：条件变化即开新版本，旧版本归档保留。
-pub fn preset_fingerprint(conn: &Connection, preset_id: &str) -> Result<String, PtiloError> {
+fn preset_fingerprint(
+    conn: &Connection,
+    preset_id: &str,
+    source: &str,
+) -> Result<String, PtiloError> {
     let row: Option<(String, String, i64, String)> = conn
         .query_row(
             "SELECT query, sort, minBookmarks, searchTarget FROM ptilo_search_presets WHERE id = ?1;",
@@ -108,7 +116,6 @@ pub fn preset_fingerprint(conn: &Connection, preset_id: &str) -> Result<String, 
         )
         .optional()
         .map_err(sql_err)?;
-    let source = super::external_works::stored_provider(conn, preset_id)?;
     Ok(row
         .map(|(q, s, m, t)| {
             let base = format!("{q}|{s}|{m}|{t}");
@@ -126,17 +133,20 @@ pub fn preset_fingerprint(conn: &Connection, preset_id: &str) -> Result<String, 
 }
 
 /// 返回当前活动版本 id；指纹变化时归档旧版本并新建。
-pub fn active_revision(
+fn active_revision(
+    source: &str,
     conn: &Connection,
     preset_id: &str,
     now_ms: i64,
 ) -> Result<String, PtiloError> {
-    let fp = preset_fingerprint(conn, preset_id)?;
+    let fp = preset_fingerprint(conn, preset_id, source)?;
+    // Claim only matching legacy checkpoints. Another site's first run must not retire them.
+    conn.execute("UPDATE ptilo_preset_collection_revisions SET sourceId=?2 WHERE presetId=?1 AND sourceId='' AND fingerprint=?3",params![preset_id, source,fp]).map_err(sql_err)?;
     let current: Option<(String, String)> = conn
         .query_row(
             "SELECT id, fingerprint FROM ptilo_preset_collection_revisions
-             WHERE presetId = ?1 AND archivedAt IS NULL ORDER BY createdAt DESC LIMIT 1;",
-            params![preset_id],
+             WHERE presetId = ?1 AND sourceId=?2 AND archivedAt IS NULL ORDER BY createdAt DESC LIMIT 1;",
+            params![preset_id,source],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()
@@ -151,11 +161,11 @@ pub fn active_revision(
         )
         .map_err(sql_err)?;
     }
-    let id = format!("rev_{preset_id}_{now_ms}");
+    let id = format!("rev_{preset_id}_{source}_{now_ms}");
     conn.execute(
-        "INSERT INTO ptilo_preset_collection_revisions(id, presetId, fingerprint, createdAt, seenAt)
-         VALUES (?1, ?2, ?3, ?4, ?4);",
-        params![id, preset_id, fp, now_ms],
+        "INSERT INTO ptilo_preset_collection_revisions(id, presetId, fingerprint, createdAt, seenAt,sourceId)
+         VALUES (?1, ?2, ?3, ?4, ?4,?5);",
+        params![id, preset_id, fp, now_ms, source],
     )
     .map_err(sql_err)?;
     Ok(id)
@@ -171,7 +181,7 @@ pub fn default_collection_config() -> Value {
     })
 }
 
-fn load_raw(conn: &Connection, preset_id: &str) -> Result<Option<Value>, PtiloError> {
+pub(super) fn load_raw(conn: &Connection, preset_id: &str) -> Result<Option<Value>, PtiloError> {
     let raw: Option<String> = conn
         .query_row(
             "SELECT rawJson FROM ptilo_search_presets WHERE id = ?1;",
@@ -298,10 +308,19 @@ fn run_json(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
 const RUN_COLS: &str = "id, presetId, revisionId, mode, status, fromDate, toDate, unrestricted, pages, \
     newWorks, updatedWorks, nextOffset, reason, startedAt, updatedAt, checkpointJson, attempts, retryAt";
 
-pub fn last_run(conn: &Connection, preset_id: &str) -> Result<Option<Value>, PtiloError> {
+#[cfg(test)]
+fn last_run(conn: &Connection, preset_id: &str) -> Result<Option<Value>, PtiloError> {
+    last_run_for(conn, preset_id, "pixiv")
+}
+
+pub(crate) fn last_run_for(
+    conn: &Connection,
+    preset_id: &str,
+    source: &str,
+) -> Result<Option<Value>, PtiloError> {
     let Some(mut run) = conn.query_row(
-        &format!("SELECT {RUN_COLS} FROM ptilo_preset_collection_runs WHERE presetId = ?1 AND revisionId IN (SELECT id FROM ptilo_preset_collection_revisions WHERE presetId=?1 AND archivedAt IS NULL AND fingerprint=?2) ORDER BY updatedAt DESC, startedAt DESC LIMIT 1;"),
-        params![preset_id, preset_fingerprint(conn, preset_id)?],
+        &format!("SELECT {RUN_COLS} FROM ptilo_preset_collection_runs WHERE presetId = ?1 AND revisionId IN (SELECT id FROM ptilo_preset_collection_revisions WHERE presetId=?1 AND archivedAt IS NULL AND fingerprint=?2 AND sourceId IN ('', ?3)) ORDER BY updatedAt DESC, startedAt DESC LIMIT 1;"),
+        params![preset_id, preset_fingerprint(conn, preset_id, source)?,source],
         run_json,
     )
     .optional()
@@ -316,11 +335,11 @@ pub fn last_run(conn: &Connection, preset_id: &str) -> Result<Option<Value>, Pti
         }
         Some("PARTIAL") if run["reason"] == "page_budget" => true,
         Some("PARTIAL") if run["reason"] == "coverage_incomplete" => {
-            super::external_works::stored_provider(conn, preset_id)? == "pixiv"
-                && recover_open_checkpoint(conn, &mut run)?
+            source == "pixiv" && recover_open_checkpoint(conn, &mut run)?
         }
         _ => false,
     };
+    run["sourceId"] = json!(source);
     run["autoResume"] = json!(automatic);
     Ok(Some(run))
 }
@@ -380,7 +399,11 @@ pub fn begin_run(
     now_ms: i64,
 ) -> Result<Value, PtiloError> {
     ensure_runs_schema(conn)?;
-    let recent = last_run(conn, preset_id)?;
+    let source = &super::preset_sources::select(
+        &super::preset_sources::stored(conn, preset_id)?,
+        params_in,
+    )?;
+    let recent = last_run_for(conn, preset_id, source)?;
     if let Some(expected) = params_in.get("autoResumeRunId").and_then(Value::as_str)
         && (params_in["resume"] == false
             || recent.as_ref().is_none_or(|r| {
@@ -406,11 +429,11 @@ pub fn begin_run(
                 params![run["id"].as_str(), now_ms, run["checkpoint"].to_string()],
             )
             .map_err(sql_err)?;
-            return last_run(conn, preset_id).map(|r| r.unwrap_or(run));
+            return last_run_for(conn, preset_id, source).map(|r| r.unwrap_or(run));
         }
     }
-    let revision = active_revision(conn, preset_id, now_ms)?;
-    let id = format!("run_{preset_id}_{now_ms}");
+    let revision = active_revision(source, conn, preset_id, now_ms)?;
+    let id = format!("run_{preset_id}_{source}_{now_ms}");
     let mode = params_in
         .get("mode")
         .and_then(Value::as_str)
@@ -430,7 +453,7 @@ pub fn begin_run(
         ],
     )
     .map_err(sql_err)?;
-    last_run(conn, preset_id).map(|r| r.unwrap_or(Value::Null))
+    last_run_for(conn, preset_id, source).map(|r| r.unwrap_or(Value::Null))
 }
 
 /// 每页采集后记录进度，并返回当前状态（调用方据此判断是否继续翻页）。
@@ -545,8 +568,12 @@ pub fn try_dispatch_collection_runs(
     }
     ensure_runs_schema(conn)?;
     let pid = preset_id(params_in)?;
+    let source =
+        &super::preset_sources::select(&super::preset_sources::stored(conn, &pid)?, params_in)?;
     let data = match method {
-        "local_ranking.run.status" => json!({ "presetId": pid, "run": last_run(conn, &pid)? }),
+        "local_ranking.run.status" => {
+            json!({ "presetId": pid, "run": last_run_for(conn, &pid,source)? })
+        }
         "local_ranking.run.control" => {
             let action = params_in
                 .get("action")
@@ -562,7 +589,7 @@ pub fn try_dispatch_collection_runs(
                     });
                 }
             };
-            let run = last_run(conn, &pid)?;
+            let run = last_run_for(conn, &pid, source)?;
             let changed = match &run {
                 Some(r) if ACTIVE.contains(&r["status"].as_str().unwrap_or("")) => {
                     set_status(conn, r["id"].as_str().unwrap_or(""), target, None, now_ms)?;
@@ -570,7 +597,7 @@ pub fn try_dispatch_collection_runs(
                 }
                 _ => false,
             };
-            json!({ "presetId": pid, "changed": changed, "run": last_run(conn, &pid)? })
+            json!({ "presetId": pid, "changed": changed, "run": last_run_for(conn, &pid,source)? })
         }
         "local_ranking.run.begin" => begin_run(conn, &pid, params_in, now_ms)?,
         "local_ranking.run.page" => {
@@ -609,7 +636,7 @@ pub fn try_dispatch_collection_runs(
                 .get("withRetry")
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
-            json!({ "retryAt": pause_for_retry(conn, run_id, reason, with_retry, now_ms)?, "run": last_run(conn, &pid)? })
+            json!({ "retryAt": pause_for_retry(conn, run_id, reason, with_retry, now_ms)?, "run": last_run_for(conn, &pid,source)? })
         }
         "local_ranking.run.finish" => {
             let run_id = params_in.get("runId").and_then(Value::as_str).unwrap_or("");
@@ -624,7 +651,7 @@ pub fn try_dispatch_collection_runs(
                 params_in.get("reason").and_then(Value::as_str),
                 now_ms,
             )?;
-            json!({ "run": last_run(conn, &pid)? })
+            json!({ "run": last_run_for(conn, &pid,source)? })
         }
         "local_ranking.config.get" => {
             json!({ "presetId": pid, "config": load_collection_config(conn, &pid)? })
@@ -813,14 +840,14 @@ mod tests {
     #[test]
     fn revision_archived_when_preset_conditions_change() {
         let c = conn();
-        let r1 = active_revision(&c, "p", 1).unwrap();
-        assert_eq!(active_revision(&c, "p", 2).unwrap(), r1);
+        let r1 = active_revision("pixiv", &c, "p", 1).unwrap();
+        assert_eq!(active_revision("pixiv", &c, "p", 2).unwrap(), r1);
         c.execute(
             "UPDATE ptilo_search_presets SET query = 'q2' WHERE id = 'p';",
             [],
         )
         .unwrap();
-        let r2 = active_revision(&c, "p", 3).unwrap();
+        let r2 = active_revision("pixiv", &c, "p", 3).unwrap();
         assert_ne!(r1, r2);
         let list = try_dispatch_collection_runs(
             &c,

@@ -6,6 +6,7 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_booru_and_filter_dialogs.da
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_filter_policy.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
@@ -43,7 +44,8 @@ class _FakeLiveSearchTransport implements PtiloCoreTransport {
     final id = 'fake_${++_seq}';
     switch (method) {
       case 'search.illustrations':
-        final items = overrideSearchItems ??
+        final items =
+            overrideSearchItems ??
             const [
               {
                 'id': 90001,
@@ -134,12 +136,10 @@ class _FakeLiveSearchTransport implements PtiloCoreTransport {
           ok: true,
           result: {
             'ok': true,
-            'data': {
-              'tags': [
-                {'name': '庄方宜_同人', 'translatedName': '庄方宜 二创'},
-                {'name': 'アークナイツ', 'translatedName': '明日方舟'},
-              ],
-            },
+            'data': [
+              {'name': '庄方宜_同人', 'translatedName': '庄方宜 二创'},
+              {'name': 'アークナイツ', 'translatedName': '明日方舟'},
+            ],
           },
         );
       case 'search.smart_route':
@@ -171,23 +171,31 @@ Future<void> _sendBackGesture(
   );
 }
 
-Widget _wrapSearchApp(
+Future<void> _pumpSearchApp(
+  WidgetTester tester,
   PtiloWorkspaceController controller, {
   Size size = const Size(390, 844),
-}) {
-  return MediaQuery(
-    data: MediaQueryData(size: size),
-    child: MaterialApp(
-      theme: VenireTheme.build(brightness: Brightness.light),
-      home: Scaffold(
-        body: AnimatedBuilder(
-          animation: controller,
-          builder: (context, _) =>
-              PtiloSearchView(controller: controller, onOpenDetail: (_) {}),
+}) async {
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    TranslationProvider(
+      child: MaterialApp(
+        supportedLocales: const [Locale('zh', 'CN')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        locale: const Locale('zh', 'CN'),
+        theme: VenireTheme.build(brightness: Brightness.light),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: controller,
+            builder: (context, _) =>
+                PtiloSearchView(controller: controller, onOpenDetail: (_) {}),
+          ),
         ),
       ),
     ),
   );
+  await tester.pumpAndSettle();
 }
 
 Finder _key(String id) => find.byKey(ValueKey(id));
@@ -259,17 +267,33 @@ void main() {
       expect(tester.takeException(), isNull);
       for (final key in [
         'ptilo_search_input',
-        'ptilo_search_submit_btn',
         'ptilo_source_selector_dropdown',
         'ptilo_pixiv_filters',
         'ptilo_pixiv_sort',
-        'ptilo_search_save_preset_chip',
         'ptilo_search_layout_toggle_btn',
-        'ptilo_search_quick_review_btn',
-        'ptilo_search_handoff_rossi',
         'ptilo_search_results_title',
+        'ptilo_search_results_more_btn',
       ]) {
         expect(_key(key).hitTestable(), findsOneWidget, reason: key);
+      }
+      if (width >= 760) {
+        expect(
+          _key('ptilo_search_filter_header_action_btn').hitTestable(),
+          findsOneWidget,
+        );
+      }
+      if (width < 760) {
+        expect(_key('ptilo_search_top_tabs'), findsNothing);
+        expect(
+          _key('ptilo_search_back_to_board_btn').hitTestable(),
+          findsOneWidget,
+        );
+        await _tap(tester, 'ptilo_search_input');
+        expect(_key('ptilo_search_submit_btn').hitTestable(), findsOneWidget);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+      } else {
+        expect(_key('ptilo_search_submit_btn').hitTestable(), findsOneWidget);
       }
       final input = tester.getRect(_key('ptilo_search_input'));
       expect(input.width, greaterThan(width - 250));
@@ -282,8 +306,12 @@ void main() {
       expect(_key('ptilo_search_media_novel'), findsNothing);
       expect(
         tester.getTopLeft(find.byType(PtiloOverlayArtworkCard).first).dy,
-        lessThan(300),
+        lessThan(280),
       );
+      await _tap(tester, 'ptilo_search_results_more_btn');
+      expect(_key('ptilo_search_save_preset_chip'), findsOneWidget);
+      expect(_key('ptilo_search_quick_review_btn'), findsOneWidget);
+      expect(_key('ptilo_search_handoff_rossi'), findsOneWidget);
       await _tap(tester, 'ptilo_search_handoff_rossi');
       expect(handoffs, 1);
       await _tap(tester, 'ptilo_source_selector_dropdown');
@@ -366,10 +394,7 @@ void main() {
     );
     addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      _wrapSearchApp(controller, size: const Size(390, 844)),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSearchApp(tester, controller, size: const Size(390, 844));
 
     // 初始看板态可见两行图源条，不可见结果态单行紧凑上下文条
     expect(find.byType(PtiloSearchSourceScopeStrip), findsOneWidget);
@@ -409,10 +434,7 @@ void main() {
     );
     addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      _wrapSearchApp(controller, size: const Size(1024, 800)),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSearchApp(tester, controller, size: const Size(1024, 800));
 
     await _openSearchField(tester);
     await tester.enterText(
@@ -500,10 +522,7 @@ void main() {
     );
     addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      _wrapSearchApp(controller, size: const Size(390, 844)),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSearchApp(tester, controller, size: const Size(390, 844));
 
     await _openSearchField(tester);
     await tester.enterText(
@@ -550,10 +569,7 @@ void main() {
     );
     addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      _wrapSearchApp(controller, size: const Size(1024, 800)),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSearchApp(tester, controller, size: const Size(1024, 800));
 
     // 搜索框常驻可见，无需再点击任何展开按钮
     expect(find.byKey(const ValueKey('ptilo_search_input')), findsOneWidget);
@@ -595,9 +611,7 @@ void main() {
     expect(find.text('白面鸮夜曲'), findsOneWidget);
   });
 
-  testWidgets('非会员启用投稿时间时，搜索筛选弹窗自动禁用预览与热度排序并提示', (
-    tester,
-  ) async {
+  testWidgets('非会员启用投稿时间时，搜索筛选弹窗自动禁用预览与热度排序并提示', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1080, 890));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final transport = _FakeLiveSearchTransport();
@@ -660,9 +674,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('会员启用投稿时间时，搜索筛选弹窗仅禁用预览而保留按热度与男女向', (
-    tester,
-  ) async {
+  testWidgets('会员启用投稿时间时，搜索筛选弹窗仅禁用预览而保留按热度与男女向', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1080, 890));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final transport = _FakeLiveSearchTransport();
@@ -692,12 +704,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    showPtiloSearchFilterSheet(
-      hostCtx,
-      store,
-      query: 'test',
-      isPremium: true,
-    );
+    showPtiloSearchFilterSheet(hostCtx, store, query: 'test', isPremium: true);
     await tester.pumpAndSettle();
 
     await _tap(tester, 'ptilo_search_time_7d');
@@ -793,9 +800,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('端到端自定义日期+预览筛选转发 startDate/endDate 并显示结果页横幅与摘要', (
-    tester,
-  ) async {
+  testWidgets('端到端自定义日期+预览筛选转发 startDate/endDate 并显示结果页横幅与摘要', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1080, 890));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final transport = _FakeLiveSearchTransport();
@@ -811,6 +816,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        builder: (_, child) => TranslationProvider(child: child!),
         theme: VenireTheme.build(brightness: Brightness.dark),
         supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -830,7 +836,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(_key('ptilo_search_input'), '阿慈谷ヒフミ');
-    await _tap(tester, 'ptilo_search_filter_sheet_btn');
+    await _tap(tester, 'ptilo_search_filter_header_action_btn');
 
     await _tap(tester, 'ptilo_search_time_custom');
     await tester.ensureVisible(_key('ptilo_filter_start_date_input'));
@@ -883,10 +889,8 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: c,
-            builder: (_, _) => PtiloSearchView(
-              controller: c,
-              onOpenDetail: (_) {},
-            ),
+            builder: (_, _) =>
+                PtiloSearchView(controller: c, onOpenDetail: (_) {}),
           ),
         ),
       ),

@@ -6,10 +6,10 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
 
-import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_grouping_widgets.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_preset_edit_dialog.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_super_board.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_translation_scope.dart';
@@ -128,7 +128,6 @@ class PtiloSearchBarWidgetCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return PtiloSearchWidgetCardShell(
       widgetId: 'search_bar',
       icon: Icons.query_stats_rounded,
@@ -167,32 +166,6 @@ class PtiloSearchBarWidgetCard extends StatelessWidget {
                   onSelectMode: onSearchModeChange,
                 ),
               ),
-              if (searchMode == 0) ...[
-                const SizedBox(width: 8),
-                SizedBox(
-                  height: kPtiloConnectedTabHeight,
-                  child: FilledButton.tonalIcon(
-                    key: const ValueKey('ptilo_search_filter_sheet_btn'),
-                    onPressed: onOpenFilter,
-                    style: FilledButton.styleFrom(
-                      shape: const StadiumBorder(),
-                      backgroundColor: activeFilterCount > 0
-                          ? scheme.primaryContainer
-                          : scheme.surfaceContainerHigh,
-                      foregroundColor: activeFilterCount > 0
-                          ? scheme.onPrimaryContainer
-                          : scheme.onSurfaceVariant,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      minimumSize: Size.zero,
-                    ),
-                    icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
-                    label: Text(
-                      activeFilterCount > 0 ? '筛选 ($activeFilterCount)' : '筛选',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
           if (searchMode == 0 && activeFilterCount > 0) ...[
@@ -216,11 +189,13 @@ class PtiloActiveFilterChipsBar extends StatelessWidget {
     required this.controller,
     required this.onOpenFilter,
     this.onClearDimension,
+    this.inlineRow = false,
   });
 
   final PtiloWorkspaceController controller;
   final VoidCallback onOpenFilter;
   final ValueChanged<String>? onClearDimension;
+  final bool inlineRow;
 
   @override
   Widget build(BuildContext context) {
@@ -228,35 +203,45 @@ class PtiloActiveFilterChipsBar extends StatelessWidget {
     final items = controller.activeSearchFilterSummaryChips;
     if (items.isEmpty) return const SizedBox.shrink();
 
+    final pills = [
+      for (final (dimKey, label) in items)
+        VenireSelectablePill(
+          selected: true,
+          icon: Icons.tune_rounded,
+          label: label,
+          minHeight: inlineRow ? 32 : null,
+          selectedColor: scheme.tertiaryContainer,
+          selectedForegroundColor: scheme.onTertiaryContainer,
+          trailing: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (onClearDimension != null) {
+                onClearDimension!(dimKey);
+              } else {
+                controller.clearSearchFilterDimension(dimKey);
+              }
+            },
+            child: GlyphIcon(
+              AppGlyphs.close,
+              size: 16,
+              color: scheme.onTertiaryContainer,
+            ),
+          ),
+          onTap: onOpenFilter,
+        ),
+    ];
+
+    if (inlineRow) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: pills,
+      );
+    }
     return Wrap(
       spacing: 6,
       runSpacing: 6,
-      children: [
-        for (final (dimKey, label) in items)
-          VenireSelectablePill(
-            selected: true,
-            icon: Icons.tune_rounded,
-            label: label,
-            selectedColor: scheme.tertiaryContainer,
-            selectedForegroundColor: scheme.onTertiaryContainer,
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                if (onClearDimension != null) {
-                  onClearDimension!(dimKey);
-                } else {
-                  controller.clearSearchFilterDimension(dimKey);
-                }
-              },
-              child: GlyphIcon(
-                AppGlyphs.close,
-                size: 16,
-                color: scheme.onTertiaryContainer,
-              ),
-            ),
-            onTap: onOpenFilter,
-          ),
-      ],
+      children: pills,
     );
   }
 }
@@ -304,6 +289,7 @@ class _PtiloSearchPresetWidgetCardState
     PtiloSearchPreset preset, {
     required bool showCategoryIcon,
     required bool showSiteBadge,
+    required String siteId,
     String? timeLabel,
   }) {
     final c = widget.controller;
@@ -312,15 +298,18 @@ class _PtiloSearchPresetWidgetCardState
       isActive: c.activeSearchPresetId == preset.id,
       canOverwrite: widget.canOverwrite,
       showCategoryIcon: showCategoryIcon,
-      siteBadge: showSiteBadge ? ptiloSiteLabel(c, preset.providerId) : null,
+      siteBadge: showSiteBadge || preset.providerIds.length > 1
+          ? preset.providerIds.map((id)=>ptiloSiteLabel(c,id)).join(' · ') : null,
       timeLabel: timeLabel,
-      onApply: () => widget.onApplyPreset(preset),
+      onApply: () => widget.onApplyPreset(siteId == ptiloCombinedSite ? preset :
+          preset.copyWith(providerId:siteId, providerIds:preset.providerIds)),
       onOverwrite: () => c.saveSearchPreset(
         name: preset.name,
         query: c.searchQuery,
         autoCheck: preset.autoCheckEnabled,
         updatePresetId: preset.id,
       ),
+      onEdit: () => showPtiloSearchPresetEditDialog(context, c, preset),
       onToggleAutoCheck: () => c.toggleSearchPresetAutoCheck(preset.id),
       onDelete: () => c.deleteSearchPreset(preset.id),
     );
@@ -334,7 +323,7 @@ class _PtiloSearchPresetWidgetCardState
       controller: c,
       menuKey: const ValueKey('search_preset_site_scope_toggle'),
       initialSite: c.activeSearchSourceId,
-      extraSites: c.searchPresets.map((p) => p.providerId),
+      extraSites: c.searchPresets.expand((p) => p.providerIds),
       builder: (context, site, menu) {
         final presets = c.presetsForSite(site.sourceId);
         final updates = presets.where((p) => p.unreadNewCount > 0).length;
@@ -376,6 +365,7 @@ class _PtiloSearchPresetWidgetCardState
               preset,
               showCategoryIcon: true,
               showSiteBadge: showSiteBadge,
+              siteId: site.sourceId,
               timeLabel: timeLabel,
             ),
           );
@@ -386,6 +376,7 @@ class _PtiloSearchPresetWidgetCardState
               preset,
               showCategoryIcon: false,
               showSiteBadge: showSiteBadge,
+              siteId: site.sourceId,
             ),
           );
         } else {
@@ -398,6 +389,7 @@ class _PtiloSearchPresetWidgetCardState
                   preset,
                   showCategoryIcon: true,
                   showSiteBadge: showSiteBadge,
+              siteId: site.sourceId,
                 ),
             ],
           );
@@ -466,6 +458,7 @@ class _ExpressivePresetChip extends StatelessWidget {
     required this.canOverwrite,
     required this.onApply,
     required this.onOverwrite,
+    required this.onEdit,
     required this.onToggleAutoCheck,
     required this.onDelete,
     this.showCategoryIcon = true,
@@ -478,6 +471,7 @@ class _ExpressivePresetChip extends StatelessWidget {
   final bool canOverwrite;
   final VoidCallback onApply;
   final VoidCallback onOverwrite;
+  final VoidCallback onEdit;
   final VoidCallback onToggleAutoCheck;
   final VoidCallback onDelete;
   final bool showCategoryIcon;
@@ -602,6 +596,11 @@ class _ExpressivePresetChip extends StatelessWidget {
                     ),
                   ),
                   itemsBuilder: (menuContext) => [
+                    VenireMoreMenuItem(
+                      icon: Icons.edit_outlined,
+                      label: siteStrings(context).editPreset,
+                      onPressed: onEdit,
+                    ),
                     if (canOverwrite)
                       VenireMoreMenuItem(
                         icon: Icons.sync_rounded,
@@ -813,57 +812,65 @@ class _PtiloSearchHistoryWidgetCardState
       badgeText: pinned.isNotEmpty ? '${pinned.length} 置顶' : null,
       accentRole: WidgetAccentRole.tertiary,
       isEditing: widget.isEditing,
-      trailing: Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PtiloSearchHeaderTogglePill(
-            key: const ValueKey('search_history_category_toggle'),
-            icon: Icons.category_outlined,
-            label: (_groupByCategory && !_timelineMode)
-                ? context.t.ptilo.tag_dict_grouping_on
-                : context.t.ptilo.tag_dict_group_by_category,
-            active: _groupByCategory && !_timelineMode,
-            onTap: () => setState(() {
-              if (_timelineMode) {
-                _timelineMode = false;
-                _groupByCategory = true;
-              } else {
-                _groupByCategory = !_groupByCategory;
-              }
-            }),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              PtiloSearchHeaderTogglePill(
+                key: const ValueKey('search_history_category_toggle'),
+                icon: Icons.category_outlined,
+                label: (_groupByCategory && !_timelineMode)
+                    ? context.t.ptilo.tag_dict_grouping_on
+                    : context.t.ptilo.tag_dict_group_by_category,
+                active: _groupByCategory && !_timelineMode,
+                onTap: () => setState(() {
+                  if (_timelineMode) {
+                    _timelineMode = false;
+                    _groupByCategory = true;
+                  } else {
+                    _groupByCategory = !_groupByCategory;
+                  }
+                }),
+              ),
+              PtiloSearchHeaderTogglePill(
+                key: const ValueKey('search_history_timeline_toggle'),
+                icon: Icons.timeline_rounded,
+                label: '时间线',
+                active: _timelineMode,
+                onTap: () => setState(() => _timelineMode = !_timelineMode),
+              ),
+              if (needle.isNotEmpty)
+                PtiloSearchMiniDockPill(
+                  label: pinned.contains(c.searchQuery.trim())
+                      ? '已置顶'
+                      : '置顶当前词',
+                  bg: scheme.primaryContainer,
+                  fg: scheme.onPrimaryContainer,
+                  onTap: () => c.togglePinKeyword(c.searchQuery),
+                ),
+              PtiloSearchMiniDockPill(
+                label: '显隐',
+                bg: scheme.surfaceContainerHigh,
+                fg: scheme.onSurfaceVariant,
+                onTap: widget.onOpenVisibilitySettings,
+              ),
+              if (recent.isNotEmpty)
+                PtiloSearchMiniDockPill(
+                  label: '清空',
+                  bg: scheme.surfaceContainerHigh,
+                  fg: scheme.onSurfaceVariant,
+                  onTap: c.clearSearchHistory,
+                ),
+            ],
           ),
-          PtiloSearchHeaderTogglePill(
-            key: const ValueKey('search_history_timeline_toggle'),
-            icon: Icons.timeline_rounded,
-            label: '时间线',
-            active: _timelineMode,
-            onTap: () => setState(() => _timelineMode = !_timelineMode),
-          ),
-          if (needle.isNotEmpty)
-            PtiloSearchMiniDockPill(
-              label: pinned.contains(c.searchQuery.trim()) ? '已置顶' : '置顶当前词',
-              bg: scheme.primaryContainer,
-              fg: scheme.onPrimaryContainer,
-              onTap: () => c.togglePinKeyword(c.searchQuery),
-            ),
-          PtiloSearchMiniDockPill(
-            label: '显隐',
-            bg: scheme.surfaceContainerHigh,
-            fg: scheme.onSurfaceVariant,
-            onTap: widget.onOpenVisibilitySettings,
-          ),
-          if (recent.isNotEmpty)
-            PtiloSearchMiniDockPill(
-              label: '清空',
-              bg: scheme.surfaceContainerHigh,
-              fg: scheme.onSurfaceVariant,
-              onTap: c.clearSearchHistory,
-            ),
+          const SizedBox(height: 8),
+          body,
         ],
       ),
-      child: body,
     );
   }
 }

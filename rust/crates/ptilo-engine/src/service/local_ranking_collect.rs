@@ -89,17 +89,16 @@ impl VendorPixivService {
             .ok_or_else(|| PtiloError::InvalidArgument {
                 message: format!("preset not found or empty query: {preset_id}"),
             })?;
-        let mut site = external::SiteSearch::resolve(
-            self,
-            preset.as_ref().unwrap_or(&Value::Null),
-            params,
-            &query,
-        )?;
+        use crate::search_presets_and_ranking::preset_sources;
+        let mut selected = preset.clone().unwrap_or_default();
+        let source = preset_sources::select(&preset_sources::sites(&selected), params)?;
+        selected["providerId"] = json!(source);
+        let mut site = external::SiteSearch::resolve(self, &selected, params, &query)?;
         let config = self
             .local
             .try_dispatch(
                 "local_ranking.config.get",
-                &json!({ "presetId": preset_id }),
+                &json!({ "sourceId": source, "presetId": preset_id }),
             )?
             .map(|v| v["data"]["config"].clone())
             .unwrap_or(Value::Null);
@@ -113,7 +112,7 @@ impl VendorPixivService {
         let begin = self.local.try_dispatch(
             "local_ranking.run.begin",
             &json!({
-                "presetId": preset_id,
+                "sourceId": source, "presetId": preset_id,
                 "mode": params.get("mode").cloned().unwrap_or_else(|| json!("INCREMENTAL")),
                 "fromDate": params.get("fromDate").cloned().unwrap_or(Value::Null),
                 "toDate": params.get("toDate").cloned().unwrap_or(Value::Null),
@@ -184,7 +183,7 @@ impl VendorPixivService {
         let finish = |status: &str, reason: Option<&str>| {
             self.local.try_dispatch(
                 "local_ranking.run.finish",
-                &json!({ "presetId": preset_id, "runId": run_id, "status": status, "reason": reason }),
+                &json!({ "sourceId": source, "presetId": preset_id, "runId": run_id, "status": status, "reason": reason }),
             )
         };
 
@@ -198,7 +197,7 @@ impl VendorPixivService {
             if pages_done > 0
                 && !self
                     .local
-                    .with_conn(|c| external::is_current(c, preset_id, &run_id))?
+                    .with_conn(|c| external::is_current(c, preset_id, &run_id, &source))?
             {
                 return Ok(envelope(json!({"skipped":true})));
             }
@@ -209,6 +208,7 @@ impl VendorPixivService {
                 self.collect_pixiv_page(
                     method,
                     preset_id,
+                    &run_id,
                     &query,
                     &base,
                     &window,
@@ -235,7 +235,7 @@ impl VendorPixivService {
                     };
                     self.local.try_dispatch(
                         "local_ranking.run.pause_retry",
-                        &json!({ "presetId": preset_id, "runId": run_id, "reason": reason, "withRetry": retry }),
+                        &json!({ "sourceId": source, "presetId": preset_id, "runId": run_id, "reason": reason, "withRetry": retry }),
                     )?;
                     outcome = ("PAUSED", Some(reason));
                     break;
@@ -243,11 +243,12 @@ impl VendorPixivService {
             };
             if !self
                 .local
-                .with_conn(|c| external::is_current(c, preset_id, &run_id))?
+                .with_conn(|c| external::is_current(c, preset_id, &run_id, &source))?
             {
-                let current = self
-                    .local
-                    .try_dispatch("local_ranking.run.status", &json!({"presetId":preset_id}))?;
+                let current = self.local.try_dispatch(
+                    "local_ranking.run.status",
+                    &json!({"sourceId":source,"presetId":preset_id}),
+                )?;
                 return Ok(envelope(
                     json!({"skipped":true,"run":current.map(|r|r["data"]["run"].clone())}),
                 ));
@@ -258,7 +259,7 @@ impl VendorPixivService {
                 .local
                 .try_dispatch(
                     "local_ranking.run.checkpoint",
-                    &json!({ "presetId": preset_id, "runId": run_id, "newWorks": saved, "checkpoint": checkpoint }),
+                    &json!({ "sourceId": source, "presetId": preset_id, "runId": run_id, "newWorks": saved, "checkpoint": checkpoint }),
                 )?
                 .and_then(|v| v["data"]["status"].as_str().map(ToOwned::to_owned))
                 .unwrap_or_default();
@@ -290,7 +291,7 @@ impl VendorPixivService {
             self.local
                 .try_dispatch(
                     "local_ranking.run.status",
-                    &json!({ "presetId": preset_id }),
+                    &json!({ "sourceId": source, "presetId": preset_id }),
                 )?
                 .map(|v| v["data"]["run"].clone())
                 .unwrap_or(Value::Null)
@@ -303,11 +304,12 @@ impl VendorPixivService {
             .local
             .try_dispatch(
                 "local_ranking.list",
-                &json!({ "presetId": preset_id, "limit": 60 }),
+                &json!({ "sourceId": source, "presetId": preset_id, "limit": 60 }),
             )?
             .unwrap_or_else(|| json!({ "data": { "totalCount": saved_total, "items": [] } }));
         Ok(envelope(json!({
-            "presetId": preset_id,
+            "sourceId": source, "presetId": preset_id,
+            "presetTotal": self.local.with_conn(|c| preset_sources::count(c,preset_id,&preset_sources::stored(c,preset_id)?))?,
             "collectedThisRun": saved_total,
             "pagesThisRun": pages_done,
             "remainingWindows": checkpoint.windows.len(),
@@ -320,6 +322,7 @@ impl VendorPixivService {
         &self,
         method: &str,
         preset_id: &str,
+        run_id: &str,
         query: &str,
         base: &Value,
         window: &DateWindow,
@@ -382,8 +385,17 @@ impl VendorPixivService {
         let saved = if kept.is_empty() {
             0
         } else {
-            self.local
-                .upsert_collected_works_for_preset(preset_id, &kept)?
+            self.local.with_conn(|c| {
+                if !external::is_current(c, preset_id, run_id, "pixiv")? {
+                    return Ok(0);
+                }
+                crate::search_presets_and_ranking::upsert_collected_works_for_preset(
+                    c,
+                    preset_id,
+                    &kept,
+                    now_ms(),
+                )
+            })?
         };
         let next = cursor_from_next_url(data.next_url.as_deref());
         *checkpoint =

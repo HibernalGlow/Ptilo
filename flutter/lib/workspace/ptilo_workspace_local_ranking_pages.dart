@@ -3,6 +3,7 @@ part of 'ptilo_workspace_controller.dart';
 class _LocalRankingPages {
   int generation = 0;
   String? presetId;
+  String? sourceId;
   int offset = 0;
   int? collected;
   bool loading = false;
@@ -10,6 +11,14 @@ class _LocalRankingPages {
 }
 
 extension PtiloLocalRankingPages on PtiloWorkspaceController {
+  String rankingSiteFor(String presetId) {
+    final preset = searchPresets.where((p) => p.id == presetId).firstOrNull;
+    return (_rankingPages.presetId == presetId
+            ? _rankingPages.sourceId
+            : null) ??
+        ptiloCanonicalSiteKey(preset?.providerId);
+  }
+
   bool get loadingLocalRanking =>
       _rankingPages.loading &&
       _rankingPages.offset == 0 &&
@@ -82,6 +91,7 @@ extension PtiloLocalRankingPages on PtiloWorkspaceController {
       final filter = collectionFilterFor('local_ranking:$presetId');
       final res = await client.listLocalRankingWorksRust(
         presetId: presetId,
+        sourceId: pages.sourceId,
         sort: localRankingSort,
         keyword: localRankingKeyword,
         limit: limit,
@@ -114,14 +124,16 @@ extension PtiloLocalRankingPages on PtiloWorkspaceController {
         final seen = <String>{};
         localRankingItems = [
           for (final art in page)
-            if (seen.add(art.id)) art,
+            if (seen.add('${art.sourceId}:${art.id}')) art,
         ];
       } else {
-        final seen = {for (final art in localRankingItems) art.id};
+        final seen = {
+          for (final art in localRankingItems) '${art.sourceId}:${art.id}',
+        };
         localRankingItems = [
           ...localRankingItems,
           for (final art in page)
-            if (seen.add(art.id)) art,
+            if (seen.add('${art.sourceId}:${art.id}')) art,
         ];
       }
       if (open) {

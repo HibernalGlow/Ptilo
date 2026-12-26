@@ -364,6 +364,7 @@ class PtiloCollectionActiveFilterChips extends StatelessWidget {
     this.separateSort = false,
     this.inlineDimensions = const {},
     this.showReset = true,
+    this.inlineRow = false,
     this.onChanged,
   });
 
@@ -375,6 +376,7 @@ class PtiloCollectionActiveFilterChips extends StatelessWidget {
   final bool separateSort;
   final Set<String> inlineDimensions;
   final bool showReset;
+  final bool inlineRow;
   final VoidCallback? onChanged;
 
   @override
@@ -390,69 +392,80 @@ class PtiloCollectionActiveFilterChips extends StatelessWidget {
     if (chips.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
 
+    final children = [
+      if (filteredCount != null && totalCount != null)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: scheme.secondaryContainer,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            '$filteredCount / $totalCount',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: scheme.onSecondaryContainer,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      for (final (dimKey, label) in chips)
+        VenireSelectablePill(
+          key: ValueKey('ptilo_collection_chip_${scopeKey}_$dimKey'),
+          selected: true,
+          label: label,
+          minHeight: inlineRow ? 32 : null,
+          selectedColor: scheme.primaryContainer,
+          selectedForegroundColor: scheme.onPrimaryContainer,
+          trailing: GlyphIcon(
+            AppGlyphs.close,
+            size: 14,
+            color: scheme.onPrimaryContainer,
+          ),
+          onTap: () {
+            controller.updateCollectionFilter(
+              scopeKey,
+              (f) => f.clearDimension(dimKey),
+            );
+            onChanged?.call();
+          },
+        ),
+      if (showReset)
+        VenireSelectablePill(
+          key: ValueKey('ptilo_collection_reset_$scopeKey'),
+          selected: false,
+          icon: Icons.restart_alt_rounded,
+          label: t.ptilo.reset,
+          minHeight: inlineRow ? 32 : null,
+          onTap: () {
+            if (separateSort) {
+              controller.setCollectionFilter(
+                scopeKey,
+                PtiloUnifiedFilter(
+                  sort: filter.sort,
+                  sortRules: filter.sortRules,
+                  formulaWeights: filter.formulaWeights,
+                ),
+              );
+            } else {
+              controller.clearCollectionFilter(scopeKey);
+            }
+            onChanged?.call();
+          },
+        ),
+    ];
+
+    if (inlineRow) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: children,
+      );
+    }
     return Wrap(
       spacing: 6,
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (filteredCount != null && totalCount != null)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              '$filteredCount / $totalCount',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: scheme.onSecondaryContainer,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        for (final (dimKey, label) in chips)
-          VenireSelectablePill(
-            key: ValueKey('ptilo_collection_chip_${scopeKey}_$dimKey'),
-            selected: true,
-            label: label,
-            selectedColor: scheme.primaryContainer,
-            selectedForegroundColor: scheme.onPrimaryContainer,
-            trailing: GlyphIcon(
-              AppGlyphs.close,
-              size: 14,
-              color: scheme.onPrimaryContainer,
-            ),
-            onTap: () {
-              controller.updateCollectionFilter(
-                scopeKey,
-                (f) => f.clearDimension(dimKey),
-              );
-              onChanged?.call();
-            },
-          ),
-        if (showReset)
-          VenireSelectablePill(
-            key: ValueKey('ptilo_collection_reset_$scopeKey'),
-            selected: false,
-            icon: Icons.restart_alt_rounded,
-            label: t.ptilo.reset,
-            onTap: () {
-              if (separateSort) {
-                controller.setCollectionFilter(
-                  scopeKey,
-                  PtiloUnifiedFilter(
-                    sort: filter.sort,
-                    sortRules: filter.sortRules,
-                    formulaWeights: filter.formulaWeights,
-                  ),
-                );
-              } else {
-                controller.clearCollectionFilter(scopeKey);
-              }
-              onChanged?.call();
-            },
-          ),
-      ],
+      children: children,
     );
   }
 }

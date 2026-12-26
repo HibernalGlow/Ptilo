@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 pub(crate) mod external_works;
 mod favorite_tags;
 mod list_query;
+pub(crate) mod preset_sources;
 pub(crate) mod site_tags;
 mod sort;
 pub use favorite_tags::*;
@@ -225,24 +226,25 @@ pub fn try_dispatch_search_presets_and_ranking(
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .trim();
-            let site = external_works::stored_provider(conn, preset_id)?;
-            let affected = if site == "pixiv" {
-                conn.execute(
-                    "DELETE FROM ptilo_preset_collected_works WHERE presetId=?1",
-                    [preset_id],
-                )
-            } else {
-                conn.execute(
-                    "DELETE FROM ptilo_preset_site_works WHERE presetId=?1 AND sourceId=?2",
-                    params![preset_id, site],
-                )
+            let tx = conn.unchecked_transaction().map_err(sql_err)?;
+            let mut affected = 0;
+            for site in preset_sources::scope(&tx, preset_id, params)? {
+                affected += if site == "pixiv" {
+                    tx.execute(
+                        "DELETE FROM ptilo_preset_collected_works WHERE presetId=?1",
+                        [preset_id],
+                    )
+                } else {
+                    tx.execute(
+                        "DELETE FROM ptilo_preset_site_works WHERE presetId=?1 AND sourceId=?2",
+                        params![preset_id, site],
+                    )
+                }
+                .map_err(sql_err)?;
             }
-            .map_err(sql_err)?;
-            let _ = conn.execute(
-                "UPDATE ptilo_search_presets SET collectedCount = 0, updatedAt = ?2 WHERE id = ?1;",
-                params![preset_id, now_ms],
-            );
-            json!({ "ok": true, "data": { "presetId": preset_id, "deleted": affected } })
+            refresh_work_counts(&tx, preset_id, now_ms)?;
+            tx.commit().map_err(sql_err)?;
+            json!({ "ok": true, "data": { "presetId": preset_id, "deleted": affected, "presetTotal": preset_sources::count(conn,preset_id,&preset_sources::stored(conn,preset_id)?)? } })
         }
         _ => return Ok(None),
     };
@@ -325,13 +327,6 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
             updated_at,
             raw_json,
         ) = row.map_err(sql_err)?;
-        let actual_collected: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM ptilo_preset_collected_works WHERE presetId = ?1;",
-                params![&id],
-                |r| r.get(0),
-            )
-            .unwrap_or(stored_collected);
         let hide_ai = ai_filter.eq_ignore_ascii_case("HIDE_AI")
             || ai_filter.eq_ignore_ascii_case("exclude_ai")
             || ai_filter.eq_ignore_ascii_case("hide_ai");
@@ -348,11 +343,11 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
         let start_date = raw_str("startDate");
         let end_date = raw_str("endDate");
         let provider_id = external_works::provider(&raw);
-        let collected = if provider_id == "pixiv" {
-            actual_collected.max(stored_collected)
-        } else {
-            external_works::count(conn, &id, &provider_id)?
-        };
+        let providers = preset_sources::sites(&raw);
+        let mut collected = preset_sources::count(conn, &id, &providers)?;
+        if providers.len() == 1 && provider_id == "pixiv" {
+            collected = collected.max(stored_collected);
+        }
         let last_checked_at = raw
             .get("lastCheckedAt")
             .and_then(Value::as_i64)
@@ -364,6 +359,7 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
             "name": name,
             "query": query,
             "providerId": provider_id,
+            "providerIds": providers,
             "sort": normalize_search_sort(&sort),
             "searchTarget": search_target,
             "aiFilter": ai_filter,
@@ -478,18 +474,22 @@ pub fn upsert_search_preset(
         .or(existing_order)
         .unwrap_or(0);
     let mut raw_obj = obj.clone();
-    let previous = external_works::stored_provider(conn, &id)?;
+    let previous = preset_sources::stored(conn, &id)?;
     if !obj["providerId"].is_string() && !obj["sourceId"].is_string() {
-        raw_obj["providerId"] = json!(previous);
+        raw_obj["providerId"] = json!(previous[0]);
+        if !obj["providerIds"].is_array() {
+            raw_obj["providerIds"] = json!(previous);
+        }
     }
-    let source = external_works::provider(&raw_obj);
-    if source == "all_prisma" || source.is_empty() {
+    let providers = preset_sources::sites(&raw_obj);
+    if providers.iter().any(|s| s == "all_prisma" || s.is_empty()) {
         return Err(PtiloError::InvalidArgument {
-            message: "a preset requires a single site".into(),
+            message: "a preset requires concrete sites".into(),
         });
     }
-    raw_obj["providerId"] = json!(source);
-    if source != previous {
+    raw_obj["providerId"] = json!(providers[0]);
+    raw_obj["providerIds"] = json!(providers);
+    if providers != previous {
         collected = 0;
         raw_obj["lastCheckedAt"] = json!(0);
     }
@@ -530,8 +530,8 @@ pub fn upsert_search_preset(
             size_filter,
             min_bookmarks,
             i64::from(auto_check),
-            if previous == source { unread } else { 0 },
-            if previous == source { last_known } else { 0 },
+            if previous == providers { unread } else { 0 },
+            if previous == providers { last_known } else { 0 },
             collected,
             sort_order,
             raw_json,
@@ -549,8 +549,16 @@ pub fn load_collected_works_for_preset(
     preset_id: &str,
 ) -> Result<Vec<Value>, PtiloError> {
     let source = external_works::stored_provider(conn, preset_id)?;
+    load_site_works(conn, preset_id, &source)
+}
+
+fn load_site_works(
+    conn: &Connection,
+    preset_id: &str,
+    source: &str,
+) -> Result<Vec<Value>, PtiloError> {
     if source != "pixiv" {
-        return external_works::list(conn, preset_id, &source);
+        return external_works::list(conn, preset_id, source);
     }
     let mut stmt = match conn.prepare(
         "SELECT workId, title, authorId, authorName, previewUrl, pageCount, width, height, \
@@ -758,17 +766,7 @@ pub(crate) fn refresh_work_counts(
     preset_id: &str,
     now_ms: i64,
 ) -> Result<(), PtiloError> {
-    let source = external_works::stored_provider(conn, preset_id)?;
-    let total: i64 = if source == "pixiv" {
-        conn.query_row(
-            "SELECT COUNT(*) FROM ptilo_preset_collected_works WHERE presetId=?1",
-            [preset_id],
-            |r| r.get(0),
-        )
-        .map_err(sql_err)?
-    } else {
-        external_works::count(conn, preset_id, &source)?
-    };
+    let total = preset_sources::count(conn, preset_id, &preset_sources::stored(conn, preset_id)?)?;
     conn.execute(
         "UPDATE ptilo_search_presets SET collectedCount=?2, lastKnownCount=?2, updatedAt=?3 WHERE id=?1",
         params![preset_id,total,now_ms]

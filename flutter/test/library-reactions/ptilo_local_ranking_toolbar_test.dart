@@ -123,7 +123,12 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text(_preset.name), findsOneWidget);
       final card = find.byType(PtiloOverlayArtworkCard);
-      expect(tester.getTopLeft(card).dy, lessThan(width < 530 ? 190 : 145));
+      final hero = find.byKey(const ValueKey('ptilo_local_ranking_hero_bento'));
+      final firstContent = hero.evaluate().isNotEmpty ? hero : card;
+      expect(
+        tester.getTopLeft(firstContent).dy,
+        lessThan(width < 530 ? 190 : 145),
+      );
       for (final id in [
         'local_ranking_preset_strip_switch',
         'ptilo_local_ranking_collect_btn',

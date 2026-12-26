@@ -41,6 +41,9 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
         label: context.pawchiveStrings.creators,
         tooltip: context.pawchiveStrings.creatorDirectory,
         icon: const GlyphIcon(AppGlyphs.account, size: 18),
+        defaultPlacement: controller.activeSearchSourceId == 'pixiv'
+            ? PtiloHeaderItemPlacement.overflow
+            : PtiloHeaderItemPlacement.visible,
         onPressed: () =>
             openPtiloPawchiveCatalogBubble(context, controller.bubbles),
       ),

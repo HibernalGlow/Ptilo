@@ -8,6 +8,7 @@
 //! - Remote tag guard preventing accidental upload of Chinese translations
 
 pub mod cross_site;
+pub mod fuzzy;
 pub mod importer;
 pub mod manifest;
 pub mod models;

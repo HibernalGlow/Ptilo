@@ -26,15 +26,17 @@ Widget buildSearchMenu({
     itemsBuilder: (_) => items(),
     child: DecoratedBox(
       decoration: ShapeDecoration(
-        shape: const StadiumBorder(),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(VenireShapes.full),
+        ),
         color: highlighted
             ? colors.secondaryContainer
             : colors.surfaceContainer,
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 12),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
+          constraints: BoxConstraints(minHeight: compact ? 34 : 38),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -47,7 +49,13 @@ Widget buildSearchMenu({
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelLarge?.copyWith(color: fg),
+                  style: (compact
+                          ? theme.textTheme.labelMedium
+                          : theme.textTheme.labelLarge)
+                      ?.copyWith(
+                        color: fg,
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
               ),
               Icon(Icons.expand_more_rounded, color: fg, size: 16),
