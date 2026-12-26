@@ -277,7 +277,7 @@ void main() {
       expect(searchWs.single.metadata['query'], 'Unknown Artist');
       expect(
         searchWs.single.preferredWindowMode,
-        WorkspaceWindowMode.floating,
+        WorkspaceWindowMode.fullscreen,
       );
       expect(tester.takeException(), isNull);
     },

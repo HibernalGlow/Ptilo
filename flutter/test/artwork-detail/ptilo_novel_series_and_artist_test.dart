@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -6,10 +8,13 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_manga_series_section.
 import 'package:ptilo_flutter/features/detail/ptilo_artist_novel_series_section.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_novel_inspector.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_novel_external_open.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/workspace/ptilo_download_opener.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
@@ -367,5 +372,143 @@ void main() {
       );
       expect(commentsRect.top, greaterThan(startBtnRect.bottom));
     }
+  });
+
+  testWidgets('小说详情页支持桌面端系统默认/指定程序打开及移动端系统选择器打开', (tester) async {
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
+    );
+    addTearDown(controller.dispose);
+    final settingsStore = PtiloSettingsStore(client: controller.client);
+    addTearDown(settingsStore.dispose);
+    await settingsStore.hydrate();
+
+    final novel = _sampleNovel(id: 'novel:8801', title: '防波堤夜话');
+    controller.novelReadCache['novel:8801'] = const PtiloNovelRead(
+      id: 8801,
+      title: '防波堤夜话',
+      authorName: '灯塔作者',
+      text: '海风吹过旧堤岸，灯火在远方闪烁。',
+      seriesTitle: '防波堤物语',
+    );
+
+    final launched = <({String filePath, String mimeType, String? programPath, bool useChooser})>[];
+    final webOpened = <({String id, String? programPath})>[];
+
+    // 1. 桌面端模式：系统默认程序、选择并记住指定程序、浏览器打开原网页
+    await tester.pumpWidget(
+      _wrapTestApp(
+        Center(
+          child: PtiloNovelExternalOpenButton(
+            novel: novel,
+            controller: controller,
+            settingsStore: settingsStore,
+            supportsCustomProgramPath: true,
+            programPicker: () async => '/Applications/TextEdit.app',
+            fileLauncher: ({
+              required filePath,
+              required mimeType,
+              programPath,
+              required useChooser,
+            }) async {
+              launched.add((
+                filePath: filePath,
+                mimeType: mimeType,
+                programPath: programPath,
+                useChooser: useChooser,
+              ));
+              return const PtiloOpenOutcome.ok();
+            },
+            webLauncher: ({required novel, programPath}) async {
+              webOpened.add((id: novel.id, programPath: programPath));
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ptilo_novel_external_open_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ptilo_novel_external_open_default')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(launched.length, 1);
+    expect(launched.first.mimeType, 'text/plain');
+    expect(launched.first.programPath, isNull);
+    expect(launched.first.useChooser, isFalse);
+    final written = File(launched.first.filePath).readAsStringSync();
+    expect(written, contains('防波堤夜话'));
+    expect(written, contains('作者：灯塔作者'));
+    expect(written, contains('系列：防波堤物语'));
+    expect(written, contains('海风吹过旧堤岸'));
+
+    // 选择指定程序并记住
+    await tester.tap(find.byKey(const ValueKey('ptilo_novel_external_open_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ptilo_novel_external_pick_program')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(launched.length, 2);
+    expect(launched.last.programPath, '/Applications/TextEdit.app');
+    expect(
+      settingsStore.stringValue(kPtiloExternalNovelProgramSettingKey, ''),
+      '/Applications/TextEdit.app',
+    );
+
+    // 再次打开菜单时显示已记住程序与原网页项
+    await tester.tap(find.byKey(const ValueKey('ptilo_novel_external_open_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('用指定程序打开 (TextEdit)'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ptilo_novel_external_open_web')));
+    await tester.pumpAndSettle();
+    expect(webOpened.length, 1);
+    expect(webOpened.first.id, 'novel:8801');
+
+    // 2. 移动端模式：提供系统应用选择器打开
+    await tester.pumpWidget(
+      _wrapTestApp(
+        Center(
+          child: PtiloNovelExternalOpenButton(
+            novel: novel,
+            controller: controller,
+            settingsStore: settingsStore,
+            supportsCustomProgramPath: false,
+            fileLauncher: ({
+              required filePath,
+              required mimeType,
+              programPath,
+              required useChooser,
+            }) async {
+              launched.add((
+                filePath: filePath,
+                mimeType: mimeType,
+                programPath: programPath,
+                useChooser: useChooser,
+              ));
+              return const PtiloOpenOutcome.ok();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ptilo_novel_external_open_btn')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ptilo_novel_external_open_chooser')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('ptilo_novel_external_open_chooser')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(launched.last.useChooser, isTrue);
   });
 }

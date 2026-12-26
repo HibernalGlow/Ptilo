@@ -245,6 +245,53 @@ class PtiloDetailTranslationScope extends StatefulWidget {
     return mode.format(original, result.text, separator: separator);
   }
 
+  /// Reads the pure translated text (without bilingual formatting) from the
+  /// nearest [PtiloDetailTranslationScope] without registering a rebuild
+  /// dependency, suitable for event handlers (e.g. preset naming).
+  static String? translatedTextOf(
+    BuildContext context,
+    String original, {
+    PtiloTranslationContext kind = PtiloTranslationContext.tag,
+    String? knownTranslation,
+  }) {
+    final data = context.getInheritedWidgetOfExactType<_TranslationView>();
+    if (data == null || data.mode == PtiloTranslationDisplay.originalOnly) {
+      return null;
+    }
+    final result = data.controller._displayResult(
+      kind,
+      original,
+      knownTranslation,
+    );
+    final text = result.text?.trim();
+    return (text == null || text.isEmpty || text == original.trim())
+        ? null
+        : text;
+  }
+
+  /// Resolves the pure translated text for [original] through the shared
+  /// translation pipeline (route order, offline dictionary cache, official
+  /// translation, preferred/fallback engines, and session cache).
+  static Future<String?> resolveTranslation({
+    required PtiloCoreClient client,
+    required String original,
+    PtiloSettingsStore? settingsStore,
+    VenireSecureStore? secureStore,
+    PtiloTranslationContext kind = PtiloTranslationContext.tag,
+    String siteId = 'pixiv',
+    String source = 'ja',
+    String? officialTranslation,
+  }) => _resolveSingleTranslation(
+    client: client,
+    original: original,
+    settingsStore: settingsStore,
+    secureStore: secureStore,
+    kind: kind,
+    siteId: siteId,
+    source: source,
+    officialTranslation: officialTranslation,
+  );
+
   @override
   State<PtiloDetailTranslationScope> createState() =>
       _PtiloDetailTranslationState();

@@ -522,14 +522,27 @@ where
         }
         let dest_path = res["destFilePath"].as_str().unwrap_or("");
         let source_id = res["sourceId"].as_str().unwrap_or("");
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
         let _ = local.with_conn(|c| {
             c.execute(
                 "UPDATE ptilo_booru_downloads SET state = ?1, downloadedBytes = ?2, totalBytes = ?3, \
-                 errorMessage = ?4, destFilePath = CASE WHEN ?6 != '' THEN ?6 ELSE destFilePath END \
-                 WHERE canonicalKey = ?5;",
-                params![db_state, dl, tot, err, key, dest_path],
+                 errorMessage = ?4, destFilePath = CASE WHEN ?6 != '' THEN ?6 ELSE destFilePath END, \
+                 updatedAt = ?7 WHERE canonicalKey = ?5;",
+                params![db_state, dl, tot, err, key, dest_path, ts],
             )
             .map_err(sql_err)?;
+            if matches!(db_state, "COMPLETED" | "FAILED" | "CANCELLED") {
+                let _ = crate::booru_download_and_diag::record_history_from_task_key(
+                    c,
+                    key,
+                    ts,
+                    None,
+                    db_state == "COMPLETED",
+                );
+            }
             Ok(())
         });
         if matches!(st, "COMPLETED" | "SKIPPED") && !source_id.is_empty() && !dest_path.is_empty() {

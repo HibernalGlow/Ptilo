@@ -125,7 +125,7 @@ void main() {
     expect(channel.metadata, containsPair('chatTitle', 'Release channel'));
   });
 
-  test('selecting a saved Telegram search bubble opens it as floating', () {
+  test('selecting a saved Telegram search bubble keeps it fullscreen', () {
     final controller = PtiloWorkspaceController(client: rpc.client);
     addTearDown(controller.dispose);
 
@@ -138,10 +138,10 @@ void main() {
     controller.selectTelegramSearchBubble(bubble.workspaceId);
 
     expect(controller.bubbles.selectedWorkspaceId, bubble.workspaceId);
-    expect(controller.bubbles.windowMode, WorkspaceWindowMode.floating);
+    expect(controller.bubbles.windowMode, WorkspaceWindowMode.fullscreen);
     expect(
       controller.bubbles.activeWorkspace?.preferredWindowMode,
-      WorkspaceWindowMode.floating,
+      WorkspaceWindowMode.fullscreen,
     );
   });
 

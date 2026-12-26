@@ -12,30 +12,148 @@ Translations$ptilo$zh_CN ptiloContentStrings(BuildContext context) =>
     _strings(context);
 
 class PtiloDetailTranslateAction extends StatelessWidget {
-  const PtiloDetailTranslateAction({super.key, this.height});
+  const PtiloDetailTranslateAction({
+    super.key,
+    this.height,
+    this.size = ConnectedButtonSize.s,
+    this.compactIconOnly = false,
+  });
 
   final double? height;
+  final ConnectedButtonSize size;
+  final bool compactIconOnly;
+
+  List<VenireMoreMenuItem> _engineItems(
+    _TranslationView view,
+    Translations$ptilo$zh_CN strings,
+  ) => [
+    VenireMoreMenuItem(
+      label: strings.automatic,
+      subtitle: strings.automaticHint,
+      checked: view.automatic,
+      onPressed: view.controller._toggleAutomatic,
+    ),
+    VenireMoreMenuItem(
+      label: strings.settings,
+      icon: Icons.settings_outlined,
+      onPressed: view.controller._openSettings,
+    ),
+    for (final engine in _Engine.available)
+      if (engine == _Engine.indexTranslate)
+        VenireMoreMenuItem(
+          label: strings.indexTranslate,
+          checked: view.choice.engine == engine,
+          subtitle: view.choice.engine == engine ? view.choice.model.id : null,
+          subItems: [
+            for (final model in IndexTranslationModel.values)
+              VenireMoreMenuItem(
+                label: model.id,
+                checked: view.choice == (engine: engine, model: model),
+                onPressed: view.busy
+                    ? null
+                    : () => view.controller._choose(engine, model: model),
+              ),
+          ],
+        )
+      else
+        VenireMoreMenuItem(
+          label: engine.label(strings),
+          checked: view.choice.engine == engine,
+          onPressed: view.busy ? null : () => view.controller._choose(engine),
+        ),
+    if (view.showTranslated && view.failed && !view.busy)
+      VenireMoreMenuItem(
+        label: strings.original,
+        onPressed: view.controller._showOriginal,
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final view = context.dependOnInheritedWidgetOfExactType<_TranslationView>();
     if (view == null || !view.enabled) return const SizedBox.shrink();
     final strings = _strings(context);
+    final tooltip = view.mode == PtiloTranslationDisplay.originalOnly
+        ? strings.settings
+        : view.busy
+        ? strings.translating
+        : view.failed
+        ? strings.retry
+        : view.showTranslated
+        ? strings.original
+        : strings.translate;
+    if (compactIconOnly) {
+      final scheme = Theme.of(context).colorScheme;
+      final active = view.showTranslated && !view.failed;
+      final fg = active
+          ? scheme.onPrimaryContainer
+          : view.failed
+          ? scheme.error
+          : scheme.onSurfaceVariant;
+      final bg = active ? scheme.primaryContainer : Colors.transparent;
+      return Builder(
+        builder: (btnContext) {
+          void openEngineMenu() {
+            final box = btnContext.findRenderObject() as RenderBox?;
+            if (box == null || !box.hasSize) return;
+            final navBox =
+                Navigator.of(btnContext).context.findRenderObject()
+                    as RenderBox?;
+            final topLeft = box.localToGlobal(Offset.zero, ancestor: navBox);
+            showVenireAnchoredMenu(
+              context: btnContext,
+              anchorOf: () => topLeft & box.size,
+              placement: PopupPlacement.overAnchorEnd,
+              items: _engineItems(view, strings),
+            );
+          }
+
+          return Tooltip(
+            message: '$tooltip（长按切换引擎）',
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onSecondaryTap: openEngineMenu,
+              child: Material(
+                key: const ValueKey('ptilo_detail_translate'),
+                color: bg,
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: view.busy ? null : view.controller._toggle,
+                  onLongPress: openEngineMenu,
+                  child: SizedBox.square(
+                    dimension: 32,
+                    child: Center(
+                      child: view.busy
+                          ? const SizedBox.square(
+                              dimension: 15,
+                              child: LoadingIndicatorM3E(),
+                            )
+                          : VenireAutoGlyphIcon.fromIconData(
+                              view.failed
+                                  ? Icons.refresh_rounded
+                                  : Icons.translate_rounded,
+                              size: 18,
+                              color: fg,
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
     return ConnectedButtonGroup(
-      size: ConnectedButtonSize.s,
+      size: size,
       height: height,
       items: [
         ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_translate'),
-          tooltip: view.mode == PtiloTranslationDisplay.originalOnly
-              ? strings.settings
-              : view.busy
-              ? strings.translating
-              : view.failed
-              ? strings.retry
-              : view.showTranslated
-              ? strings.original
-              : strings.translate,
+          tooltip: tooltip,
           selected: view.showTranslated,
           enabled: !view.busy,
           icon: view.busy
@@ -52,52 +170,7 @@ class PtiloDetailTranslateAction extends StatelessWidget {
           key: const ValueKey('ptilo_detail_translation_engine'),
           tooltip: strings.engine,
           icon: const GlyphIcon(AppGlyphs.chevronDown),
-          menuItemsBuilder: (_) => [
-            VenireMoreMenuItem(
-              label: strings.automatic,
-              subtitle: strings.automaticHint,
-              checked: view.automatic,
-              onPressed: view.controller._toggleAutomatic,
-            ),
-            VenireMoreMenuItem(
-              label: strings.settings,
-              icon: Icons.settings_outlined,
-              onPressed: view.controller._openSettings,
-            ),
-            for (final engine in _Engine.available)
-              if (engine == _Engine.indexTranslate)
-                VenireMoreMenuItem(
-                  label: strings.indexTranslate,
-                  checked: view.choice.engine == engine,
-                  subtitle: view.choice.engine == engine
-                      ? view.choice.model.id
-                      : null,
-                  subItems: [
-                    for (final model in IndexTranslationModel.values)
-                      VenireMoreMenuItem(
-                        label: model.id,
-                        checked: view.choice == (engine: engine, model: model),
-                        onPressed: view.busy
-                            ? null
-                            : () =>
-                                  view.controller._choose(engine, model: model),
-                      ),
-                  ],
-                )
-              else
-                VenireMoreMenuItem(
-                  label: engine.label(strings),
-                  checked: view.choice.engine == engine,
-                  onPressed: view.busy
-                      ? null
-                      : () => view.controller._choose(engine),
-                ),
-            if (view.showTranslated && view.failed && !view.busy)
-              VenireMoreMenuItem(
-                label: strings.original,
-                onPressed: view.controller._showOriginal,
-              ),
-          ],
+          menuItemsBuilder: (_) => _engineItems(view, strings),
         ),
       ],
     );

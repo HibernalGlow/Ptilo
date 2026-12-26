@@ -36,6 +36,7 @@ class PtiloSceneContextMenuRegion extends StatefulWidget {
     this.onMuteWork,
     this.onScrollToTop,
     this.onOpenInBubble,
+    this.onShowMenu,
     required this.child,
   });
 
@@ -59,6 +60,7 @@ class PtiloSceneContextMenuRegion extends StatefulWidget {
 
   /// 在气泡中打开（插画/漫画进画师悬浮气泡、小说进阅读气泡）；为空不显示。
   final VoidCallback? onOpenInBubble;
+  final Future<void> Function(Offset? anchor)? onShowMenu;
   final Widget child;
 
   @override
@@ -81,6 +83,8 @@ class _PtiloSceneContextMenuRegionState
         : globalPos & const Size(1, 1);
 
     await PtiloContextMenuGuard.runExclusive(() async {
+      final customMenu = widget.onShowMenu;
+      if (customMenu != null) return customMenu(fromTouch ? null : globalPos);
       final resolvedUrl =
           (widget.artworkId != null && widget.artworkId!.isNotEmpty)
           ? 'https://www.pixiv.net/artworks/${widget.artworkId}'
@@ -183,7 +187,6 @@ class _PtiloSceneContextMenuRegionState
             ),
         ],
       );
-      return null;
     });
   }
 

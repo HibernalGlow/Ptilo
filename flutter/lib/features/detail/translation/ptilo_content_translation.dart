@@ -372,3 +372,101 @@ class _ContentBatch {
     }
   }
 }
+
+Future<String?> _resolveSingleTranslation({
+  required PtiloCoreClient client,
+  required String original,
+  PtiloSettingsStore? settingsStore,
+  VenireSecureStore? secureStore,
+  PtiloTranslationContext kind = PtiloTranslationContext.tag,
+  String siteId = 'pixiv',
+  String source = 'ja',
+  String? officialTranslation,
+}) async {
+  final clean = kind == PtiloTranslationContext.tag
+      ? ptiloSearchCleanTerm(original)
+      : original.trim();
+  if (clean.isEmpty) return null;
+
+  final rawPrefs = settingsStore != null
+      ? _TranslationPreferences.read(settingsStore)
+      : const _TranslationPreferences();
+  if (rawPrefs.originalOnly) return null;
+  final preferences = rawPrefs.forKind(kind);
+  final order = preferences.order(kind);
+  if (order.isEmpty) return null;
+
+  final target =
+      settingsStore?.stringValue('novelReader.translateTargetLang', 'zh-CN') ??
+      'zh-CN';
+  final known = officialTranslation?.trim();
+  final official = (known == null || known.isEmpty || known == clean)
+      ? null
+      : known;
+
+  final session = _sessions[client] ??= _TranslationSession();
+  final scope = ptiloResolveSearchDictionaryScope(siteId);
+  final work = (#ptiloContent, source, target);
+  final searchWork = (
+    ('search', scope.siteNamespace, scope.service ?? ''),
+    source,
+    target,
+  );
+  final plan = preferences.planKey(preferences.primary);
+
+  String? dictionary;
+  var dictionaryPending = order.contains(_Source.dictionary);
+  String? engine =
+      session.texts.peek((work, plan, clean))?.text ??
+      session.texts.peek((searchWork, plan, clean))?.text;
+  var enginePending = engine == null && order.contains(_Source.engine);
+
+  for (var pass = 0; pass < 3; pass++) {
+    final hit = _lookup(
+      order,
+      clean,
+      official: official,
+      dictionary: dictionary,
+      engine: engine,
+      dictionaryPending: dictionaryPending,
+      enginePending: enginePending,
+    );
+    if (hit.text != null) return hit.text;
+    if (hit.pending == null) return null;
+    if (hit.pending == _Source.dictionary) {
+      await PtiloSearchDictionaryCache.syncTerms(
+        client: client,
+        siteNamespace: scope.siteNamespace,
+        service: scope.service,
+        terms: [clean],
+      );
+      final snapshot = PtiloSearchDictionaryCache.resolveSnapshot(
+        client: client,
+        siteNamespace: scope.siteNamespace,
+        service: scope.service,
+        terms: [clean],
+      );
+      dictionary = snapshot.tagTranslations[clean];
+      dictionaryPending = false;
+    } else if (hit.pending == _Source.engine) {
+      try {
+        final translated = await session.resolve(
+          client: client,
+          texts: [clean],
+          work: work,
+          preferences: preferences,
+          choice: preferences.primary,
+          store:
+              secureStore ??
+              (settingsStore == null ? null : FlutterVenireSecureStore()),
+          credentials: {},
+        );
+        engine = translated.firstOrNull?.text;
+      } catch (_) {
+        engine = null;
+      }
+      enginePending = false;
+    }
+  }
+  return null;
+}

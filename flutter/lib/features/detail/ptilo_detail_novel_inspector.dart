@@ -10,6 +10,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_more_menu.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_novel_external_open.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -378,15 +379,10 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                VenireShapedButton(
-                  surface: VenireShapeSurface.mediaAccent,
-                  salt: 2,
-                  size: 40,
-                  tooltip: '打开阅读器',
-                  backgroundColor: scheme.surfaceContainerHigh,
-                  foregroundColor: scheme.onSurfaceVariant,
-                  onPressed: onStartReading,
-                  icon: const GlyphIcon(AppGlyphs.globe, size: 18),
+                PtiloNovelExternalOpenButton(
+                  novel: novel,
+                  controller: controller,
+                  settingsStore: settingsStore,
                 ),
                 const SizedBox(width: 6),
                 VenireShapedButton(
