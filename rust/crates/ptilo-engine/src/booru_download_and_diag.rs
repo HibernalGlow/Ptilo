@@ -9,6 +9,14 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 mod transfer;
 mod video_attachment;
+mod history;
+
+pub use history::{
+    DOWNLOAD_HISTORY_TABLES_SQL, DownloadHistoryRecord, archive_tasks_to_history,
+    clear_download_history, delete_download_history_entry, ensure_backfilled_download_history,
+    list_download_history, record_download_history_entry, record_history_from_task_key,
+};
+pub(crate) use history::parse_task_ids_param;
 
 pub use transfer::{
     execute_range_download, execute_range_download_with_credentials, part_file_for,
@@ -307,7 +315,12 @@ pub fn try_dispatch_booru_download_local(
             json!({ "ok": true, "data": { "canonicalKey": key, "deleted": deleted } })
         }
         "booru_download.clear_completed" => {
-            let removed = clear_completed_tasks(conn)?;
+            let source_filter = params
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty());
+            let task_ids = history::parse_task_ids_param(params);
+            let removed = clear_completed_tasks(conn, source_filter, task_ids.as_deref())?;
             json!({ "ok": true, "data": { "removedCount": removed } })
         }
         "booru.probe_url" => {
@@ -600,6 +613,31 @@ pub fn upsert_download_task(
         ],
     )
     .map_err(sql_err)?;
+    let state_upper = state.trim().to_ascii_uppercase();
+    if matches!(state_upper.as_str(), "RUNNING" | "QUEUED") {
+        shared_tasks::undismiss_shared_key(conn, canonical_key);
+    } else if matches!(state_upper.as_str(), "COMPLETED" | "FAILED" | "CANCELLED") {
+        let _ = history::record_download_history_entry(
+            conn,
+            history::DownloadHistoryRecord {
+                canonical_key,
+                source_id,
+                native_id,
+                source_display_name,
+                title,
+                media_url,
+                media_referer: None,
+                dest_file_path,
+                state: &state_upper,
+                downloaded_bytes,
+                total_bytes,
+                error_message,
+                timestamp_ms: now_ms,
+                cleared_at: None,
+                increment_completion: state_upper == "COMPLETED",
+            },
+        );
+    }
     Ok(())
 }
 
@@ -676,6 +714,9 @@ pub fn cancel_task_by_key(conn: &Connection, key: &str, now_ms: i64) -> Result<b
             params![now_ms, key],
         )
         .map_err(sql_err)?;
+    if affected > 0 {
+        let _ = history::record_history_from_task_key(conn, key, now_ms, None, false);
+    }
     Ok(affected > 0)
 }
 
@@ -702,11 +743,13 @@ pub fn retry_all_failed_tasks(conn: &Connection, now_ms: i64) -> Result<usize, P
 }
 
 pub fn delete_task_by_key(conn: &Connection, key: &str) -> Result<bool, PtiloError> {
+    let now_ms = now_unix_ms_local();
     if let Some(task) = get_task(conn, key)? {
         let dest = task["destFilePath"].as_str().unwrap_or("");
         if !dest.is_empty() {
             let _ = std::fs::remove_file(part_file_for(dest));
         }
+        let _ = history::record_history_from_task_key(conn, key, now_ms, Some(now_ms), false);
     }
     let affected = conn
         .execute(
@@ -720,19 +763,19 @@ pub fn delete_task_by_key(conn: &Connection, key: &str) -> Result<bool, PtiloErr
     let normalized = key.trim().to_ascii_lowercase();
     if !normalized.is_empty() {
         let mut dismissed = load_dismissed_shared_keys(conn);
-        dismissed.insert(normalized, now_unix_ms_local());
+        dismissed.insert(normalized, now_ms);
         let _ = save_dismissed_shared_keys(conn, &dismissed);
         return Ok(true);
     }
     Ok(false)
 }
 
-pub fn clear_completed_tasks(conn: &Connection) -> Result<usize, PtiloError> {
-    conn.execute(
-        "DELETE FROM ptilo_booru_downloads WHERE state = 'COMPLETED';",
-        [],
-    )
-    .map_err(sql_err)
+pub fn clear_completed_tasks(
+    conn: &Connection,
+    source_filter: Option<&str>,
+    task_ids: Option<&[String]>,
+) -> Result<usize, PtiloError> {
+    history::clear_completed_tasks_with_archive(conn, source_filter, task_ids)
 }
 
 fn get_task(conn: &Connection, key: &str) -> Result<Option<Value>, PtiloError> {
@@ -885,8 +928,9 @@ mod shared_merge_tests {
     fn merges_rossi_shared_downloads_with_tag_and_respects_dismissal() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(BOORU_DOWNLOAD_TABLES_SQL).unwrap();
+        conn.execute_batch(DOWNLOAD_HISTORY_TABLES_SQL).unwrap();
         conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS ptilo_settings_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+            "CREATE TABLE IF NOT EXISTS ptilo_settings_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updatedAt INTEGER NOT NULL DEFAULT 0);",
         )
         .unwrap();
 

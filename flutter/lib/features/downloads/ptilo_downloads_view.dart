@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide WidgetSpan;
+import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/core/ptilo_native_drag.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -9,11 +9,14 @@ import 'package:venire_shared_download/venire_shared_download.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_artwork_feed.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_feed_card_adapter.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_feed_layout_action.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_download_batch_actions.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_download_center_tools.dart';
+import 'package:ptilo_flutter/features/downloads/ptilo_download_history_widgets.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_download_path_planner_card.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_download_thumbnail.dart';
-import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_download_studio.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -66,11 +69,14 @@ enum _DownloadSiteFilter { currentSite, allSites, rossiOnly }
 class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
   final Set<String> _selectedTaskIds = <String>{};
   int _filterIndex = 0;
-  int _viewMode = 0;
   PtiloDownloadStatusGroup _statusGroup = PtiloDownloadStatusGroup.all;
   PtiloDownloadGrouping _grouping = PtiloDownloadGrouping.none;
   bool _showTemplateEditor = false;
   _DownloadSiteFilter _siteFilter = _DownloadSiteFilter.currentSite;
+  final TextEditingController _historySearchCtrl = TextEditingController();
+  String _historyQuery = '';
+  PtiloDownloadHistoryFileFilter _historyFileFilter =
+      PtiloDownloadHistoryFileFilter.all;
   StreamSubscription<void>? _sharedSiteSub;
   ({int running, int completed, int failed, Set<String> filteredIds})?
   _rustSummary;
@@ -80,6 +86,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
   void initState() {
     super.initState();
     widget.controller.refreshDownloadTasks();
+    widget.controller.refreshDownloadHistory();
     _sharedSiteSub = SharedDownloadSiteRegistry.instance.onChanged.listen((_) {
       if (!mounted) return;
       setState(() => _lastQueueSig = -1);
@@ -88,6 +95,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
 
   @override
   void dispose() {
+    _historySearchCtrl.dispose();
     _sharedSiteSub?.cancel();
     super.dispose();
   }
@@ -209,6 +217,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
     );
     if (sig == _lastQueueSig) return;
     _lastQueueSig = sig;
+    _rustSummary = null;
     try {
       final res = await widget.controller.client.summarizeDownloadQueueRust(
         stateFilter: stateFilter,
@@ -227,7 +236,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
       final ids = (res['filteredTaskIds'] as List<Object?>? ?? const [])
           .whereType<String>()
           .toSet();
-      if (!mounted) return;
+      if (!mounted || sig != _lastQueueSig) return;
       setState(() {
         _rustSummary = (
           running: (res['running'] as num?)?.toInt() ?? 0,
@@ -321,6 +330,48 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
       ptiloFilterDownloads(baseTasks, _statusGroup),
       _grouping,
     );
+    final siteHistory = _siteFilter == _DownloadSiteFilter.rossiOnly
+        ? const <PtiloDownloadHistoryItem>[]
+        : widget.controller.downloadHistoryForSite(
+            site,
+            lockedToSite: _siteFilter == _DownloadSiteFilter.currentSite,
+          );
+    final queryLower = _historyQuery.trim().toLowerCase();
+    final queriedHistory = queryLower.isEmpty
+        ? siteHistory
+        : [
+            for (final item in siteHistory)
+              if ([
+                item.title,
+                item.nativeId,
+                item.canonicalKey,
+                item.sourceDisplayName,
+                item.destFilePath,
+              ].join(' ').toLowerCase().contains(queryLower))
+                item,
+          ];
+    final historyExistingCount = queriedHistory
+        .where((item) => item.fileExists)
+        .length;
+    final historyMissingCount = queriedHistory
+        .where((item) => !item.fileExists)
+        .length;
+    final filteredHistory = [
+      for (final item in queriedHistory)
+        if (_historyFileFilter == PtiloDownloadHistoryFileFilter.exists
+            ? item.fileExists
+            : (_historyFileFilter == PtiloDownloadHistoryFileFilter.missing
+                  ? !item.fileExists
+                  : true))
+          item,
+    ];
+    final clearableCompletedTasks = tasks
+        .where((t) => t.status == 'completed' && !t.isFromRossi)
+        .toList(growable: false);
+    Future<void> refreshAll() => Future.wait([
+      c.refreshDownloadTasks(),
+      c.refreshDownloadHistory(),
+    ]);
     final centerLabels = ptiloDownloadCenterLabels();
 
     void openMergeSheet() {
@@ -375,6 +426,11 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
         label: '${t.ptilo.failed} ($failedCount)',
         iconBuilder: (_) => const GlyphIcon(AppGlyphs.error, size: 16),
       ),
+      PtiloHeaderTabOption<int>(
+        value: 4,
+        label: '${t.ptilo.download_history_tab} (${siteHistory.length})',
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.history, size: 16),
+      ),
     ];
 
     final groupingLabel = switch (_grouping) {
@@ -384,6 +440,13 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
     };
 
     final downloadActionSpecs = <PtiloHeaderActionSpec>[
+      ptiloFeedLayoutAction(
+        context,
+        controller: c,
+        destination: PtiloTopBarPageIds.downloads,
+        settingsStore: widget.settingsStore,
+        showTimeline: false,
+      ),
       PtiloHeaderActionSpec(
         id: 'openFolder',
         key: const ValueKey('downloads_open_folder_btn'),
@@ -391,19 +454,6 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
         buttonLabel: isPhone ? null : const Text('目录'),
         icon: const GlyphIcon(AppGlyphs.folder, fill: 1.0, size: 16),
         onPressed: () => c.openDownloadDirectory(),
-      ),
-      PtiloHeaderActionSpec(
-        id: 'viewMode',
-        label: _viewMode == 0 ? '切换作品画廊' : '切换任务卡片',
-        icon: VenireAutoGlyphIcon.fromIconData(
-          _viewMode == 0 ? Icons.grid_view_rounded : Icons.view_agenda_rounded,
-          size: 16,
-        ),
-        selected: _viewMode == 1,
-        defaultPlacement: isPhone
-            ? PtiloHeaderItemPlacement.overflow
-            : PtiloHeaderItemPlacement.visible,
-        onPressed: () => setState(() => _viewMode = _viewMode == 0 ? 1 : 0),
       ),
       PtiloHeaderActionSpec(
         id: 'grouping',
@@ -421,9 +471,9 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
         label: t.ptilo.refresh,
         icon: const GlyphIcon(AppGlyphs.refresh, size: 17),
         defaultPlacement: PtiloHeaderItemPlacement.overflow,
-        onPressed: c.refreshDownloadTasks,
+        onPressed: refreshAll,
       ),
-      if (failedCount > 0)
+      if (failedCount > 0 && _filterIndex != 4)
         PtiloHeaderActionSpec(
           id: 'retryAll',
           label: '全部重试',
@@ -431,13 +481,25 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
           icon: const GlyphIcon(AppGlyphs.reset, size: 16),
           onPressed: c.retryAllFailedDownloads,
         ),
-      if (completedCount > 0)
+      if (_filterIndex != 4 &&
+          _siteFilter != _DownloadSiteFilter.rossiOnly &&
+          clearableCompletedTasks.isNotEmpty)
         PtiloHeaderActionSpec(
           id: 'clearCompleted',
-          label: '清理已完成',
+          label: t.ptilo.download_center_clear_completed,
           icon: const GlyphIcon(AppGlyphs.broom, size: 16),
           defaultPlacement: PtiloHeaderItemPlacement.overflow,
-          onPressed: c.clearCompletedDownloads,
+          onPressed: () => confirmPtiloClearCompletedDownloads(
+            context,
+            completedCount: clearableCompletedTasks.length,
+            onConfirmed: () => c.clearCompletedDownloads(
+              taskIds:
+                  _siteFilter == _DownloadSiteFilter.currentSite &&
+                      !site.isMultiSource
+                  ? [for (final t in clearableCompletedTasks) t.taskId]
+                  : null,
+            ),
+          ),
         ),
       PtiloHeaderActionSpec(
         id: 'novelMerge',
@@ -484,7 +546,9 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        '${filteredTasks.length}/${tasks.length}',
+        _filterIndex == 4
+            ? '${filteredHistory.length}/${siteHistory.length}'
+            : '${filteredTasks.length}/${tasks.length}',
         style: textTheme.labelSmall?.copyWith(
           color: scheme.onSecondaryContainer,
           fontWeight: FontWeight.w700,
@@ -519,7 +583,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
             tasks.any((t) => t.statusGroup == PtiloDownloadStatusGroup.paused));
 
     return VenireTopEdgeRefresh(
-      onRefresh: c.refreshDownloadTasks,
+      onRefresh: refreshAll,
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -533,168 +597,240 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                   padH,
                   isPhone ? 8 : kPtiloDesktopHeaderInset,
                   padH,
-                  filteredTasks.isEmpty ? (isPhone ? 110 : 40) : 10,
+                  (_filterIndex == 4 ? filteredHistory.isEmpty : filteredTasks.isEmpty)
+                      ? (isPhone ? 110 : 40)
+                      : 10,
                 ),
                 sliver: SliverToBoxAdapter(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-              PtiloTopBarPageHost<int>(
-                pageId: PtiloTopBarPageIds.downloads,
-                settingsStore: widget.settingsStore,
-                showBrandBar: isPhone && hasBrandHost,
-                showBackButton: widget.showBackButton,
-                onBack: widget.onBack,
-                brandLeading: titleLeading,
-                desktopLeading: (isPhone && hasBrandHost)
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 12),
-                        child: PtiloWorkspaceTitleAnchor(child: titleLeading),
+                      PtiloTopBarPageHost<int>(
+                        pageId: PtiloTopBarPageIds.downloads,
+                        settingsStore: widget.settingsStore,
+                        showBrandBar: isPhone && hasBrandHost,
+                        showBackButton: widget.showBackButton,
+                        onBack: widget.onBack,
+                        brandLeading: titleLeading,
+                        desktopLeading: (isPhone && hasBrandHost)
+                            ? null
+                            : Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                  end: 12,
+                                ),
+                                child: PtiloWorkspaceTitleAnchor(
+                                  child: titleLeading,
+                                ),
+                              ),
+                        topBarBubble: widget.topBarBubble,
+                        onSync: widget.onSync,
+                        onOpenSettings: widget.onOpenSettings,
+                        onOpenSearch: widget.onOpenSearch,
+                        onSubmitSearch: widget.onSubmitSearch,
+                        onOpenQuickReview: widget.onOpenQuickReview,
+                        onRefresh: refreshAll,
+                        tabs: statusTabs,
+                        selectedTab: _filterIndex,
+                        onTabChanged: _selectFilter,
+                        pageActionSpecs: downloadActionSpecs,
+                        extraOverflowItems: batchOverflowItems,
+                        tabHeight: isPhone ? 36 : kPtiloConnectedTabHeight,
+                        actionHeight: isPhone ? 36 : kPtiloConnectedTabHeight,
+                        actionSize: isPhone
+                            ? ConnectedButtonSize.xs
+                            : ConnectedButtonSize.s,
+                        maxVisibleActions: isPhone ? 2 : 4,
                       ),
-                topBarBubble: widget.topBarBubble,
-                onSync: widget.onSync,
-                onOpenSettings: widget.onOpenSettings,
-                onOpenSearch: widget.onOpenSearch,
-                onSubmitSearch: widget.onSubmitSearch,
-                onOpenQuickReview: widget.onOpenQuickReview,
-                onRefresh: c.refreshDownloadTasks,
-                tabs: statusTabs,
-                selectedTab: _filterIndex,
-                onTabChanged: _selectFilter,
-                pageActionSpecs: downloadActionSpecs,
-                extraOverflowItems: batchOverflowItems,
-                tabHeight: isPhone ? 36 : kPtiloConnectedTabHeight,
-                actionHeight: isPhone ? 36 : kPtiloConnectedTabHeight,
-                actionSize: isPhone
-                    ? ConnectedButtonSize.xs
-                    : ConnectedButtonSize.s,
-                maxVisibleActions: isPhone ? 2 : 4,
-              ),
-              const SizedBox(height: 8),
-              if (!site.isMultiSource || hasRossiSite) ...[
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: ConnectedButtonGroup.singleSelect<_DownloadSiteFilter>(
-                    key: const ValueKey('downloads_site_filter_group'),
-                    size: ConnectedButtonSize.xs,
-                    height: 32,
-                    selected: _siteFilter,
-                    onChanged: (next) => setState(() {
-                      _siteFilter = next;
-                      _lastQueueSig = -1;
-                    }),
-                    options: [
-                      if (!site.isMultiSource)
-                        ConnectedButtonOption(
-                          value: _DownloadSiteFilter.currentSite,
-                          icon: const GlyphIcon(AppGlyphs.filter, size: 14),
-                          label: Text(
-                            isPhone ? site.displayName : '仅看 ${site.displayName}',
+                      const SizedBox(height: 8),
+                      if (!site.isMultiSource || hasRossiSite) ...[
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child:
+                              ConnectedButtonGroup.singleSelect<
+                                _DownloadSiteFilter
+                              >(
+                                key: const ValueKey(
+                                  'downloads_site_filter_group',
+                                ),
+                                size: ConnectedButtonSize.xs,
+                                height: 32,
+                                selected: _siteFilter,
+                                onChanged: (next) => setState(() {
+                                  _siteFilter = next;
+                                  _lastQueueSig = -1;
+                                }),
+                                options: [
+                                  if (!site.isMultiSource)
+                                    ConnectedButtonOption(
+                                      value: _DownloadSiteFilter.currentSite,
+                                      icon: const GlyphIcon(
+                                        AppGlyphs.filter,
+                                        size: 14,
+                                      ),
+                                      label: Text(
+                                        isPhone
+                                            ? site.displayName
+                                            : '仅看 ${site.displayName}',
+                                      ),
+                                    ),
+                                  const ConnectedButtonOption(
+                                    value: _DownloadSiteFilter.allSites,
+                                    icon: GlyphIcon(AppGlyphs.apps, size: 14),
+                                    label: Text('全部站点'),
+                                  ),
+                                  if (hasRossiSite && !site.isRossi)
+                                    ConnectedButtonOption(
+                                      value: _DownloadSiteFilter.rossiOnly,
+                                      icon: const GlyphIcon(
+                                        AppGlyphs.openBook,
+                                        size: 14,
+                                      ),
+                                      label: Text(
+                                        rossiBadgeCount > 0
+                                            ? 'Rossi 漫画 ($rossiBadgeCount)'
+                                            : 'Rossi 漫画',
+                                      ),
+                                    ),
+                                ],
+                              ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      PtiloDownloadCompactStatsBar(
+                        controller: c,
+                        labels: centerLabels,
+                        runningCount: runningCount,
+                        completedCount: completedCount,
+                        failedCount: failedCount,
+                        historyCount: siteHistory.length,
+                        selectedFilterIndex: _filterIndex,
+                        onSelectFilterIndex: _selectFilter,
+                        onOpenHistory: () => _selectFilter(4),
+                        grouping: _grouping,
+                        onCycleGrouping: _cycleGrouping,
+                      ),
+                      if (showActiveSubFilter) ...[
+                        const SizedBox(height: 6),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child:
+                              ConnectedButtonGroup.singleSelect<
+                                PtiloDownloadStatusGroup
+                              >(
+                                size: ConnectedButtonSize.xs,
+                                height: 30,
+                                selected: _statusGroup,
+                                onChanged: (g) =>
+                                    setState(() => _statusGroup = g),
+                                options: [
+                                  ConnectedButtonOption(
+                                    value: PtiloDownloadStatusGroup.all,
+                                    label: Text(centerLabels.all),
+                                  ),
+                                  ConnectedButtonOption(
+                                    value: PtiloDownloadStatusGroup.downloading,
+                                    label: Text(centerLabels.downloading),
+                                  ),
+                                  ConnectedButtonOption(
+                                    value: PtiloDownloadStatusGroup.waiting,
+                                    label: Text(centerLabels.waiting),
+                                  ),
+                                  ConnectedButtonOption(
+                                    value: PtiloDownloadStatusGroup.paused,
+                                    label: Text(centerLabels.paused),
+                                  ),
+                                ],
+                              ),
+                        ),
+                      ],
+                      VenireAutoSize(
+                        role: VenireMotionRole.surfaceBento,
+                        alignment: Alignment.topCenter,
+                        child: !_showTemplateEditor
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: PtiloDownloadPathPlannerCard(
+                                  template: c.downloadPathTemplate,
+                                  previousTemplate: c.previousPathTemplate,
+                                  settingsStore: widget.settingsStore,
+                                  onApply: (tpl) {
+                                    c.updateDownloadPathTemplate(tpl);
+                                    widget.settingsStore?.setValue(
+                                      'download.pathTemplate',
+                                      tpl,
+                                    );
+                                  },
+                                  onRollback: () {
+                                    c.rollbackDownloadPathTemplate();
+                                    widget.settingsStore?.setValue(
+                                      'download.pathTemplate',
+                                      c.downloadPathTemplate,
+                                    );
+                                  },
+                                ),
+                              ),
+                      ),
+                      if (_filterIndex == 4) ...[
+                        const SizedBox(height: 8),
+                        PtiloDownloadHistoryControls(
+                          searchController: _historySearchCtrl,
+                          query: _historyQuery,
+                          onSearchChanged: (value) =>
+                              setState(() => _historyQuery = value),
+                          fileFilter: _historyFileFilter,
+                          onFileFilterChanged: (next) =>
+                              setState(() => _historyFileFilter = next),
+                          totalCount: queriedHistory.length,
+                          existingCount: historyExistingCount,
+                          missingCount: historyMissingCount,
+                          onClearHistory: () => confirmPtiloClearDownloadHistory(
+                            context,
+                            recordCount: queriedHistory.length,
+                            onConfirmed: () => c.clearDownloadHistory(
+                              taskIds:
+                                  _siteFilter == _DownloadSiteFilter.currentSite ||
+                                      queryLower.isNotEmpty
+                                  ? [for (final item in queriedHistory) item.taskId]
+                                  : null,
+                            ),
                           ),
                         ),
-                      const ConnectedButtonOption(
-                        value: _DownloadSiteFilter.allSites,
-                        icon: GlyphIcon(AppGlyphs.apps, size: 14),
-                        label: Text('全部站点'),
-                      ),
-                      if (hasRossiSite && !site.isRossi)
-                        ConnectedButtonOption(
-                          value: _DownloadSiteFilter.rossiOnly,
-                          icon: const GlyphIcon(AppGlyphs.openBook, size: 14),
-                          label: Text(
-                            rossiBadgeCount > 0
-                                ? 'Rossi 漫画 ($rossiBadgeCount)'
-                                : 'Rossi 漫画',
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              PtiloDownloadCompactStatsBar(
-                controller: c,
-                labels: centerLabels,
-                runningCount: runningCount,
-                completedCount: completedCount,
-                failedCount: failedCount,
-                selectedFilterIndex: _filterIndex,
-                onSelectFilterIndex: _selectFilter,
-                grouping: _grouping,
-                onCycleGrouping: _cycleGrouping,
-              ),
-              if (showActiveSubFilter) ...[
-                const SizedBox(height: 6),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: ConnectedButtonGroup.singleSelect<
-                    PtiloDownloadStatusGroup
-                  >(
-                    size: ConnectedButtonSize.xs,
-                    height: 30,
-                    selected: _statusGroup,
-                    onChanged: (g) => setState(() => _statusGroup = g),
-                    options: [
-                      ConnectedButtonOption(
-                        value: PtiloDownloadStatusGroup.all,
-                        label: Text(centerLabels.all),
-                      ),
-                      ConnectedButtonOption(
-                        value: PtiloDownloadStatusGroup.downloading,
-                        label: Text(centerLabels.downloading),
-                      ),
-                      ConnectedButtonOption(
-                        value: PtiloDownloadStatusGroup.waiting,
-                        label: Text(centerLabels.waiting),
-                      ),
-                      ConnectedButtonOption(
-                        value: PtiloDownloadStatusGroup.paused,
-                        label: Text(centerLabels.paused),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              VenireAutoSize(
-                role: VenireMotionRole.surfaceBento,
-                alignment: Alignment.topCenter,
-                child: !_showTemplateEditor
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: PtiloDownloadPathPlannerCard(
-                          template: c.downloadPathTemplate,
-                          previousTemplate: c.previousPathTemplate,
-                          settingsStore: widget.settingsStore,
-                          onApply: (tpl) {
-                            c.updateDownloadPathTemplate(tpl);
-                            widget.settingsStore?.setValue(
-                              'download.pathTemplate',
-                              tpl,
-                            );
-                          },
-                          onRollback: () {
-                            c.rollbackDownloadPathTemplate();
-                            widget.settingsStore?.setValue(
-                              'download.pathTemplate',
-                              c.downloadPathTemplate,
-                            );
-                          },
-                        ),
-                      ),
-              ),
-                      if (filteredTasks.isEmpty) ...[
+                      ] else if (filteredTasks.isEmpty) ...[
                         const SizedBox(height: 10),
                         VenireSurfaceCard(
                           padding: EdgeInsets.zero,
                           child: Padding(
                             padding: const EdgeInsets.all(24),
                             child: Center(
-                              child: Text(
-                                t
-                                    .ptilo
-                                    .no_download_tasks_yet_tap_download_original_on_an_artwork_card_or_detail_page,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    t
+                                        .ptilo
+                                        .no_download_tasks_yet_tap_download_original_on_an_artwork_card_or_detail_page,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  if (siteHistory.isNotEmpty) ...[
+                                    const SizedBox(height: 12),
+                                    FilledButton.tonalIcon(
+                                      key: const ValueKey(
+                                        'downloads_empty_open_history_btn',
+                                      ),
+                                      onPressed: () => _selectFilter(4),
+                                      icon: const GlyphIcon(
+                                        AppGlyphs.history,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        t.ptilo.download_history_empty_shortcut(
+                                          count: siteHistory.length,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           ),
@@ -704,7 +840,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                   ),
                 ),
               ),
-              if (filteredTasks.isNotEmpty && _viewMode == 1)
+              if (_filterIndex == 4)
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
                     padH,
@@ -712,170 +848,11 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                     padH,
                     isPhone ? 110 : 40,
                   ),
-                  sliver: SliverGrid.builder(
-                    addAutomaticKeepAlives: false,
-                    itemCount: filteredTasks.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: isPhone ? 2 : 4,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 0.78,
-                    ),
-                    itemBuilder: (context, idx) {
-                    final task = filteredTasks[idx];
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onSecondaryTapUp: (details) => showPtiloDownloadTaskMenu(
-                        context,
-                        controller: c,
-                        task: task,
-                        labels: centerLabels,
-                        onOpenDetail: () => _openTaskDetail(task),
-                        onOpenInRossi: _rossiActionForTask(context, task),
-                        anchorPosition: details.globalPosition,
-                      ),
-                      child: Material(
-                        color: scheme.surfaceContainerLow,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: InkWell(
-                          onTap: () => _openTaskDetail(task),
-                          onLongPress: () => showPtiloDownloadTaskMenu(
-                            context,
-                            controller: c,
-                            task: task,
-                            labels: centerLabels,
-                            onOpenDetail: () => _openTaskDetail(task),
-                            onOpenInRossi: _rossiActionForTask(context, task),
-                          ),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              PtiloDownloadThumbnail(
-                                task: task,
-                                client: c.client,
-                                cacheWidth: 360,
-                                placeholder: Center(
-                                  child: VenireAutoGlyphIcon.fromIconData(
-                                    task.status == 'failed'
-                                        ? Icons.error_outline_rounded
-                                        : Icons.download_rounded,
-                                    size: 32,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                              if (task.isFromRossi || task.tags.isNotEmpty)
-                                Positioned(
-                                  top: 6,
-                                  left: 6,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: scheme.tertiaryContainer
-                                          .withValues(alpha: 0.92),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      task.tags.isNotEmpty
-                                          ? task.tags.first
-                                          : 'Rossi 下载',
-                                      style: textTheme.labelSmall?.copyWith(
-                                        color: scheme.onTertiaryContainer,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 10,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              Positioned(
-                                top: 6,
-                                right: 6,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (task.outputPath.isNotEmpty)
-                                      _GalleryOverlayActionButton(
-                                        tooltip: centerLabels.open,
-                                        icon: const GlyphIcon(
-                                          AppGlyphs.openExternal,
-                                          size: 14,
-                                          color: Colors.white,
-                                        ),
-                                        onPressed: () => c.openDownloadedFile(
-                                          task.outputPath,
-                                        ),
-                                      ),
-                                    const SizedBox(width: 4),
-                                    _GalleryOverlayActionButton(
-                                      tooltip: '更多操作',
-                                      icon: const Icon(
-                                        Icons.more_horiz_rounded,
-                                        size: 15,
-                                        color: Colors.white,
-                                      ),
-                                      onPressed: () =>
-                                          showPtiloDownloadTaskMenu(
-                                            context,
-                                            controller: c,
-                                            task: task,
-                                            labels: centerLabels,
-                                            onOpenDetail: () =>
-                                                _openTaskDetail(task),
-                                            onOpenInRossi: _rossiActionForTask(
-                                              context,
-                                              task,
-                                            ),
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                child: Container(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    10,
-                                    20,
-                                    10,
-                                    8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        Colors.transparent,
-                                        Colors.black.withValues(alpha: 0.76),
-                                      ],
-                                    ),
-                                  ),
-                                  child: Text(
-                                    task.title.isNotEmpty
-                                        ? task.title
-                                        : '#${task.workId}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                    },
+                  sliver: PtiloDownloadHistorySliver(
+                    controller: c,
+                    items: filteredHistory,
+                    onOpenDetail: (item) =>
+                        _openTaskDetail(item.toTaskSummary()),
                   ),
                 )
               else if (filteredTasks.isNotEmpty)
@@ -886,42 +863,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                     padH,
                     isPhone ? 110 : 40,
                   ),
-                  sliver: SliverGrid.builder(
-                    addAutomaticKeepAlives: false,
-                    itemCount: filteredTasks.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: isPhone ? 1 : 2,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 10,
-                      mainAxisExtent: 150,
-                    ),
-                    itemBuilder: (context, idx) {
-                    final task = filteredTasks[idx];
-                    final card = PtiloDownloadTaskCard(
-                      task: task,
-                      client: c.client,
-                      onOpenDetail: () => _openTaskDetail(task),
-                      onTogglePause: () => c.togglePauseDownload(task.taskId),
-                      onCancel: () => c.cancelDownload(task.taskId),
-                      onRetry: () => c.retryDownloadTask(task.taskId),
-                      onOpenPath: () => c.openDownloadDirectory(
-                        specificPath: task.outputPath,
-                      ),
-                      onOpenFile: () => c.openDownloadedFile(task.outputPath),
-                      onDelete: () => c.deleteDownloadTask(task.taskId),
-                      onMoreMenu: (anchorPosition) => showPtiloDownloadTaskMenu(
-                        context,
-                        controller: c,
-                        task: task,
-                        labels: centerLabels,
-                        onOpenDetail: () => _openTaskDetail(task),
-                        onOpenInRossi: _rossiActionForTask(context, task),
-                        anchorPosition: anchorPosition,
-                      ),
-                    );
-                      return wrapDownloadDrag(task.status, task.outputPath, card);
-                    },
-                  ),
+                  sliver: _buildFeed(context, filteredTasks, centerLabels),
                 ),
             ],
           ),
@@ -929,31 +871,76 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
       ),
     );
   }
-}
 
-class _GalleryOverlayActionButton extends StatelessWidget {
-  const _GalleryOverlayActionButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-  });
+  Widget _buildFeed(
+    BuildContext context,
+    List<PtiloDownloadTaskSummary> tasks,
+    PtiloDownloadCenterLabels labels,
+  ) {
+    final c = widget.controller;
+    // 重试或多次下载同一作品时，菜单和进度始终指向对应任务。
+    final byArtwork =
+        Map<PtiloArtworkItem, PtiloDownloadTaskSummary>.identity();
+    for (final task in tasks) {
+      byArtwork[c.downloadFeedArtwork(task)] = task;
+    }
 
-  final String tooltip;
-  final Widget icon;
-  final VoidCallback onPressed;
+    Future<void> openMenu(PtiloDownloadTaskSummary task, Offset? anchor) =>
+        showPtiloDownloadTaskMenu(
+          context,
+          controller: c,
+          task: task,
+          labels: labels,
+          onOpenDetail: () => _openTaskDetail(task),
+          onOpenInRossi: _rossiActionForTask(context, task),
+          anchorPosition: anchor,
+        );
 
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.black.withValues(alpha: 0.56),
-        shape: const CircleBorder(),
-        child: InkWell(
-          onTap: onPressed,
-          child: SizedBox(width: 28, height: 28, child: Center(child: icon)),
-        ),
-      ),
+    Widget statusAction(PtiloArtworkItem art) {
+      final task = byArtwork[art]!;
+      final label = switch (task.statusGroup) {
+        PtiloDownloadStatusGroup.waiting => labels.waiting,
+        PtiloDownloadStatusGroup.paused => labels.paused,
+        PtiloDownloadStatusGroup.failed => labels.failed,
+        PtiloDownloadStatusGroup.completed => labels.downloaded,
+        _ => '${(task.progress.clamp(0, 1) * 100).round()}%',
+      };
+      return ActionChip(
+        key: ValueKey('downloads_status_${task.taskId}'),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        avatar: const Icon(Icons.more_horiz_rounded, size: 16),
+        visualDensity: VisualDensity.compact,
+        onPressed: () => openMenu(task, null),
+      );
+    }
+
+    return buildPtiloArtworkFeedSliver(
+      controller: c,
+      destination: PtiloTopBarPageIds.downloads,
+      sourcePrefix: 'downloads',
+      items: byArtwork.keys.toList(growable: false),
+      keyOf: (art) => ValueKey('downloads_task_${byArtwork[art]!.taskId}'),
+      onOpenDetail: (art) => _openTaskDetail(byArtwork[art]!),
+      onOpenArtist: c.openArtistBubble,
+      rankActionOf: statusAction,
+      headerWidgetOf: (art) =>
+          Align(alignment: Alignment.centerRight, child: statusAction(art)),
+      adapterOf: (art) {
+        final task = byArtwork[art]!;
+        return PtiloFeedCardAdapter(
+          preview: (fit, onImageSize) => PtiloDownloadThumbnail(
+            task: task,
+            client: c.client,
+            cacheWidth: 720,
+            fit: fit,
+            onImageSize: onImageSize,
+            placeholder: const Center(child: Icon(Icons.image_outlined)),
+          ),
+          showMenu: (anchor) => openMenu(task, anchor),
+          wrapDrag: (child) =>
+              wrapDownloadDrag(task.status, task.outputPath, child),
+        );
+      },
     );
   }
 }

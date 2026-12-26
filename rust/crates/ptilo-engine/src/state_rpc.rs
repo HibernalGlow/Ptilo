@@ -535,6 +535,9 @@ fn persist_host_operation(
                 params![now_ms, task_id],
             )
             .map_err(sql_err)?;
+            let _ = crate::booru_download_and_diag::record_history_from_task_key(
+                conn, task_id, now_ms, None, false,
+            );
         }
         HostOperation::CompleteDownload {
             task_id,
@@ -549,6 +552,9 @@ fn persist_host_operation(
                 params![dl, now_ms, task_id],
             )
             .map_err(sql_err)?;
+            let _ = crate::booru_download_and_diag::record_history_from_task_key(
+                conn, task_id, now_ms, None, true,
+            );
         }
         HostOperation::FailDownload { task_id, error } => {
             conn.execute(
@@ -557,8 +563,19 @@ fn persist_host_operation(
                 params![error, now_ms, task_id],
             )
             .map_err(sql_err)?;
+            let _ = crate::booru_download_and_diag::record_history_from_task_key(
+                conn, task_id, now_ms, None, false,
+            );
         }
         HostOperation::ClearFinishedDownloads => {
+            let _ = crate::booru_download_and_diag::archive_tasks_to_history(
+                conn,
+                &["COMPLETED", "CANCELLED"],
+                None,
+                None,
+                now_ms,
+                true,
+            );
             conn.execute(
                 "DELETE FROM ptilo_booru_downloads WHERE state IN ('COMPLETED', 'CANCELLED');",
                 [],

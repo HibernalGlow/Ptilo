@@ -21,11 +21,22 @@ pub(super) fn save_dismissed_shared_keys(
 ) -> Result<(), PtiloError> {
     let serialized = serde_json::to_string(map).unwrap_or_else(|_| "{}".to_string());
     conn.execute(
-        "INSERT OR REPLACE INTO ptilo_settings_kv (key, value) VALUES (?1, ?2);",
-        params![DISMISSED_SHARED_KEYS_SETTING, serialized],
+        "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES (?1, ?2, ?3);",
+        params![DISMISSED_SHARED_KEYS_SETTING, serialized, now_unix_ms_local()],
     )
     .map_err(sql_err)?;
     Ok(())
+}
+
+pub(super) fn undismiss_shared_key(conn: &Connection, canonical_key: &str) {
+    let normalized = canonical_key.trim().to_ascii_lowercase();
+    if normalized.is_empty() {
+        return;
+    }
+    let mut dismissed = load_dismissed_shared_keys(conn);
+    if dismissed.remove(&normalized).is_some() {
+        let _ = save_dismissed_shared_keys(conn, &dismissed);
+    }
 }
 
 pub(super) fn now_unix_ms_local() -> i64 {

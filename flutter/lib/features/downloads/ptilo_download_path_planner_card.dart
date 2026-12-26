@@ -310,7 +310,7 @@ class _PtiloDownloadPathPlannerCardState
     bool isPhone,
   ) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         M3EShapeContainer(
           kind: M3EShapeKind.clover4Leaf,
@@ -330,19 +330,17 @@ class _PtiloDownloadPathPlannerCardState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Flexible(
-                    child: Text(
-                      ptiloL10n(context, '下载路径规划器', 'Download Path Planner'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tt.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                  Text(
+                    ptiloL10n(context, '下载路径规划器', 'Download Path Planner'),
+                    style: tt.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(width: 8),
                   AnimatedContainer(
                     duration: context
                         .venireMotionRole(VenireMotionRole.microEffect)
@@ -374,15 +372,13 @@ class _PtiloDownloadPathPlannerCardState
                   ),
                 ],
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 ptiloL10n(
                   context,
                   '点选变量标签即可拼接目录与文件名，移动端无需手敲花括号',
                   'Tap variable pills to compose folders & filenames effortlessly',
                 ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
                 style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
@@ -583,36 +579,69 @@ class _PtiloDownloadPathPlannerCardState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(
-                ptiloL10n(context, '路径结构编排', 'Path Structure Composer'),
-                style: tt.labelMedium?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              const Spacer(),
-              Text(
-                selectedToken == null
-                    ? ptiloL10n(
-                        context,
-                        '点选标签排序或删除',
-                        'Tap any chip to reorder or remove',
-                      )
-                    : ptiloL10n(
-                        context,
-                        '已选中第 ${_selectedIndex! + 1} 项 · 点击下方标签将紧随插入',
-                        'Selected #${_selectedIndex! + 1} · next tap inserts after',
-                      ),
-                style: tt.labelSmall?.copyWith(
-                  color: selectedToken == null
-                      ? scheme.onSurfaceVariant
-                      : scheme.primary,
-                  fontWeight: selectedToken == null
-                      ? FontWeight.w500
-                      : FontWeight.w700,
+          if (isPhone)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ptiloL10n(context, '路径结构编排', 'Path Structure Composer'),
+                  style: tt.labelMedium?.copyWith(fontWeight: FontWeight.w800),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(height: 2),
+                Text(
+                  selectedToken == null
+                      ? ptiloL10n(
+                          context,
+                          '点选标签排序或删除',
+                          'Tap any chip to reorder or remove',
+                        )
+                      : ptiloL10n(
+                          context,
+                          '已选中第 ${_selectedIndex! + 1} 项 · 点击下方标签将紧随插入',
+                          'Selected #${_selectedIndex! + 1} · next tap inserts after',
+                        ),
+                  style: tt.labelSmall?.copyWith(
+                    color: selectedToken == null
+                        ? scheme.onSurfaceVariant
+                        : scheme.primary,
+                    fontWeight: selectedToken == null
+                        ? FontWeight.w500
+                        : FontWeight.w700,
+                  ),
+                ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                Text(
+                  ptiloL10n(context, '路径结构编排', 'Path Structure Composer'),
+                  style: tt.labelMedium?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const Spacer(),
+                Text(
+                  selectedToken == null
+                      ? ptiloL10n(
+                          context,
+                          '点选标签排序或删除',
+                          'Tap any chip to reorder or remove',
+                        )
+                      : ptiloL10n(
+                          context,
+                          '已选中第 ${_selectedIndex! + 1} 项 · 点击下方标签将紧随插入',
+                          'Selected #${_selectedIndex! + 1} · next tap inserts after',
+                        ),
+                  style: tt.labelSmall?.copyWith(
+                    color: selectedToken == null
+                        ? scheme.onSurfaceVariant
+                        : scheme.primary,
+                    fontWeight: selectedToken == null
+                        ? FontWeight.w500
+                        : FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
           const SizedBox(height: 10),
           if (_tokens.isEmpty)
             Container(

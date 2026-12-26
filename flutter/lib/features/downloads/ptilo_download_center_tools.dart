@@ -4,6 +4,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_flutter/features/downloads/ptilo_download_batch_actions.dart';
+import 'package:ptilo_flutter/features/downloads/ptilo_download_history_widgets.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
@@ -160,8 +161,10 @@ class PtiloDownloadCompactStatsBar extends StatefulWidget {
     required this.runningCount,
     required this.completedCount,
     required this.failedCount,
+    this.historyCount = 0,
     required this.selectedFilterIndex,
     required this.onSelectFilterIndex,
+    this.onOpenHistory,
     required this.grouping,
     required this.onCycleGrouping,
   });
@@ -171,8 +174,10 @@ class PtiloDownloadCompactStatsBar extends StatefulWidget {
   final int runningCount;
   final int completedCount;
   final int failedCount;
+  final int historyCount;
   final int selectedFilterIndex;
   final ValueChanged<int> onSelectFilterIndex;
+  final VoidCallback? onOpenHistory;
   final PtiloDownloadGrouping grouping;
   final VoidCallback onCycleGrouping;
 
@@ -261,85 +266,107 @@ class _PtiloDownloadCompactStatsBarState
       );
     }
 
+    final pills = <Widget>[
+      metricPill(
+        icon: Icons.downloading_rounded,
+        text: '进行中 ${widget.runningCount}',
+        bg: widget.selectedFilterIndex == 1 || widget.runningCount > 0
+            ? scheme.primaryContainer
+            : scheme.surfaceContainerHigh,
+        fg: widget.selectedFilterIndex == 1 || widget.runningCount > 0
+            ? scheme.onPrimaryContainer
+            : scheme.onSurfaceVariant,
+        onTap: () => widget.onSelectFilterIndex(
+          widget.selectedFilterIndex == 1 ? 0 : 1,
+        ),
+      ),
+      metricPill(
+        icon: Icons.download_done_rounded,
+        text: '已完成 ${widget.completedCount}',
+        bg: widget.selectedFilterIndex == 2
+            ? scheme.secondaryContainer
+            : scheme.surfaceContainerHigh,
+        fg: widget.selectedFilterIndex == 2
+            ? scheme.onSecondaryContainer
+            : scheme.onSurfaceVariant,
+        onTap: () => widget.onSelectFilterIndex(
+          widget.selectedFilterIndex == 2 ? 0 : 2,
+        ),
+      ),
+      if (widget.failedCount > 0 || widget.selectedFilterIndex == 3)
+        metricPill(
+          icon: Icons.error_outline_rounded,
+          text: '${l.failed} ${widget.failedCount}',
+          bg: scheme.errorContainer,
+          fg: scheme.onErrorContainer,
+          onTap: () => widget.onSelectFilterIndex(
+            widget.selectedFilterIndex == 3 ? 0 : 3,
+          ),
+        ),
+      if (widget.historyCount > 0 && widget.onOpenHistory != null)
+        metricPill(
+          key: const ValueKey('ptilo_download_history_pill'),
+          icon: Icons.history_rounded,
+          text: t.ptilo.download_history_stats_pill(count: widget.historyCount),
+          bg: widget.selectedFilterIndex == 4
+              ? scheme.secondaryContainer
+              : scheme.surfaceContainerHigh,
+          fg: widget.selectedFilterIndex == 4
+              ? scheme.onSecondaryContainer
+              : scheme.onSurfaceVariant,
+          onTap: widget.onOpenHistory,
+        ),
+      metricPill(
+        key: const ValueKey('ptilo_download_speed_chip'),
+        icon: Icons.speed_rounded,
+        text: '${ptiloFormatBytes(speedBytes)}/s',
+        bg: speedBytes > 0
+            ? scheme.tertiaryContainer
+            : scheme.surfaceContainerLow,
+        fg: speedBytes > 0
+            ? scheme.onTertiaryContainer
+            : scheme.onSurfaceVariant,
+      ),
+      FutureBuilder<int>(
+        future: _storage,
+        builder: (_, s) => metricPill(
+          icon: Icons.sd_storage_outlined,
+          text: s.hasData
+              ? ptiloFormatBytes(s.data!)
+              : ptiloFormatBytes(downloadedBytes),
+          bg: scheme.surfaceContainerLow,
+          fg: scheme.onSurfaceVariant,
+        ),
+      ),
+      metricPill(
+        icon: Icons.view_agenda_outlined,
+        text: groupingLabel,
+        bg: widget.grouping != PtiloDownloadGrouping.none
+            ? scheme.secondaryContainer
+            : scheme.surfaceContainerLow,
+        fg: widget.grouping != PtiloDownloadGrouping.none
+            ? scheme.onSecondaryContainer
+            : scheme.onSurfaceVariant,
+        onTap: widget.onCycleGrouping,
+      ),
+    ];
+
+    if (MediaQuery.sizeOf(context).width < 600) {
+      return Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: pills,
+      );
+    }
+
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          metricPill(
-            icon: Icons.downloading_rounded,
-            text: '进行中 ${widget.runningCount}',
-            bg: widget.selectedFilterIndex == 1 || widget.runningCount > 0
-                ? scheme.primaryContainer
-                : scheme.surfaceContainerHigh,
-            fg: widget.selectedFilterIndex == 1 || widget.runningCount > 0
-                ? scheme.onPrimaryContainer
-                : scheme.onSurfaceVariant,
-            onTap: () => widget.onSelectFilterIndex(
-              widget.selectedFilterIndex == 1 ? 0 : 1,
-            ),
-          ),
-          const SizedBox(width: 6),
-          metricPill(
-            icon: Icons.download_done_rounded,
-            text: '已完成 ${widget.completedCount}',
-            bg: widget.selectedFilterIndex == 2
-                ? scheme.secondaryContainer
-                : scheme.surfaceContainerHigh,
-            fg: widget.selectedFilterIndex == 2
-                ? scheme.onSecondaryContainer
-                : scheme.onSurfaceVariant,
-            onTap: () => widget.onSelectFilterIndex(
-              widget.selectedFilterIndex == 2 ? 0 : 2,
-            ),
-          ),
-          if (widget.failedCount > 0 || widget.selectedFilterIndex == 3) ...[
-            const SizedBox(width: 6),
-            metricPill(
-              icon: Icons.error_outline_rounded,
-              text: '${l.failed} ${widget.failedCount}',
-              bg: scheme.errorContainer,
-              fg: scheme.onErrorContainer,
-              onTap: () => widget.onSelectFilterIndex(
-                widget.selectedFilterIndex == 3 ? 0 : 3,
-              ),
-            ),
+          for (var i = 0; i < pills.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            pills[i],
           ],
-          const SizedBox(width: 6),
-          metricPill(
-            key: const ValueKey('ptilo_download_speed_chip'),
-            icon: Icons.speed_rounded,
-            text: '${ptiloFormatBytes(speedBytes)}/s',
-            bg: speedBytes > 0
-                ? scheme.tertiaryContainer
-                : scheme.surfaceContainerLow,
-            fg: speedBytes > 0
-                ? scheme.onTertiaryContainer
-                : scheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 6),
-          FutureBuilder<int>(
-            future: _storage,
-            builder: (_, s) => metricPill(
-              icon: Icons.sd_storage_outlined,
-              text: s.hasData
-                  ? ptiloFormatBytes(s.data!)
-                  : ptiloFormatBytes(downloadedBytes),
-              bg: scheme.surfaceContainerLow,
-              fg: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: 6),
-          metricPill(
-            icon: Icons.view_agenda_outlined,
-            text: groupingLabel,
-            bg: widget.grouping != PtiloDownloadGrouping.none
-                ? scheme.secondaryContainer
-                : scheme.surfaceContainerLow,
-            fg: widget.grouping != PtiloDownloadGrouping.none
-                ? scheme.onSecondaryContainer
-                : scheme.onSurfaceVariant,
-            onTap: widget.onCycleGrouping,
-          ),
         ],
       ),
     );
@@ -408,6 +435,7 @@ class _PtiloDownloadCenterToolbarState
         .length;
     final downloadedBytes = tasks.fold<int>(0, (s, t) => s + t.downloadedBytes);
     final failed = count(PtiloDownloadStatusGroup.failed);
+    final completedCount = count(PtiloDownloadStatusGroup.completed);
     final filters = <(PtiloDownloadStatusGroup, String)>[
       (PtiloDownloadStatusGroup.all, l.all),
       (PtiloDownloadStatusGroup.downloading, l.downloading),
@@ -515,7 +543,13 @@ class _PtiloDownloadCenterToolbarState
                 ),
                 MenuItemButton(
                   leadingIcon: const GlyphIcon(AppGlyphs.broom),
-                  onPressed: c.clearCompletedDownloads,
+                  onPressed: completedCount > 0
+                      ? () => confirmPtiloClearCompletedDownloads(
+                          context,
+                          completedCount: completedCount,
+                          onConfirmed: c.clearCompletedDownloads,
+                        )
+                      : null,
                   child: Text(l.clearCompleted),
                 ),
               ],
@@ -545,6 +579,10 @@ Future<void> showPtiloDownloadTaskMenu(
 }) async {
   final error = task.errorMessage?.trim() ?? '';
   final canRetry = task.status == 'failed' || task.status == 'cancelled';
+  final paused = task.statusGroup == PtiloDownloadStatusGroup.paused;
+  final canControl = task.isActive || paused;
+  final toggleLabel = paused ? t.ptilo.start : t.ptilo.x_video_pause;
+  final toggleIcon = paused ? AppGlyphs.play : AppGlyphs.pause;
   final hasPath = task.outputPath.isNotEmpty;
 
   Future<void> copyPath() async {
@@ -627,11 +665,29 @@ Future<void> showPtiloDownloadTaskMenu(
           leading: const GlyphIcon(AppGlyphs.copy, size: 18),
           onPressed: hasPath ? () => copyPath() : null,
         ),
+        if (canControl) ...[
+          VenireMoreMenuItem(
+            label: toggleLabel,
+            leading: GlyphIcon(toggleIcon, size: 18),
+            onPressed: () => controller.togglePauseDownload(task.taskId),
+          ),
+          VenireMoreMenuItem(
+            label: labels.cancel,
+            icon: Icons.cancel_outlined,
+            onPressed: () => controller.cancelDownload(task.taskId),
+          ),
+        ],
         if (canRetry)
           VenireMoreMenuItem(
             label: '重试下载',
             leading: const GlyphIcon(AppGlyphs.reset, size: 18),
             onPressed: () => controller.retryDownloadTask(task.taskId),
+          ),
+        if (task.statusGroup == PtiloDownloadStatusGroup.completed)
+          VenireMoreMenuItem(
+            label: t.ptilo.download_center_redownload,
+            leading: const GlyphIcon(AppGlyphs.download, size: 18),
+            onPressed: () => controller.redownloadTask(task, context: context),
           ),
         VenireMoreMenuItem(
           label: labels.deleteRecord,
@@ -716,12 +772,35 @@ Future<void> showPtiloDownloadTaskMenu(
                 enabled: hasPath,
                 onTap: () => run(copyPath),
               ),
+              if (canControl) ...[
+                ListTile(
+                  leading: GlyphIcon(toggleIcon),
+                  title: Text(toggleLabel),
+                  onTap: () =>
+                      run(() => controller.togglePauseDownload(task.taskId)),
+                ),
+                ListTile(
+                  leading: const VenireAutoGlyphIcon.fromIconData(
+                    Icons.cancel_outlined,
+                  ),
+                  title: Text(labels.cancel),
+                  onTap: () => run(() => controller.cancelDownload(task.taskId)),
+                ),
+              ],
               if (canRetry)
                 ListTile(
                   leading: const GlyphIcon(AppGlyphs.reset),
                   title: const Text('重试下载'),
                   onTap: () =>
                       run(() => controller.retryDownloadTask(task.taskId)),
+                ),
+              if (task.statusGroup == PtiloDownloadStatusGroup.completed)
+                ListTile(
+                  leading: const GlyphIcon(AppGlyphs.download),
+                  title: Text(t.ptilo.download_center_redownload),
+                  onTap: () => run(
+                    () => controller.redownloadTask(task, context: context),
+                  ),
                 ),
               ListTile(
                 leading: const VenireAutoGlyphIcon.fromIconData(

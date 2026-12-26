@@ -69,7 +69,11 @@ pub(super) fn enqueue_one(
     let key = video_slot.as_ref().map_or(requested_key.clone(), |slot| {
         format!("{source_id}:{native_id}:{slot}")
     });
-    if let Some(existing) = get_task(conn, &key)? {
+    let force_redownload = p
+        .get("forceRedownload")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if !force_redownload && let Some(existing) = get_task(conn, &key)? {
         let st = existing["state"].as_str().unwrap_or("");
         if st != "FAILED" && st != "CANCELLED" {
             return Ok((false, existing));
@@ -115,6 +119,7 @@ pub(super) fn enqueue_one(
         ],
     )
     .map_err(sql_err)?;
+    shared_tasks::undismiss_shared_key(conn, &key);
     let task = get_task(conn, &key)?.unwrap_or_else(|| json!({ "canonicalKey": key }));
     Ok((true, task))
 }

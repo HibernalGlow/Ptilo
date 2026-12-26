@@ -763,7 +763,42 @@ pub fn try_dispatch_extended_with_dict(
             envelope(json!({ "taskId": key, "deleted": deleted }))
         }
         "tasks.clear_completed" => {
-            let removed = crate::booru_download_and_diag::clear_completed_tasks(conn)?;
+            let source_filter = params
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty());
+            let task_ids = crate::booru_download_and_diag::parse_task_ids_param(params);
+            let removed = crate::booru_download_and_diag::clear_completed_tasks(
+                conn,
+                source_filter,
+                task_ids.as_deref(),
+            )?;
+            envelope(json!({ "removedCount": removed }))
+        }
+        "tasks.history.list" => {
+            let data = crate::booru_download_and_diag::list_download_history(conn, params)?;
+            envelope(data)
+        }
+        "tasks.history.delete" => {
+            let key = params
+                .get("taskId")
+                .or_else(|| params.get("canonicalKey"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let deleted = crate::booru_download_and_diag::delete_download_history_entry(conn, key)?;
+            envelope(json!({ "taskId": key, "deleted": deleted }))
+        }
+        "tasks.history.clear" => {
+            let source_filter = params
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty());
+            let task_ids = crate::booru_download_and_diag::parse_task_ids_param(params);
+            let removed = crate::booru_download_and_diag::clear_download_history(
+                conn,
+                source_filter,
+                task_ids.as_deref(),
+            )?;
             envelope(json!({ "removedCount": removed }))
         }
         _ => return Ok(None),

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'package:ptilo_flutter/features/downloads/ptilo_download_history_widgets.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_sources_mixin.dart';
 
@@ -249,18 +251,35 @@ class _PtiloBulkDownloadManagerPanelState
     }
   }
 
+  int get _completedQueueCount => _queueTasks
+      .where((t) => '${t['state'] ?? ''}'.toUpperCase() == 'COMPLETED')
+      .length;
+
   Future<void> _clearCompleted() async {
-    try {
-      await widget.controller.client.transport.invoke(
-        'booru_download.clear_completed',
-      );
-      if (widget.controller.stateStore.revision > 0) {
+    final completedCount = _completedQueueCount;
+    if (completedCount <= 0) return;
+    await confirmPtiloClearCompletedDownloads(
+      context,
+      completedCount: completedCount,
+      onConfirmed: () async {
         try {
-          await widget.controller.stateStore.clearFinishedDownloads();
-        } catch (_) {}
-      }
-      await _refreshQueue();
-    } catch (_) {}
+          await widget.controller.client.transport.invoke(
+            'booru_download.clear_completed',
+          );
+          await _refreshQueue();
+          await widget.controller.refreshDownloadHistory();
+          return completedCount;
+        } catch (e) {
+          if (mounted) {
+            setState(() {
+              _statusMessage = '队列操作失败：$e';
+              _statusIsError = true;
+            });
+          }
+          return 0;
+        }
+      },
+    );
   }
 
   @override
@@ -713,9 +732,9 @@ class _PtiloBulkDownloadManagerPanelState
             children: [
               TextButton.icon(
                 key: const ValueKey('ptilo_bulk_clear_completed_btn'),
-                onPressed: _clearCompleted,
+                onPressed: _completedQueueCount > 0 ? _clearCompleted : null,
                 icon: const GlyphIcon(AppGlyphs.broom, size: 18),
-                label: const Text('清理已完成'),
+                label: Text(t.ptilo.download_center_clear_completed),
               ),
               const Spacer(),
               OutlinedButton.icon(

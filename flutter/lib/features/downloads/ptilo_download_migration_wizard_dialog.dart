@@ -48,14 +48,14 @@ class _PtiloDownloadMigrationWizardDialogState
   FreyaMigrationReport? _report;
 
   List<FreyaDownloadRootEntry> get _eligibleTargets => widget.snapshot.roots
-      .where((r) => r.kind == FreyaDownloadRootKind.fsPath)
+      .where((r) => r.kind == FreyaDownloadRootKind.fsPath && r.permissionOk)
       .toList(growable: false);
 
   @override
   void initState() {
     super.initState();
     final active = widget.snapshot.activeRoot;
-    if (active != null && active.kind == FreyaDownloadRootKind.fsPath) {
+    if (active != null && _eligibleTargets.contains(active)) {
       _targetRootId = active.rootId;
     } else if (_eligibleTargets.isNotEmpty) {
       _targetRootId = _eligibleTargets.first.rootId;
@@ -71,6 +71,7 @@ class _PtiloDownloadMigrationWizardDialogState
     if (_targetRootId.isEmpty) return;
     setState(() {
       _loadingPlan = true;
+      _plan = null;
       _error = null;
       _report = null;
     });
@@ -164,7 +165,8 @@ class _PtiloDownloadMigrationWizardDialogState
           if (_report == null || !_report!.completed)
             FilledButton.icon(
               key: const ValueKey('download_migration_execute_btn'),
-              onPressed: (_executing || _loadingPlan || _targetRootId.isEmpty)
+              onPressed:
+                  (_executing || _loadingPlan || (_plan?.fileCount ?? 0) == 0)
                   ? null
                   : _executeMigration,
               icon: _executing
@@ -210,7 +212,7 @@ class _PtiloDownloadMigrationWizardDialogState
                     key: ValueKey('migration_target_${root.rootId}'),
                     selected: _targetRootId == root.rootId,
                     label: Text(root.label),
-                    onSelected: _executing
+                    onSelected: _executing || _loadingPlan
                         ? null
                         : (selected) {
                             if (!selected) return;
@@ -235,7 +237,7 @@ class _PtiloDownloadMigrationWizardDialogState
                       'Clean source files after verification',
                     ),
                   ),
-                  onSelected: _executing
+                  onSelected: _executing || _loadingPlan
                       ? null
                       : (v) {
                           setState(() => _deleteSourceAfterVerify = v);
@@ -288,6 +290,12 @@ class _PtiloDownloadMigrationWizardDialogState
                       ),
                     ),
                     const SizedBox(height: 6),
+                    if (_plan!.fileCount == 0)
+                      Text(
+                        ptiloSettingTranslations(context)
+                            .ptilo
+                            .download_migration_no_files,
+                      ),
                     Text(
                       '${_plan!.sourceDir}  →  ${_plan!.targetDir}',
                       style: tt.bodySmall?.copyWith(

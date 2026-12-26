@@ -15,12 +15,16 @@ class PtiloDownloadThumbnail extends StatefulWidget {
     required this.client,
     required this.placeholder,
     this.cacheWidth = 240,
+    this.fit = BoxFit.cover,
+    this.onImageSize,
   });
 
   final PtiloDownloadTaskSummary task;
   final PtiloCoreClient? client;
   final Widget placeholder;
   final int cacheWidth;
+  final BoxFit fit;
+  final ValueChanged<Size>? onImageSize;
 
   static const _imageExts = {'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'};
 
@@ -57,6 +61,37 @@ class PtiloDownloadThumbnail extends StatefulWidget {
 
 class _PtiloDownloadThumbnailState extends State<PtiloDownloadThumbnail> {
   late Future<File?> _local;
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  ImageProvider? _observed;
+
+  // 与 Image 共用同一次解码，首帧到达后把真实宽高交给瀑布流。
+  void _observeSize(ImageProvider provider) {
+    if (_observed == provider || widget.onImageSize == null) return;
+    _detach();
+    _observed = provider;
+    _stream = provider.resolve(ImageConfiguration.empty);
+    _listener = ImageStreamListener((info, _) {
+      final image = info.image;
+      final size = Size(image.width.toDouble(), image.height.toDouble());
+      info.dispose();
+      _detach();
+      if (mounted) widget.onImageSize?.call(size);
+    }, onError: (_, _) => _detach());
+    _stream!.addListener(_listener!);
+  }
+
+  void _detach() {
+    if (_listener != null) _stream?.removeListener(_listener!);
+    _listener = null;
+    _stream = null;
+  }
+
+  @override
+  void dispose() {
+    _detach();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -69,6 +104,8 @@ class _PtiloDownloadThumbnailState extends State<PtiloDownloadThumbnail> {
     super.didUpdateWidget(old);
     if (old.task.outputPath != widget.task.outputPath ||
         old.task.status != widget.task.status) {
+      _detach();
+      _observed = null;
       _local = PtiloDownloadThumbnail.resolveLocalImage(widget.task.outputPath);
     }
   }
@@ -79,7 +116,8 @@ class _PtiloDownloadThumbnailState extends State<PtiloDownloadThumbnail> {
     return PtiloAsyncImage(
       url: url,
       client: widget.client,
-      fit: BoxFit.cover,
+      fit: widget.fit,
+      onImageSize: widget.onImageSize,
       isThumbnail: true,
       fallbackIcon: Icons.image_outlined,
     );
@@ -92,10 +130,15 @@ class _PtiloDownloadThumbnailState extends State<PtiloDownloadThumbnail> {
       builder: (context, snap) {
         final file = snap.data;
         if (file != null) {
-          return Image.file(
-            file,
-            fit: BoxFit.cover,
-            cacheWidth: widget.cacheWidth,
+          final provider = ResizeImage.resizeIfNeeded(
+            widget.cacheWidth,
+            null,
+            FileImage(file),
+          );
+          _observeSize(provider);
+          return Image(
+            image: provider,
+            fit: widget.fit,
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => _network(),
           );

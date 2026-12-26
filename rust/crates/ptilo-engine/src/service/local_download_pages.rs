@@ -458,12 +458,16 @@ impl VendorPixivService {
                             )
                             .map(|m| m.len() as i64)
                             .unwrap_or(0);
+                            let ts = current_unix_ms();
                             let _ = self.local.with_conn(|c| {
                                 c.execute(
                                     "UPDATE ptilo_booru_downloads SET state = 'FAILED', downloadedBytes = ?1, errorMessage = ?2, updatedAt = ?3 WHERE canonicalKey = ?4;",
-                                    rusqlite::params![part_len, err_msg, current_unix_ms(), key],
+                                    rusqlite::params![part_len, err_msg, ts, key],
                                 )
                                 .map_err(storage_error)?;
+                                let _ = crate::booru_download_and_diag::record_history_from_task_key(
+                                    c, key, ts, None, false,
+                                );
                                 Ok(())
                             });
                         }
@@ -471,12 +475,16 @@ impl VendorPixivService {
                     }
                 };
                 if let Some(ref key) = canonical_key {
+                    let ts = current_unix_ms();
                     let _ = self.local.with_conn(|c| {
                         c.execute(
                             "UPDATE ptilo_booru_downloads SET state = 'COMPLETED', downloadedBytes = ?1, totalBytes = ?2, destFilePath = ?3, errorMessage = NULL, updatedAt = ?4 WHERE canonicalKey = ?5;",
-                            rusqlite::params![downloaded as i64, total.max(downloaded) as i64, dest, current_unix_ms(), key],
+                            rusqlite::params![downloaded as i64, total.max(downloaded) as i64, dest, ts, key],
                         )
                         .map_err(storage_error)?;
+                        let _ = crate::booru_download_and_diag::record_history_from_task_key(
+                            c, key, ts, None, true,
+                        );
                         Ok(())
                     });
                 }
