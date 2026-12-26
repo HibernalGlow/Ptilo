@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_notifications/venire_notifications.dart';
 
 PtiloArtworkItem _art(
   String id, {
@@ -274,6 +275,7 @@ void main() {
   testWidgets('画师工作区「一键应用到该画师全部作品」需二次确认并支持 5 秒撤销', (
     tester,
   ) async {
+    addTearDown(VenireToastOverlayController.instance.resetForTest);
     const artistId = 'artist:123';
     final controller = PtiloWorkspaceController(
       client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
@@ -353,7 +355,8 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey('ptilo_artist_apply_all_confirm_btn')),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(
       reactionStore
@@ -377,7 +380,8 @@ void main() {
     );
     expect(controller.isArtworkKept(work2), isTrue);
 
-    // 5s Undo reverts work1 to ['heart'] and work2 to unkept & empty.
+    // 5s Undo reverts work1 to ['heart'] and work2 to unkept & empty via notification toast.
+    expect(find.byType(VenireToastCard), findsOneWidget);
     await tester.tap(find.text(t.ptilo.reaction_undo));
     await tester.pumpAndSettle();
 

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ptilo_contracts::PtiloError;
 use ptilo_storage::{
-    KeepFlagRow, ReactionEmojiRow, ReactionRow, ReactionSubject, SavedViewRow,
+    KeepFlagRow, ReactionEmojiRow, ReactionRatingRow, ReactionRow, ReactionSubject, SavedViewRow,
     SqliteReactionRepository, ensure_reactions_schema_and_seed,
 };
 use rusqlite::{Connection, OptionalExtension, params};
@@ -15,6 +15,7 @@ pub fn load_emoji_reactions_value(conn: &Connection) -> Result<Value, PtiloError
         return Ok(json!({
             "emojis": [],
             "reactions": [],
+            "ratings": [],
             "keepFlags": [],
             "savedViews": [],
         }));
@@ -26,11 +27,17 @@ pub fn load_emoji_reactions_value(conn: &Connection) -> Result<Value, PtiloError
         .filter(|row| !(row.builtin && row.updated_at == 0 && row.deleted_at.is_none()))
         .collect();
     let reactions = repo.list_all_reactions(true)?;
+    let ratings = if has_table(conn, "ptilo_reaction_ratings") {
+        repo.list_all_ratings(true)?
+    } else {
+        Vec::new()
+    };
     let keep_flags = repo.list_keep_flags(true)?;
     let saved_views = repo.list_saved_views(true)?;
     Ok(json!({
         "emojis": emojis,
         "reactions": reactions,
+        "ratings": ratings,
         "keepFlags": keep_flags,
         "savedViews": saved_views,
     }))
@@ -100,6 +107,28 @@ pub fn restore_emoji_reactions(
         }
     }
 
+    let mut active_artwork_ratings: Vec<ReactionRatingRow> = Vec::new();
+    if let Some(arr) = obj.get("ratings").and_then(Value::as_array) {
+        for raw in arr {
+            let Ok(row) = serde_json::from_value::<ReactionRatingRow>(raw.clone()) else {
+                continue;
+            };
+            if row.subject_key.trim().is_empty() {
+                continue;
+            }
+            if let Some(cur) = repo.get_rating_row(row.subject_type, &row.subject_key)?
+                && cur.updated_at > row.updated_at
+            {
+                continue;
+            }
+            repo.upsert_rating_row(&row)?;
+            restored += 1;
+            if row.subject_type == ReactionSubject::Artwork && row.deleted_at.is_none() {
+                active_artwork_ratings.push(row);
+            }
+        }
+    }
+
     if let Some(arr) = obj.get("keepFlags").and_then(Value::as_array) {
         for raw in arr {
             let Ok(row) = serde_json::from_value::<KeepFlagRow>(raw.clone()) else {
@@ -131,7 +160,10 @@ pub fn restore_emoji_reactions(
                 let has_active_art = !repo
                     .list_subject_emoji_ids(ReactionSubject::Artwork, &canonical)?
                     .is_empty();
-                if !has_active_art {
+                let has_active_rating = repo
+                    .get_rating(ReactionSubject::Artwork, &canonical)?
+                    .is_some();
+                if !has_active_art && !has_active_rating {
                     set_keep_row(
                         conn,
                         row.account_id,
@@ -161,6 +193,34 @@ pub fn restore_emoji_reactions(
         };
         if should_enter {
             let ts = art_row.updated_at.max(now_ms);
+            set_keep_row(conn, 0, &sid, &nid, true, ts)?;
+            repo.upsert_keep_flag(&KeepFlagRow {
+                account_id: 0,
+                source_id: sid,
+                native_id: nid,
+                explicit_keep: false,
+                updated_at: ts,
+                deleted_at: None,
+            })?;
+        }
+    }
+
+    for rating_row in active_artwork_ratings {
+        let (sid, nid) = parse_artwork_canonical_key(&rating_row.subject_key);
+        if nid.is_empty() {
+            continue;
+        }
+        let flag = repo.get_keep_flag(0, &sid, &nid)?;
+        let should_enter = match flag {
+            None => true,
+            Some(f) if f.deleted_at.is_none() => {
+                set_keep_row(conn, 0, &sid, &nid, true, rating_row.updated_at.max(now_ms))?;
+                false
+            }
+            Some(f) => rating_row.updated_at >= f.updated_at,
+        };
+        if should_enter {
+            let ts = rating_row.updated_at.max(now_ms);
             set_keep_row(conn, 0, &sid, &nid, true, ts)?;
             repo.upsert_keep_flag(&KeepFlagRow {
                 account_id: 0,
@@ -286,6 +346,14 @@ pub fn merge_emoji_reactions_three_way(
         }
         Some(format!("{st}\x1f{sk}\x1f{eid}"))
     });
+    let (ratings, lc_r, rc_r, c_r) = merge_rows("ratings", &|v| {
+        let st = v.get("subjectType").and_then(Value::as_str)?.trim();
+        let sk = v.get("subjectKey").and_then(Value::as_str)?.trim();
+        if st.is_empty() || sk.is_empty() {
+            return None;
+        }
+        Some(format!("{st}\x1f{sk}"))
+    });
     let (keep_flags, lc3, rc3, c3) = merge_rows("keepFlags", &|v| {
         let aid = v.get("accountId").and_then(Value::as_i64).unwrap_or(0);
         let src = v.get("sourceId").and_then(Value::as_str)?.trim();
@@ -306,11 +374,12 @@ pub fn merge_emoji_reactions_three_way(
         Some(json!({
             "emojis": emojis,
             "reactions": reactions,
+            "ratings": ratings,
             "keepFlags": keep_flags,
             "savedViews": saved_views,
         })),
-        lc1 + lc2 + lc3 + lc4,
-        rc1 + rc2 + rc3 + rc4,
-        c1 + c2 + c3 + c4,
+        lc1 + lc2 + lc_r + lc3 + lc4,
+        rc1 + rc2 + rc_r + rc3 + rc4,
+        c1 + c2 + c_r + c3 + c4,
     )
 }

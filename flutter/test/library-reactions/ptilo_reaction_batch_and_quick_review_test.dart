@@ -15,6 +15,7 @@ import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_notifications/venire_notifications.dart';
 import 'package:venire_quick_review/venire_quick_review.dart';
 
 PtiloArtworkItem _testWork(String id, {String sourceId = 'pixiv'}) =>
@@ -75,6 +76,7 @@ void main() {
   testWidgets('a reaction undo cannot cross accounts or outlive its bar', (
     tester,
   ) async {
+    addTearDown(VenireToastOverlayController.instance.resetForTest);
     final controller = PtiloWorkspaceController(
       client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
     );
@@ -107,8 +109,12 @@ void main() {
         snackbarContext: tester.element(find.byKey(target)),
       );
     }
-    await tester.pumpAndSettle();
-    final action = tester.widget<SnackBarAction>(find.byType(SnackBarAction));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(SnackBar), findsNothing);
+    final toastCard = tester.widget<VenireToastCard>(
+      find.byType(VenireToastCard),
+    );
     final original = controller.accounts;
     controller.accounts = const [
       PtiloAccountSummary(
@@ -122,7 +128,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.activeEmojisFor(subject, key), isEmpty);
     controller.accounts = original;
-    action.onPressed();
+    toastCard.onAction?.call();
     await tester.pumpAndSettle();
     expect(store.activeEmojisFor(subject, key), isEmpty);
   });
@@ -130,6 +136,7 @@ void main() {
   testWidgets(
     'Keep 留存仓多选批量追加 Emoji（不覆盖已有）、批量移除（仅展示选中并集）与 5 秒撤销',
     (tester) async {
+      addTearDown(VenireToastOverlayController.instance.resetForTest);
       final controller = PtiloWorkspaceController(
         client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
       );
@@ -252,7 +259,8 @@ void main() {
       await tester.tap(
         find.byKey(const ValueKey('ptilo_batch_remove_confirm_btn')),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(
         reactionStore
@@ -273,7 +281,8 @@ void main() {
         ['style'],
       );
 
-      // 3. 5s Undo restores 'fire' on both artworks.
+      // 3. 5s Undo restores 'fire' on both artworks via notification toast.
+      expect(find.byType(VenireToastCard), findsOneWidget);
       final undoBtn = find.text(t.ptilo.reaction_undo);
       expect(undoBtn, findsOneWidget);
       await tester.tap(undoBtn);

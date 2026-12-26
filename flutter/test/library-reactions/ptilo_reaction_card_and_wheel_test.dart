@@ -276,7 +276,9 @@ void main() {
 
     // Tap heart pill -> removes heart and shows 5s undo snackbar
     await tester.tap(find.byKey(const ValueKey('venire_reaction_pill_heart')));
-    await tester.pumpAndSettle();
+    // The toast animates its countdown for the whole undo window.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(
       harness.reactionStore
           .activeEmojisFor(PtiloReactionSubject.artwork, key)
@@ -284,10 +286,10 @@ void main() {
           .toList(),
       ['fire', 'style', 'comp'],
     );
-    expect(find.text('撤销'), findsOneWidget);
+    expect(find.text(t.ptilo.reaction_undo), findsOneWidget);
 
     // Undo restores heart
-    await tester.tap(find.text('撤销'));
+    await tester.tap(find.text(t.ptilo.reaction_undo));
     await tester.pumpAndSettle();
     expect(
       harness.reactionStore

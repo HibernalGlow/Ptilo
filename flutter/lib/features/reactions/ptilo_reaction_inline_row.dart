@@ -5,6 +5,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/reactions/ptilo_reaction_picker_sheet.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_rating_widgets.dart';
 import 'package:ptilo_flutter/features/reactions/ptilo_reaction_shortcuts.dart';
 import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -59,6 +60,13 @@ List<Widget> ptiloBuildInlineReactionChipWidgets(
   final config = store.wheelConfig;
 
   return <Widget>[
+    PtiloScoreCookiePopoverButton(
+      store: store,
+      subject: subject,
+      subjectKey: subjectKey,
+      artwork: artwork,
+      size: 32,
+    ),
     for (final emoji in emojis)
       Material(
         key: ValueKey(
@@ -106,6 +114,13 @@ List<Widget> ptiloBuildInlineReactionChipWidgets(
       innerItems: store.buildWheelSlots(config.innerSlotIds, activeIds),
       outerItems: store.buildWheelSlots(config.outerSlotIds, activeIds),
       shortcutItems: store.wheelShortcuts(subject, activeIds),
+      ratingSpec: buildPtiloWheelRatingSpec(
+        context,
+        store: store,
+        subject: subject,
+        subjectKey: subjectKey,
+        artwork: artwork,
+      ),
       config: config,
       moreLabel: labels.reaction_more,
       closeLabel: labels.reaction_close,

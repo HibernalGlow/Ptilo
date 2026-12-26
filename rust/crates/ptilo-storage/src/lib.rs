@@ -1,5 +1,6 @@
 pub mod keep_repo;
 pub mod local_pool_repo;
+pub mod reaction_rating_repo;
 pub mod reaction_repo;
 pub mod recommendation_history_repo;
 pub mod takeover;
@@ -15,6 +16,9 @@ use serde::{Deserialize, Serialize};
 pub use keep_repo::{KeepEntry, SqliteKeepRepository};
 pub use local_pool_repo::{
     LocalCollectedArtworkRow, LocalCollectionPoolRow, SqliteLocalPoolRepository,
+};
+pub use reaction_rating_repo::{
+    REACTION_RATINGS_TABLE_SQL, ReactionRatingRow, clamp_rating_to_tenths, rating_tenths_to_f64,
 };
 pub use reaction_repo::{
     KeepFlagRow, REACTIONS_TABLES_SQL, ReactionEmojiRow, ReactionRow, ReactionSubject,

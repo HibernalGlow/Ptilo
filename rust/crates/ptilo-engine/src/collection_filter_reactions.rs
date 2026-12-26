@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use ptilo_storage::{ReactionSubject, SqliteReactionRepository};
+use ptilo_storage::{ReactionSubject, SqliteReactionRepository, clamp_rating_to_tenths};
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -13,6 +13,9 @@ pub(crate) struct ReactionFilterSpec {
     pub artist_emoji_ids: Vec<String>,
     pub artist_match_mode: String,
     pub keep_scope: String,
+    pub rating_scope: String,
+    pub min_rating_tenths: Option<i64>,
+    pub max_rating_tenths: Option<i64>,
 }
 
 impl ReactionFilterSpec {
@@ -23,6 +26,9 @@ impl ReactionFilterSpec {
                 self.keep_scope.as_str(),
                 "plain_keep_only" | "reacted_only" | "kept_only"
             )
+            || matches!(self.rating_scope.as_str(), "rated_only" | "unrated_only")
+            || self.min_rating_tenths.is_some()
+            || self.max_rating_tenths.is_some()
     }
 }
 
@@ -64,6 +70,23 @@ fn parse_keep_scope(val: Option<&Value>) -> String {
     }
 }
 
+fn parse_rating_scope(val: Option<&Value>) -> String {
+    match val
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("rated_only") => "rated_only".to_string(),
+        Some("unrated_only") => "unrated_only".to_string(),
+        _ => "all".to_string(),
+    }
+}
+
+fn parse_rating_tenths(val: Option<&Value>) -> Option<i64> {
+    let raw = val?.as_f64()?;
+    clamp_rating_to_tenths(raw).ok()
+}
+
 pub(crate) fn parse_reaction_filter(params: &Value) -> Option<ReactionFilterSpec> {
     let rf = params.get("reactionFilter").filter(|v| v.is_object())?;
     let spec = ReactionFilterSpec {
@@ -72,6 +95,9 @@ pub(crate) fn parse_reaction_filter(params: &Value) -> Option<ReactionFilterSpec
         artist_emoji_ids: parse_emoji_id_list(rf.get("artistEmojiIds")),
         artist_match_mode: parse_match_mode(rf.get("artistMatchMode")),
         keep_scope: parse_keep_scope(rf.get("keepScope")),
+        rating_scope: parse_rating_scope(rf.get("ratingScope")),
+        min_rating_tenths: parse_rating_tenths(rf.get("minRating")),
+        max_rating_tenths: parse_rating_tenths(rf.get("maxRating")),
     };
     spec.is_active().then_some(spec)
 }
@@ -212,17 +238,26 @@ pub(crate) fn load_equivalent_tags_for_items(
 
 pub(crate) struct ReactionFilterLookup {
     artwork_reactions: HashMap<String, HashSet<String>>,
+    artwork_ratings: HashMap<String, i64>,
     artwork_kept: HashMap<String, bool>,
     artist_reactions: HashMap<String, HashSet<String>>,
+    artist_ratings: HashMap<String, i64>,
     artist_key_aliases: HashMap<String, String>,
 }
 
 impl ReactionFilterLookup {
+    pub fn artwork_rating_tenths(&self, item: &Value) -> Option<i64> {
+        let (art_key, _, _) = item_artwork_parts(item);
+        self.artwork_ratings.get(&art_key).copied()
+    }
+
     pub fn load(conn: Option<&Connection>, items: &[Value], account_id: i64) -> Self {
         let mut lookup = Self {
             artwork_reactions: HashMap::new(),
+            artwork_ratings: HashMap::new(),
             artwork_kept: HashMap::new(),
             artist_reactions: HashMap::new(),
+            artist_ratings: HashMap::new(),
             artist_key_aliases: HashMap::new(),
         };
 
@@ -235,6 +270,9 @@ impl ReactionFilterLookup {
                     .entry(art_key.clone())
                     .or_default()
                     .extend(inline_art);
+            }
+            if let Some(tenths) = parse_rating_tenths(item.get("userRating")) {
+                lookup.artwork_ratings.insert(art_key.clone(), tenths);
             }
             if let Some(kept) = item.get("isKept").and_then(Value::as_bool) {
                 lookup.artwork_kept.insert(art_key, kept);
@@ -258,6 +296,7 @@ impl ReactionFilterLookup {
             return lookup;
         }
         let repo = SqliteReactionRepository::new(conn);
+        let has_ratings_table = has_table(conn, "ptilo_reaction_ratings");
 
         let mut art_keys_set = HashSet::new();
         let mut art_parts = Vec::new();
@@ -286,6 +325,11 @@ impl ReactionFilterLookup {
                         .extend(emojis);
                 }
             }
+            if has_ratings_table
+                && let Ok(by_rating) = repo.batch_get_ratings(ReactionSubject::Artwork, &key_refs)
+            {
+                lookup.artwork_ratings.extend(by_rating);
+            }
             for (art_key, source_id, native_id) in art_parts {
                 if let Ok((is_kept, _)) =
                     resolve_keep_state(conn, account_id, &source_id, &native_id)
@@ -294,7 +338,10 @@ impl ReactionFilterLookup {
                         .artwork_reactions
                         .get(&art_key)
                         .is_some_and(|s| !s.is_empty());
-                    lookup.artwork_kept.insert(art_key, is_kept || reacted);
+                    let rated = lookup.artwork_ratings.contains_key(&art_key);
+                    lookup
+                        .artwork_kept
+                        .insert(art_key, is_kept || reacted || rated);
                 }
             }
         }
@@ -311,12 +358,19 @@ impl ReactionFilterLookup {
                 canonical_artist_keys.push(resolved);
             }
         }
-        if !canonical_artist_keys.is_empty()
-            && let Ok(by_artist) =
+        if !canonical_artist_keys.is_empty() {
+            if let Ok(by_artist) =
                 repo.batch_list_subject_emoji_ids(ReactionSubject::Artist, &canonical_artist_keys)
-        {
-            for (k, emojis) in by_artist {
-                lookup.artist_reactions.entry(k).or_default().extend(emojis);
+            {
+                for (k, emojis) in by_artist {
+                    lookup.artist_reactions.entry(k).or_default().extend(emojis);
+                }
+            }
+            if has_ratings_table
+                && let Ok(by_artist_rating) =
+                    repo.batch_get_ratings(ReactionSubject::Artist, &canonical_artist_keys)
+            {
+                lookup.artist_ratings.extend(by_artist_rating);
             }
         }
 
@@ -343,10 +397,33 @@ impl ReactionFilterLookup {
             return false;
         }
 
-        let is_kept =
-            self.artwork_kept.get(&art_key).copied().unwrap_or(false) || !art_set.is_empty();
+        let art_rating = self.artwork_ratings.get(&art_key).copied();
+        match spec.rating_scope.as_str() {
+            "rated_only" if art_rating.is_none() => return false,
+            "unrated_only" if art_rating.is_some() => return false,
+            _ => {}
+        }
+        if spec.min_rating_tenths.is_some() || spec.max_rating_tenths.is_some() {
+            let Some(score) = art_rating else {
+                return false;
+            };
+            if let Some(min) = spec.min_rating_tenths
+                && score < min
+            {
+                return false;
+            }
+            if let Some(max) = spec.max_rating_tenths
+                && score > max
+            {
+                return false;
+            }
+        }
+
+        let is_kept = self.artwork_kept.get(&art_key).copied().unwrap_or(false)
+            || !art_set.is_empty()
+            || art_rating.is_some();
         match spec.keep_scope.as_str() {
-            "plain_keep_only" => is_kept && art_set.is_empty(),
+            "plain_keep_only" => is_kept && art_set.is_empty() && art_rating.is_none(),
             "reacted_only" => !art_set.is_empty(),
             "kept_only" => is_kept,
             _ => true,

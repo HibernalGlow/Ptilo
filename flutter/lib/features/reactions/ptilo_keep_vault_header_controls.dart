@@ -34,10 +34,16 @@ class PtiloKeepVaultQuickFilterBar extends StatelessWidget {
     final isAll =
         currentRf.artworkEmojiIds.isEmpty &&
         currentRf.artistEmojiIds.isEmpty &&
-        currentRf.keepScope == 'all';
+        currentRf.keepScope == 'all' &&
+        !currentRf.hasRatingFilter;
     final isPlainOnly =
         currentRf.keepScope == 'plain_keep_only' &&
-        currentRf.artworkEmojiIds.isEmpty;
+        currentRf.artworkEmojiIds.isEmpty &&
+        !currentRf.hasRatingFilter;
+    final isRatedOnly =
+        currentRf.ratingScope == 'rated_only' &&
+        currentRf.minRating == null &&
+        currentRf.maxRating == null;
 
     void applyRf(PtiloReactionFilter nextRf) {
       controller.setCollectionFilter(
@@ -69,6 +75,24 @@ class PtiloKeepVaultQuickFilterBar extends StatelessWidget {
               isPlainOnly
                   ? PtiloReactionFilter.empty
                   : const PtiloReactionFilter(keepScope: 'plain_keep_only'),
+            ),
+          ),
+          const SizedBox(width: 6),
+          FilterChip(
+            key: const ValueKey('ptilo_keep_filter_rated_only'),
+            selected: isRatedOnly,
+            selectedColor: scheme.primaryContainer,
+            avatar: const Icon(Icons.star_rounded, size: 15),
+            label: Text(labels.reaction_vault_rated_only),
+            onSelected: (_) => applyRf(
+              isRatedOnly
+                  ? currentRf.copyWith(ratingScope: 'all')
+                  : currentRf.copyWith(
+                      ratingScope: 'rated_only',
+                      clearMinRating: true,
+                      clearMaxRating: true,
+                      keepScope: 'all',
+                    ),
             ),
           ),
           for (final emoji in emojis) ...[
@@ -223,6 +247,9 @@ Future<void> showPtiloSaveReactionViewDialog(
           artworkEmojiIds: filter.reactionFilter.artworkEmojiIds,
           artistEmojiIds: filter.reactionFilter.artistEmojiIds,
           keepScope: filter.reactionFilter.keepScope,
+          ratingScope: filter.reactionFilter.ratingScope,
+          minRating: filter.reactionFilter.minRating,
+          maxRating: filter.reactionFilter.maxRating,
           catalog: store.catalog,
           plainKeepFallback: labels.reaction_vault_plain_keep,
           defaultFallback: labels.reaction_saved_view_default_name,

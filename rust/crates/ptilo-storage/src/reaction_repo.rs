@@ -175,6 +175,8 @@ pub fn builtin_reaction_emojis() -> Vec<ReactionEmojiRow> {
 
 pub fn ensure_reactions_schema_and_seed(conn: &Connection, now_ms: i64) -> Result<(), PtiloError> {
     conn.execute_batch(REACTIONS_TABLES_SQL).map_err(sql_err)?;
+    conn.execute_batch(crate::reaction_rating_repo::REACTION_RATINGS_TABLE_SQL)
+        .map_err(sql_err)?;
     let mut stmt = conn
         .prepare(
             "INSERT OR IGNORE INTO ptilo_reaction_emojis \
@@ -198,7 +200,7 @@ pub fn ensure_reactions_schema_and_seed(conn: &Connection, now_ms: i64) -> Resul
 }
 
 pub struct SqliteReactionRepository<'a> {
-    conn: &'a Connection,
+    pub(crate) conn: &'a Connection,
 }
 
 impl<'a> SqliteReactionRepository<'a> {

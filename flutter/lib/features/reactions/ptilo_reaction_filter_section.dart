@@ -207,6 +207,84 @@ class _PtiloReactionFilterSectionState
               ),
           ],
         ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Text(
+              labels.reaction_filter_rating_title,
+              style: tt.labelMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const Spacer(),
+            if (widget.value.minRating != null || widget.value.maxRating != null)
+              Text(
+                labels.reaction_filter_rating_range(
+                  min: (widget.value.minRating ?? 0.0).toStringAsFixed(1),
+                  max: (widget.value.maxRating ?? 10.0).toStringAsFixed(1),
+                ),
+                style: tt.labelSmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final (ratingVal, ratingLabel) in [
+              ('all', labels.reaction_filter_rating_all),
+              ('rated_only', labels.reaction_filter_rating_rated),
+              ('unrated_only', labels.reaction_filter_rating_unrated),
+            ])
+              ChoiceChip(
+                key: ValueKey('ptilo_reaction_filter_rating_$ratingVal'),
+                visualDensity: VisualDensity.compact,
+                selected: widget.value.ratingScope == ratingVal,
+                label: Text(ratingLabel),
+                onSelected: (_) => widget.onChanged(
+                  ratingVal != 'rated_only'
+                      ? widget.value.copyWith(
+                          ratingScope: ratingVal,
+                          clearMinRating: true,
+                          clearMaxRating: true,
+                        )
+                      : widget.value.copyWith(ratingScope: ratingVal),
+                ),
+              ),
+          ],
+        ),
+        RangeSlider(
+          key: const ValueKey('ptilo_reaction_filter_rating_range'),
+          min: 0.0,
+          max: 10.0,
+          divisions: 100,
+          values: RangeValues(
+            (widget.value.minRating ?? 0.0).clamp(0.0, 10.0),
+            (widget.value.maxRating ?? 10.0).clamp(0.0, 10.0),
+          ),
+          labels: RangeLabels(
+            (widget.value.minRating ?? 0.0).toStringAsFixed(1),
+            (widget.value.maxRating ?? 10.0).toStringAsFixed(1),
+          ),
+          onChanged: (values) {
+            final fullRange = values.start <= 0.0 && values.end >= 10.0;
+            widget.onChanged(
+              fullRange
+                  ? widget.value.copyWith(
+                      clearMinRating: true,
+                      clearMaxRating: true,
+                    )
+                  : widget.value.copyWith(
+                      ratingScope: widget.value.ratingScope == 'unrated_only'
+                          ? 'rated_only'
+                          : widget.value.ratingScope,
+                      minRating: values.start,
+                      maxRating: values.end,
+                    ),
+            );
+          },
+        ),
       ],
     );
   }

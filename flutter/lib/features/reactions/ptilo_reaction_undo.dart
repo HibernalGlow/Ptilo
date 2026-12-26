@@ -1,6 +1,12 @@
 part of 'ptilo_reaction_store.dart';
 
 extension _ReactionUndo on PtiloReactionStore {
+  static const _reactionUndoTopic = VenireNotifyTopic(
+    id: 'ptilo.reaction.undo',
+    policy: VenireNotifyPolicy.actionFeedback,
+    throttle: Duration.zero,
+  );
+
   void _offerUndo(
     BuildContext context, {
     required String? undoToken,
@@ -8,11 +14,10 @@ extension _ReactionUndo on PtiloReactionStore {
     PtiloArtworkItem? artwork,
     Map<String, PtiloArtworkItem> byKey = const {},
   }) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (undoToken == null || messenger == null) return;
+    if (undoToken == null || !context.mounted) return;
     final labels = context.t.ptilo;
     final account = _accountId;
-    bool current() => !_disposed && account == _accountId && messenger.mounted;
+    bool current() => !_disposed && account == _accountId;
     var consumed = false;
     final action = VenireDelegatedUndo(
       available: () => !consumed && current(),
@@ -26,25 +31,34 @@ extension _ReactionUndo on PtiloReactionStore {
           // A rejected or expired token cannot be replayed.
         }
         if (current()) {
-          messenger.showSnackBar(SnackBar(content: Text(labels.failed)));
+          VenireNotifyGateway.instance.submit(
+            VenireNotifyEvent(
+              topic: _reactionUndoTopic,
+              title: labels.failed,
+              tone: VenireTone.error,
+              duration: const Duration(seconds: 3),
+              userInitiated: true,
+              context: context.mounted ? context : null,
+            ),
+          );
         }
       },
     );
-    messenger.hideCurrentSnackBar();
-    final bar = messenger.showSnackBar(
-      SnackBar(
+    VenireNotifyGateway.instance.submit(
+      VenireNotifyEvent(
+        topic: _reactionUndoTopic,
+        title: message,
+        tone: VenireTone.info,
+        icon: Icons.undo_rounded,
+        actionLabel: labels.reaction_undo,
+        onAction: action.undo,
+        onDismiss: () {
+          consumed = true;
+        },
         duration: const Duration(seconds: 5),
-        content: Text(message),
-        action: SnackBarAction(
-          label: labels.reaction_undo,
-          onPressed: action.undo,
-        ),
+        userInitiated: true,
+        context: context,
       ),
-    );
-    unawaited(
-      bar.closed.then((_) {
-        consumed = true;
-      }),
     );
   }
 
@@ -63,6 +77,23 @@ extension _ReactionUndo on PtiloReactionStore {
     final msg = autoExitedKeep
         ? labels.reaction_removed_with_keep_exit(emoji: emojiText)
         : labels.reaction_removed(emoji: emojiText);
+    _offerUndo(context, undoToken: undoToken, message: msg, artwork: artwork);
+  }
+
+  void _showRatingUndoSnackBar(
+    BuildContext context, {
+    required double? rating,
+    required String undoToken,
+    required bool autoExitedKeep,
+    PtiloArtworkItem? artwork,
+  }) {
+    final labels = context.t.ptilo;
+    final formatted = formatVenireRating(rating);
+    final msg = formatted != null
+        ? labels.reaction_rating_set_toast(score: formatted)
+        : autoExitedKeep
+        ? labels.reaction_rating_cleared_with_keep_exit
+        : labels.reaction_rating_cleared_toast;
     _offerUndo(context, undoToken: undoToken, message: msg, artwork: artwork);
   }
 }

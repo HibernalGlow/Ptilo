@@ -7,6 +7,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/features/reactions/ptilo_reaction_picker_sheet.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_rating_widgets.dart';
 import 'package:ptilo_flutter/features/reactions/ptilo_reaction_shortcuts.dart';
 import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -38,6 +39,13 @@ class PtiloCardReactionWheelSession {
       innerItems: store.buildWheelSlots(config.innerSlotIds, activeIds),
       outerItems: store.buildWheelSlots(config.outerSlotIds, activeIds),
       shortcutItems: store.wheelShortcuts(subject, activeIds),
+      ratingSpec: buildPtiloWheelRatingSpec(
+        context,
+        store: store,
+        subject: subject,
+        subjectKey: subjectKey,
+        artwork: artwork,
+      ),
       config: config,
       moreLabel: labels.reaction_more,
       closeLabel: labels.reaction_close,
@@ -171,6 +179,11 @@ class PtiloCardReactionOverlaySlot extends StatelessWidget {
           PtiloReactionSubject.artwork,
           subjectKey,
         );
+        final rating = store.ratingFor(
+          PtiloReactionSubject.artwork,
+          subjectKey,
+        );
+        final formattedRating = formatVenireRating(rating);
         final effectiveKept = store.isArtworkKeptEffective(
           artwork,
           fallbackKept: isKept,
@@ -180,7 +193,10 @@ class PtiloCardReactionOverlaySlot extends StatelessWidget {
         final showAddButton =
             (effectiveHoveredOrFocused || wheelSession.controller.isOpen) &&
             !isPreviewing;
-        if (emojis.isEmpty && !effectiveKept && !showAddButton) {
+        if (emojis.isEmpty &&
+            rating == null &&
+            !effectiveKept &&
+            !showAddButton) {
           return const SizedBox.shrink();
         }
 
@@ -189,54 +205,89 @@ class PtiloCardReactionOverlaySlot extends StatelessWidget {
         final config = store.wheelConfig;
         final activeIds = emojis.map((e) => e.emojiId).toSet();
         final isNarrowCard = cardWidth < 140.0;
+        final badgeSize = isNarrowCard ? 22.0 : 24.0;
+        final badgeReserve = rating == null ? 0.0 : (badgeSize + 4.0);
+        final addReserve = showAddButton ? 26.0 : 0.0;
         final availableMaxWidth = isNarrowCard
-            ? (cardWidth * 0.56).clamp(44.0, 64.0)
-            : (cardWidth * 0.78).clamp(44.0, 184.0);
-        final stripMaxWidth = isNarrowCard
-            ? (availableMaxWidth - (showAddButton ? 24.0 : 0.0))
-                  .clamp(36.0, 64.0)
-            : (availableMaxWidth - (showAddButton ? 26.0 : 0.0))
-                  .clamp(40.0, 156.0);
+            ? (cardWidth * 0.62).clamp(44.0, 84.0)
+            : (cardWidth * 0.80).clamp(48.0, 212.0);
+        final stripMaxWidth = (availableMaxWidth - addReserve - badgeReserve)
+            .clamp(0.0, 156.0);
+        final showPlainKeep = effectiveKept && rating == null;
 
         return ConstrainedBox(
           constraints: BoxConstraints(maxWidth: availableMaxWidth),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (emojis.isNotEmpty || effectiveKept)
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: stripMaxWidth),
-                  child: VenireReactionPillStrip(
-                    items: store.toPillItems(emojis, imageSize: 13),
-                    useTwitterEmojiFont: config.useTwitterEmojiFont,
-                    showPlainKeepWhenEmpty: effectiveKept,
-                    plainKeepBadge: Tooltip(
-                      message: labels.reaction_plain_keep_tooltip,
-                      child: _PlainKeepBadge(),
+              if (rating != null)
+                Builder(
+                  builder: (badgeCtx) => VenireScoreCookieBadge(
+                    key: ValueKey('ptilo_card_rating_badge_${artwork.id}'),
+                    rating: rating,
+                    size: badgeSize,
+                    tooltip: labels.reaction_rating_badge_tooltip(
+                      score: formattedRating ?? '',
                     ),
-                    onTapItem: (emojiId) => unawaited(
-                      store.toggleReaction(
-                        subject: PtiloReactionSubject.artwork,
-                        subjectKey: subjectKey,
-                        emojiId: emojiId,
-                        artwork: artwork,
-                        snackbarContext: context,
-                        showUndoOnRemove: true,
+                    onTap: isPreviewing
+                        ? null
+                        : () {
+                            final box =
+                                badgeCtx.findRenderObject() as RenderBox?;
+                            final origin = box != null && box.hasSize
+                                ? box.localToGlobal(
+                                    box.size.center(Offset.zero),
+                                  )
+                                : Offset.zero;
+                            wheelSession.openSticky(
+                              context,
+                              globalPosition: origin,
+                              store: store,
+                              subject: PtiloReactionSubject.artwork,
+                              subjectKey: subjectKey,
+                              artwork: artwork,
+                            );
+                          },
+                  ),
+                ),
+              if (rating != null && (emojis.isNotEmpty || showPlainKeep))
+                const SizedBox(width: 4),
+              if (emojis.isNotEmpty || showPlainKeep)
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: stripMaxWidth),
+                    child: VenireReactionPillStrip(
+                      items: store.toPillItems(emojis, imageSize: 13),
+                      useTwitterEmojiFont: config.useTwitterEmojiFont,
+                      showPlainKeepWhenEmpty: showPlainKeep,
+                      plainKeepBadge: Tooltip(
+                        message: labels.reaction_plain_keep_tooltip,
+                        child: _PlainKeepBadge(),
                       ),
-                    ),
-                    onTapOverflow: () => unawaited(
-                      showPtiloReactionPickerSheet(
-                        context,
-                        store: store,
-                        subject: PtiloReactionSubject.artwork,
-                        subjectKey: subjectKey,
-                        artwork: artwork,
+                      onTapItem: (emojiId) => unawaited(
+                        store.toggleReaction(
+                          subject: PtiloReactionSubject.artwork,
+                          subjectKey: subjectKey,
+                          emojiId: emojiId,
+                          artwork: artwork,
+                          snackbarContext: context,
+                          showUndoOnRemove: true,
+                        ),
+                      ),
+                      onTapOverflow: () => unawaited(
+                        showPtiloReactionPickerSheet(
+                          context,
+                          store: store,
+                          subject: PtiloReactionSubject.artwork,
+                          subjectKey: subjectKey,
+                          artwork: artwork,
+                        ),
                       ),
                     ),
                   ),
                 ),
               if (showAddButton) ...[
-                if (emojis.isNotEmpty || effectiveKept)
+                if (emojis.isNotEmpty || showPlainKeep || rating != null)
                   const SizedBox(width: 4),
                 VenireReactionWheelTrigger(
                   controller: wheelSession.controller,
@@ -251,6 +302,13 @@ class PtiloCardReactionOverlaySlot extends StatelessWidget {
                   shortcutItems: store.wheelShortcuts(
                     PtiloReactionSubject.artwork,
                     activeIds,
+                  ),
+                  ratingSpec: buildPtiloWheelRatingSpec(
+                    context,
+                    store: store,
+                    subject: PtiloReactionSubject.artwork,
+                    subjectKey: subjectKey,
+                    artwork: artwork,
                   ),
                   config: config,
                   moreLabel: labels.reaction_more,

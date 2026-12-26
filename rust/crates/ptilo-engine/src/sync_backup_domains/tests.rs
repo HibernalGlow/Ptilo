@@ -471,3 +471,60 @@ async fn emoji_reactions_sync_lww_tombstones_flags_pending_and_zip_roundtrip() {
     assert_eq!(uv_a, 14);
     assert_eq!(uv_c, 14);
 }
+
+#[test]
+fn emoji_reactions_lww_merges_and_restores_ratings_with_keep_backfill() {
+    use super::emoji_reactions::{
+        load_emoji_reactions_value, merge_emoji_reactions_three_way, restore_emoji_reactions,
+    };
+
+    let local = json!({
+        "emojis": [],
+        "reactions": [],
+        "ratings": [
+            { "subjectType": "artwork", "subjectKey": "pixiv:801", "scoreTenths": 75, "createdAt": 100, "updatedAt": 200, "deletedAt": null },
+            { "subjectType": "artist", "subjectKey": "pixiv:10", "scoreTenths": 80, "createdAt": 100, "updatedAt": 300, "deletedAt": null }
+        ],
+        "keepFlags": [],
+        "savedViews": []
+    });
+    let remote = json!({
+        "emojis": [],
+        "reactions": [],
+        "ratings": [
+            { "subjectType": "artwork", "subjectKey": "pixiv:801", "scoreTenths": 92, "createdAt": 100, "updatedAt": 250, "deletedAt": null },
+            { "subjectType": "artist", "subjectKey": "pixiv:10", "scoreTenths": 60, "createdAt": 100, "updatedAt": 280, "deletedAt": null }
+        ],
+        "keepFlags": [],
+        "savedViews": []
+    });
+    let (merged, lc, rc, _conflicts) =
+        merge_emoji_reactions_three_way(None, Some(&local), Some(&remote), false);
+    assert_eq!(lc, 1);
+    assert_eq!(rc, 1);
+    let merged = merged.expect("merged value");
+
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    conn.execute_batch(ptilo_storage::ROOM_V14_BASELINE_SQL)
+        .unwrap();
+    let restored = restore_emoji_reactions(&conn, &merged, 500).unwrap();
+    assert_eq!(restored, 2);
+
+    let repo = ptilo_storage::SqliteReactionRepository::new(&conn);
+    assert_eq!(
+        repo.get_rating(ptilo_storage::ReactionSubject::Artwork, "pixiv:801")
+            .unwrap(),
+        Some(92)
+    );
+    assert_eq!(
+        repo.get_rating(ptilo_storage::ReactionSubject::Artist, "pixiv:10")
+            .unwrap(),
+        Some(80)
+    );
+    let (is_kept, explicit) = crate::reactions::resolve_keep_state(&conn, 0, "pixiv", "801").unwrap();
+    assert!(is_kept);
+    assert!(!explicit);
+
+    let exported = load_emoji_reactions_value(&conn).unwrap();
+    assert_eq!(exported["ratings"].as_array().unwrap().len(), 2);
+}

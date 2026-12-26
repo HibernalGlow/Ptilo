@@ -138,13 +138,15 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey('ptilo_inline_reaction_artwork_heart')),
     );
-    await tester.pumpAndSettle();
+    // The toast animates its countdown for the whole undo window.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(
       find.byKey(const ValueKey('ptilo_inline_reaction_artwork_heart')),
       findsNothing,
     );
-    expect(find.text('撤销'), findsOneWidget);
-    await tester.tap(find.text('撤销'));
+    expect(find.text(t.ptilo.reaction_undo), findsOneWidget);
+    await tester.tap(find.text(t.ptilo.reaction_undo));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('ptilo_inline_reaction_artwork_heart')),

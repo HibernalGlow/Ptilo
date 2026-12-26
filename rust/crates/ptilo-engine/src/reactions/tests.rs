@@ -410,3 +410,141 @@ fn custom_emoji_image_edit_reorder_delete_and_equivalent_tag_collection_filter()
         json!(["heart"])
     );
 }
+
+#[test]
+fn ratings_unify_with_keep_undo_artist_merge_filter_and_sort_unrated_last() {
+    let engine = LocalEngine::open_in_memory().expect("open in memory");
+
+    // 1. Setting artwork rating auto-enters Keep (explicitKeep=false).
+    let rated = ok_data(
+        &engine,
+        "reactions.rating.set",
+        json!({ "subjectType": "artwork", "subjectKey": "pixiv:901", "rating": 8.64 }),
+    );
+    assert_eq!(rated["rating"], 8.6);
+    assert_eq!(rated["isKept"], true);
+    assert_eq!(rated["explicitKeep"], false);
+    assert_eq!(rated["autoEnteredKeep"], true);
+
+    // 2. Adding and removing the last emoji preserves Keep while rating remains.
+    ok_data(
+        &engine,
+        "reactions.toggle",
+        json!({ "subjectType": "artwork", "subjectKey": "pixiv:901", "emojiId": "fire" }),
+    );
+    let rem_emoji = ok_data(
+        &engine,
+        "reactions.toggle",
+        json!({ "subjectType": "artwork", "subjectKey": "pixiv:901", "emojiId": "fire" }),
+    );
+    assert_eq!(rem_emoji["isKept"], true);
+    assert_eq!(rem_emoji["autoExitedKeep"], false);
+
+    // 3. Clearing rating when no emojis remain auto-exits Keep; undo restores both rating and Keep.
+    let cleared = ok_data(
+        &engine,
+        "reactions.rating.set",
+        json!({ "subjectType": "artwork", "subjectKey": "pixiv:901", "rating": null }),
+    );
+    assert_eq!(cleared["rating"], serde_json::Value::Null);
+    assert_eq!(cleared["isKept"], false);
+    assert_eq!(cleared["autoExitedKeep"], true);
+    let undo_tok = cleared["undoToken"].as_str().expect("undo token");
+    ok_data(&engine, "reactions.undo", json!({ "undoToken": undo_tok }));
+    let restored = ok_data(
+        &engine,
+        "reactions.get",
+        json!({ "subjectType": "artwork", "subjectKey": "pixiv:901" }),
+    );
+    assert_eq!(restored["rating"], 8.6);
+    assert_eq!(restored["isKept"], true);
+
+    // 4. Plain keep vs rated keep counts in vault summary.
+    ok_data(
+        &engine,
+        "keep.add",
+        json!({ "artworkId": 902, "sourceId": "pixiv", "nativeId": "902" }),
+    );
+    ok_data(
+        &engine,
+        "reactions.rating.set",
+        json!({ "subjectType": "artwork", "subjectKey": "pixiv:903", "rating": 9.8 }),
+    );
+    let summary = ok_data(&engine, "reactions.keep_vault.summary", json!({}));
+    assert_eq!(summary["totalKept"], 3);
+    assert_eq!(summary["plainKeepCount"], 1);
+    assert_eq!(summary["ratedKeepCount"], 2);
+
+    // 5. Artist cross-site link merges artist ratings while isolating from artwork scope.
+    ok_data(
+        &engine,
+        "reactions.rating.set",
+        json!({ "subjectType": "artist", "artistId": "77", "rating": 7.5 }),
+    );
+    ok_data(
+        &engine,
+        "reactions.rating.set",
+        json!({ "subjectType": "artist", "artistId": "booru:kemono:fanbox:77", "rating": 9.2 }),
+    );
+    ok_data(
+        &engine,
+        "artist.link",
+        json!({ "workspaceId": "77", "targetWorkspaceId": "booru:kemono:fanbox:77" }),
+    );
+    let linked_artist = ok_data(
+        &engine,
+        "reactions.get",
+        json!({ "subjectType": "artist", "workspaceId": "77" }),
+    );
+    assert_eq!(linked_artist["subjectKey"], "identity:pixiv:77");
+    assert_eq!(linked_artist["rating"], 9.2);
+
+    // 6. Collection filter & sorting keep unrated items last in both desc and asc.
+    let items = json!([
+        { "id": "902", "sourceId": "pixiv", "title": "Plain" },
+        { "id": "901", "sourceId": "pixiv", "title": "Mid" },
+        { "id": "903", "sourceId": "pixiv", "title": "High" }
+    ]);
+    let desc = ok_data(
+        &engine,
+        "collection.filter",
+        json!({ "items": items, "sort": "rating_desc" }),
+    );
+    assert_eq!(
+        desc["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec!["903", "901", "902"]
+    );
+    let asc = ok_data(
+        &engine,
+        "collection.filter",
+        json!({ "items": items, "sort": "rating_asc" }),
+    );
+    assert_eq!(
+        asc["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec!["901", "903", "902"]
+    );
+    let ranged = ok_data(
+        &engine,
+        "collection.filter",
+        json!({ "items": items, "reactionFilter": { "minRating": 9.0, "maxRating": 10.0 } }),
+    );
+    assert_eq!(ranged["totalCount"], 1);
+    assert_eq!(ranged["items"][0]["id"], "903");
+    let plain_only = ok_data(
+        &engine,
+        "collection.filter",
+        json!({ "items": items, "reactionFilter": { "keepScope": "plain_keep_only" } }),
+    );
+    assert_eq!(plain_only["totalCount"], 1);
+    assert_eq!(plain_only["items"][0]["id"], "902");
+}

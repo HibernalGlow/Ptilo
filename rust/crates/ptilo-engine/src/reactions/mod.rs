@@ -1,11 +1,15 @@
 pub mod keep_unification;
+pub mod rating;
 #[cfg(test)]
 mod tests;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ptilo_contracts::PtiloError;
-use ptilo_storage::{ReactionEmojiRow, ReactionSubject, SavedViewRow, SqliteReactionRepository};
+use ptilo_storage::{
+    ReactionEmojiRow, ReactionSubject, SavedViewRow, SqliteReactionRepository,
+    rating_tenths_to_f64,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
@@ -380,6 +384,7 @@ pub fn try_dispatch_reactions(
             let account_id = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
             let (subject, key, art_parts) = resolve_subject_and_key(conn, params)?;
             let emoji_ids = repo.list_subject_emoji_ids(subject, &key)?;
+            let rating = repo.get_rating(subject, &key)?.map(rating_tenths_to_f64);
             let (is_kept, explicit_keep) = if let Some((sid, nid)) = art_parts {
                 resolve_keep_state(conn, account_id, &sid, &nid)?
             } else {
@@ -391,6 +396,7 @@ pub fn try_dispatch_reactions(
                     "subjectType": subject.as_str(),
                     "subjectKey": key,
                     "emojiIds": emoji_ids,
+                    "rating": rating,
                     "isKept": is_kept,
                     "explicitKeep": explicit_keep,
                 }
@@ -419,6 +425,7 @@ pub fn try_dispatch_reactions(
                 .unwrap_or_default();
             let mut resolved_map = serde_json::Map::new();
             let mut keep_map = serde_json::Map::new();
+            let mut ratings_map = serde_json::Map::new();
             for raw in raw_keys {
                 let key = match subject {
                     ReactionSubject::Artwork => {
@@ -435,7 +442,10 @@ pub fn try_dispatch_reactions(
                     ReactionSubject::Artist => resolve_artist_subject_key(conn, &raw)?,
                 };
                 let ids = repo.list_subject_emoji_ids(subject, &key)?;
-                resolved_map.insert(raw, json!(ids));
+                resolved_map.insert(raw.clone(), json!(ids));
+                if let Some(tenths) = repo.get_rating(subject, &key)? {
+                    ratings_map.insert(raw, json!(rating_tenths_to_f64(tenths)));
+                }
             }
             json!({
                 "ok": true,
@@ -443,11 +453,15 @@ pub fn try_dispatch_reactions(
                     "subjectType": subject.as_str(),
                     "items": resolved_map,
                     "keepFlags": keep_map,
+                    "ratings": ratings_map,
                 }
             })
         }
         "reactions.toggle" => json!({ "ok": true, "data": handle_toggle(conn, params, now_ms)? }),
         "reactions.set" => json!({ "ok": true, "data": handle_set(conn, params, now_ms)? }),
+        "reactions.rating.set" => {
+            json!({ "ok": true, "data": rating::handle_set_rating(conn, params, now_ms)? })
+        }
         "reactions.batch_apply" => {
             json!({ "ok": true, "data": handle_batch_apply(conn, params, now_ms)? })
         }

@@ -7,13 +7,16 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_notifications/venire_notifications.dart';
 import 'package:venire_undo/venire_undo.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+part 'ptilo_reaction_scope.dart';
 part 'ptilo_reaction_undo.dart';
+part 'ptilo_reaction_store_rating.dart';
 
 /// Shared state store for Ptilo's Emoji Reaction system, radial wheel config,
 /// dual-scope recent lists, and unified local Keep synchronization.
@@ -210,7 +213,9 @@ class PtiloReactionStore extends ChangeNotifier {
   }) {
     final key = artworkSubjectKey(art);
     final state = stateFor(PtiloReactionSubject.artwork, key);
-    if (state != null && state.emojiIds.isNotEmpty) return true;
+    if (state != null && (state.emojiIds.isNotEmpty || state.rating != null)) {
+      return true;
+    }
     return (state?.isKept ?? false) ||
         (fallbackKept && !wasRecentlyAutoExitedArtwork(key));
   }
@@ -236,15 +241,19 @@ class PtiloReactionStore extends ChangeNotifier {
           subject: PtiloReactionSubject.artwork,
           subjectKey: existing.subjectKey,
           emojiIds: existing.emojiIds,
+          rating: existing.rating,
           isKept: true,
           explicitKeep: true,
         );
       }
-    } else if (existing.emojiIds.isEmpty && existing.isKept) {
+    } else if (existing.emojiIds.isEmpty &&
+        existing.rating == null &&
+        existing.isKept) {
       _artworkStates[key] = PtiloReactionState(
         subject: PtiloReactionSubject.artwork,
         subjectKey: existing.subjectKey,
         emojiIds: const [],
+        rating: null,
         isKept: false,
         explicitKeep: false,
       );
@@ -503,20 +512,25 @@ class PtiloReactionStore extends ChangeNotifier {
       if (subject == PtiloReactionSubject.artwork &&
           !resolved.isKept &&
           resolved.emojiIds.isEmpty &&
+          resolved.rating == null &&
           !_recentlyAutoExitedArtworkKeys.contains(entry.key) &&
           _externalKeptHints.contains(entry.key)) {
         resolved = PtiloReactionState(
           subject: resolved.subject,
           subjectKey: resolved.subjectKey,
           emojiIds: const [],
+          rating: null,
           isKept: true,
           explicitKeep: true,
         );
       }
       final prev = map[entry.key];
       final changed = prev == null
-          ? (resolved.isKept || resolved.emojiIds.isNotEmpty)
+          ? (resolved.isKept ||
+                resolved.emojiIds.isNotEmpty ||
+                resolved.rating != null)
           : (prev.isKept != resolved.isKept ||
+                prev.rating != resolved.rating ||
                 prev.emojiIds.length != resolved.emojiIds.length ||
                 !prev.emojiIds.every(resolved.emojiIds.contains));
       map[entry.key] = resolved;
@@ -550,10 +564,12 @@ class PtiloReactionStore extends ChangeNotifier {
     );
     if (_disposed || account != _accountId) return result;
     final resolvedKey = result.subjectKey.isNotEmpty ? result.subjectKey : key;
+    final prevRating = stateFor(subject, key)?.rating;
     final nextState = PtiloReactionState(
       subject: subject,
       subjectKey: resolvedKey,
       emojiIds: result.emojiIds,
+      rating: result.rating ?? prevRating,
       isKept: result.isKept,
       explicitKeep: result.explicitKeep,
     );
@@ -754,13 +770,19 @@ class PtiloReactionStore extends ChangeNotifier {
     required List<String> artworkEmojiIds,
     required List<String> artistEmojiIds,
     required String keepScope,
+    String ratingScope = 'all',
+    double? minRating,
+    double? maxRating,
     required List<PtiloReactionEmoji> catalog,
     required String plainKeepFallback,
     required String defaultFallback,
   }) {
     if (keepScope == 'plain_keep_only' &&
         artworkEmojiIds.isEmpty &&
-        artistEmojiIds.isEmpty) {
+        artistEmojiIds.isEmpty &&
+        ratingScope == 'all' &&
+        minRating == null &&
+        maxRating == null) {
       return plainKeepFallback;
     }
     final byId = {for (final e in catalog) e.emojiId: e};
@@ -772,6 +794,13 @@ class PtiloReactionStore extends ChangeNotifier {
           emoji.glyph.isNotEmpty ? '${emoji.glyph} ${emoji.label}' : emoji.label,
         );
       }
+    }
+    if (minRating != null || maxRating != null) {
+      final lo = formatVenireRating(minRating ?? 0.0) ?? '0.0';
+      final hi = formatVenireRating(maxRating ?? 10.0) ?? '10';
+      parts.add('$lo–$hi');
+    } else if (ratingScope == 'rated_only') {
+      parts.add('★');
     }
     if (parts.isEmpty) return defaultFallback;
     return parts.take(3).join(' · ');
@@ -829,6 +858,7 @@ class PtiloReactionStore extends ChangeNotifier {
             subject: entry.value.subject,
             subjectKey: entry.value.subjectKey,
             emojiIds: nextIds,
+            rating: entry.value.rating,
             isKept: entry.value.isKept,
             explicitKeep: entry.value.explicitKeep,
           );
@@ -954,91 +984,4 @@ class PtiloReactionStore extends ChangeNotifier {
     _subjectNotifiers.clear();
     super.dispose();
   }
-}
-
-class _SubjectReactionNotifier extends ChangeNotifier {
-  _SubjectReactionNotifier({required this.onEmpty});
-  final VoidCallback onEmpty;
-  void bump() => notifyListeners();
-  @override
-  void removeListener(VoidCallback listener) {
-    super.removeListener(listener);
-    if (!hasListeners) onEmpty();
-  }
-}
-
-/// Provides [PtiloReactionStore] across cards, detail pages, artist workspaces,
-/// keep vault, and settings panels.
-class PtiloReactionScope extends InheritedNotifier<PtiloReactionStore> {
-  const PtiloReactionScope({
-    super.key,
-    required PtiloReactionStore store,
-    required super.child,
-  }) : super(notifier: store);
-
-  static PtiloReactionStore? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PtiloReactionScope>()?.notifier;
-
-  /// Reads the nearest [PtiloReactionStore] without registering a full-store rebuild dependency.
-  static PtiloReactionStore? readMaybeOf(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<PtiloReactionScope>()?.notifier;
-
-  static PtiloReactionStore of(BuildContext context) {
-    final store = maybeOf(context);
-    assert(store != null, 'PtiloReactionScope not found in widget tree');
-    return store!;
-  }
-}
-
-/// Lifecycle host creating, hydrating, and disposing a [PtiloReactionStore].
-class PtiloReactionScopeHost extends StatefulWidget {
-  const PtiloReactionScopeHost({
-    super.key,
-    required this.controller,
-    required this.settingsStore,
-    required this.child,
-  });
-
-  final PtiloWorkspaceController controller;
-  final PtiloSettingsStore settingsStore;
-  final Widget child;
-
-  @override
-  State<PtiloReactionScopeHost> createState() => _PtiloReactionScopeHostState();
-}
-
-class _PtiloReactionScopeHostState extends State<PtiloReactionScopeHost> {
-  late final PtiloReactionStore _store;
-  late final Future<void> Function(PtiloArtworkItem, List<String>)
-      _batchAddHook;
-
-  @override
-  void initState() {
-    super.initState();
-    _store = PtiloReactionStore(
-      client: widget.controller.client,
-      controller: widget.controller,
-      settingsStore: widget.settingsStore,
-    );
-    _batchAddHook = (art, emojiIds) async {
-      await _store.batchApplyReactions(
-        subject: PtiloReactionSubject.artwork,
-        artworks: [art],
-        addEmojiIds: emojiIds,
-      );
-    };
-    widget.controller.attachReactionBatchAddHook(_batchAddHook);
-    unawaited(_store.hydrate());
-  }
-
-  @override
-  void dispose() {
-    widget.controller.detachReactionBatchAddHook(_batchAddHook);
-    _store.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      PtiloReactionScope(store: _store, child: widget.child);
 }

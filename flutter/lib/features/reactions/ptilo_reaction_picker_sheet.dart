@@ -235,6 +235,34 @@ class _PtiloReactionPickerBodyState extends State<_PtiloReactionPickerBody> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            VenireHorizontalRatingBar(
+              key: const ValueKey('ptilo_reaction_picker_rating_bar'),
+              rating: state?.rating,
+              height: 40,
+              hapticsEnabled: widget.store.wheelConfig.hapticsEnabled,
+              label: labels.reaction_rating_label,
+              clearLabel: labels.reaction_rating_clear,
+              unratedLabel: labels.reaction_rating_unrated,
+              onCommit: (score) => unawaited(
+                widget.store.setRating(
+                  subject: widget.subject,
+                  subjectKey: widget.subjectKey,
+                  rating: score,
+                  snackbarContext: context,
+                  artwork: widget.artwork,
+                ),
+              ),
+              onClear: () => unawaited(
+                widget.store.setRating(
+                  subject: widget.subject,
+                  subjectKey: widget.subjectKey,
+                  rating: null,
+                  snackbarContext: context,
+                  artwork: widget.artwork,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(

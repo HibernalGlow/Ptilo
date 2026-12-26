@@ -1,7 +1,10 @@
 use std::collections::{BTreeMap, HashSet};
 
 use ptilo_contracts::PtiloError;
-use ptilo_storage::{KeepFlagRow, ReactionSubject, SqliteKeepRepository, SqliteReactionRepository};
+use ptilo_storage::{
+    KeepFlagRow, ReactionSubject, SqliteKeepRepository, SqliteReactionRepository,
+    rating_tenths_to_f64,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -14,21 +17,23 @@ use super::{
 const MAX_UNDO_SNAPSHOTS: usize = 32;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct UndoSubjectSnapshot {
-    subject_type: String,
-    subject_key: String,
-    previous_emoji_ids: Vec<String>,
-    account_id: i64,
-    source_id: Option<String>,
-    native_id: Option<String>,
-    previous_kept: bool,
-    previous_explicit_keep: bool,
+pub(super) struct UndoSubjectSnapshot {
+    pub(super) subject_type: String,
+    pub(super) subject_key: String,
+    pub(super) previous_emoji_ids: Vec<String>,
+    #[serde(default)]
+    pub(super) previous_rating_tenths: Option<i64>,
+    pub(super) account_id: i64,
+    pub(super) source_id: Option<String>,
+    pub(super) native_id: Option<String>,
+    pub(super) previous_kept: bool,
+    pub(super) previous_explicit_keep: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct UndoBundle {
-    created_at: i64,
-    items: Vec<UndoSubjectSnapshot>,
+pub(super) struct UndoBundle {
+    pub(super) created_at: i64,
+    pub(super) items: Vec<UndoSubjectSnapshot>,
 }
 
 fn ensure_undo_meta_table(conn: &Connection) -> Result<(), PtiloError> {
@@ -38,7 +43,7 @@ fn ensure_undo_meta_table(conn: &Connection) -> Result<(), PtiloError> {
     .map_err(sql_err)
 }
 
-fn save_undo_bundle(
+pub(super) fn save_undo_bundle(
     conn: &Connection,
     bundle: &UndoBundle,
     now_ms: i64,
@@ -192,6 +197,7 @@ fn apply_artwork_set_internal(
 ) -> Result<(UndoSubjectSnapshot, Vec<String>, bool, bool, bool, bool), PtiloError> {
     let repo = SqliteReactionRepository::new(conn);
     let prev_emojis = repo.list_subject_emoji_ids(ReactionSubject::Artwork, subject_key)?;
+    let prev_rating = repo.get_rating(ReactionSubject::Artwork, subject_key)?;
     let (prev_kept, prev_explicit) = resolve_keep_state(conn, account_id, source_id, native_id)?;
 
     let prev_set: HashSet<&str> = prev_emojis.iter().map(String::as_str).collect();
@@ -250,8 +256,8 @@ fn apply_artwork_set_internal(
             (true, prev_explicit)
         }
     } else if prev_kept {
-        if prev_explicit {
-            (true, true)
+        if prev_explicit || prev_rating.is_some() {
+            (true, prev_explicit)
         } else {
             set_keep_row(conn, account_id, source_id, native_id, false, now_ms)?;
             repo.upsert_keep_flag(&KeepFlagRow {
@@ -273,6 +279,7 @@ fn apply_artwork_set_internal(
         subject_type: "artwork".into(),
         subject_key: subject_key.to_string(),
         previous_emoji_ids: prev_emojis,
+        previous_rating_tenths: prev_rating,
         account_id,
         source_id: Some(source_id.to_string()),
         native_id: Some(native_id.to_string()),
@@ -318,10 +325,12 @@ fn apply_artist_set_internal(
         }
     }
     let next_emojis = repo.list_subject_emoji_ids(ReactionSubject::Artist, subject_key)?;
+    let prev_rating = repo.get_rating(ReactionSubject::Artist, subject_key)?;
     let snapshot = UndoSubjectSnapshot {
         subject_type: "artist".into(),
         subject_key: subject_key.to_string(),
         previous_emoji_ids: prev_emojis,
+        previous_rating_tenths: prev_rating,
         account_id: 0,
         source_id: None,
         native_id: None,
@@ -689,6 +698,11 @@ pub fn handle_undo(conn: &Connection, params: &Value, now_ms: i64) -> Result<Val
         for prev in &snap.previous_emoji_ids {
             repo.upsert_reaction(subject, &snap.subject_key, prev, now_ms)?;
         }
+        if let Some(tenths) = snap.previous_rating_tenths {
+            repo.upsert_rating(subject, &snap.subject_key, tenths, now_ms)?;
+        } else {
+            repo.tombstone_rating(subject, &snap.subject_key, now_ms)?;
+        }
         if subject == ReactionSubject::Artwork
             && let (Some(sid), Some(nid)) = (snap.source_id.as_deref(), snap.native_id.as_deref())
         {
@@ -707,6 +721,7 @@ pub fn handle_undo(conn: &Connection, params: &Value, now_ms: i64) -> Result<Val
             "subjectType": subject.as_str(),
             "subjectKey": snap.subject_key,
             "emojiIds": final_ids,
+            "rating": snap.previous_rating_tenths.map(rating_tenths_to_f64),
             "isKept": snap.previous_kept,
             "explicitKeep": snap.previous_explicit_keep,
         }));
@@ -765,6 +780,7 @@ pub fn handle_keep_vault_summary(conn: &Connection, params: &Value) -> Result<Va
     let repo = SqliteReactionRepository::new(conn);
     let mut plain_keep_count = 0_usize;
     let mut reacted_keep_count = 0_usize;
+    let mut rated_keep_count = 0_usize;
     let mut emoji_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut items = Vec::new();
 
@@ -776,10 +792,14 @@ pub fn handle_keep_vault_summary(conn: &Connection, params: &Value) -> Result<Va
         }
         let canonical = format!("{sid}:{nid}");
         let emoji_ids = repo.list_subject_emoji_ids(ReactionSubject::Artwork, &canonical)?;
+        let rating_tenths = repo.get_rating(ReactionSubject::Artwork, &canonical)?;
         let (_, explicit_keep) = resolve_keep_state(conn, account_id, &sid, &nid)?;
-        if emoji_ids.is_empty() {
+        if rating_tenths.is_some() {
+            rated_keep_count += 1;
+        }
+        if emoji_ids.is_empty() && rating_tenths.is_none() {
             plain_keep_count += 1;
-        } else {
+        } else if !emoji_ids.is_empty() {
             reacted_keep_count += 1;
             for eid in &emoji_ids {
                 *emoji_counts.entry(eid.clone()).or_insert(0) += 1;
@@ -791,6 +811,7 @@ pub fn handle_keep_vault_summary(conn: &Connection, params: &Value) -> Result<Va
             "nativeId": nid,
             "explicitKeep": explicit_keep,
             "emojiIds": emoji_ids,
+            "rating": rating_tenths.map(rating_tenths_to_f64),
             "createdAt": ts,
         }));
     }
@@ -800,6 +821,7 @@ pub fn handle_keep_vault_summary(conn: &Connection, params: &Value) -> Result<Va
         "totalKept": items.len(),
         "plainKeepCount": plain_keep_count,
         "reactedKeepCount": reacted_keep_count,
+        "ratedKeepCount": rated_keep_count,
         "emojiCounts": emoji_counts,
         "items": items,
     }))
@@ -838,9 +860,11 @@ pub fn sync_keep_remove(
         for eid in active {
             repo.tombstone_reaction(ReactionSubject::Artwork, &canonical, &eid, now_ms)?;
         }
+        repo.tombstone_rating(ReactionSubject::Artwork, &canonical, now_ms)?;
     }
     let remaining = repo.list_subject_emoji_ids(ReactionSubject::Artwork, &canonical)?;
-    if remaining.is_empty() {
+    let remaining_rating = repo.get_rating(ReactionSubject::Artwork, &canonical)?;
+    if remaining.is_empty() && remaining_rating.is_none() {
         set_keep_row(conn, account_id, source_id, native_id, false, now_ms)?;
         repo.upsert_keep_flag(&KeepFlagRow {
             account_id,
@@ -876,11 +900,12 @@ pub fn sync_keep_toggle(
     let repo = SqliteReactionRepository::new(conn);
     let canonical = format!("{source_id}:{native_id}");
     let active = repo.list_subject_emoji_ids(ReactionSubject::Artwork, &canonical)?;
+    let active_rating = repo.get_rating(ReactionSubject::Artwork, &canonical)?;
     if !is_kept {
         sync_keep_add(conn, account_id, source_id, native_id, now_ms)?;
         return Ok((true, true));
     }
-    if active.is_empty() || clear_reactions {
+    if (active.is_empty() && active_rating.is_none()) || clear_reactions {
         let still_kept = sync_keep_remove(
             conn,
             account_id,
@@ -913,6 +938,9 @@ pub fn enrich_keep_items(
     for (sid, nid, ts) in items {
         let canonical = format!("{sid}:{nid}");
         let emoji_ids = repo.list_subject_emoji_ids(ReactionSubject::Artwork, &canonical)?;
+        let rating = repo
+            .get_rating(ReactionSubject::Artwork, &canonical)?
+            .map(rating_tenths_to_f64);
         let (_, explicit_keep) = resolve_keep_state(conn, account_id, &sid, &nid)?;
         out.push(json!({
             "accountId": account_id,
@@ -922,6 +950,7 @@ pub fn enrich_keep_items(
             "createdAt": ts,
             "explicitKeep": explicit_keep,
             "emojiIds": emoji_ids,
+            "rating": rating,
         }));
     }
     Ok(out)
@@ -948,10 +977,18 @@ pub fn consolidate_artist_reactions_for_identity(
     if normalized_candidates.is_empty() {
         return Ok(0);
     }
-    SqliteReactionRepository::new(conn).merge_subject_keys(
+    let repo = SqliteReactionRepository::new(conn);
+    let merged_emojis = repo.merge_subject_keys(
         ReactionSubject::Artist,
         &normalized_candidates,
         &target,
         now_ms,
-    )
+    )?;
+    let merged_ratings = repo.merge_rating_subject_keys(
+        ReactionSubject::Artist,
+        &normalized_candidates,
+        &target,
+        now_ms,
+    )?;
+    Ok(merged_emojis + merged_ratings)
 }
